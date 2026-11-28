@@ -92,7 +92,7 @@ def build_setup():
             "--workpath", os.path.join(BUILD_STAGE, "work_setup"),
             "--specpath", BUILD_STAGE,
             "--add-data", f"{PAYLOAD_DIR}{SEP}payload",
-            "--hidden-import", "PIL._tkinter_finder",
+            "--collect-all", "webview",
             *icon_flag,
             os.path.join(ROOT_DIR, "installer.py"),
         ]
@@ -113,7 +113,7 @@ def build_setup():
             "--workpath", os.path.join(BUILD_STAGE, "work_setup"),
             "--specpath", BUILD_STAGE,
             "--add-data", f"{PAYLOAD_DIR}{SEP}payload",
-            "--hidden-import", "PIL._tkinter_finder",
+            "--collect-all", "webview",
             *icon_flag,
             os.path.join(ROOT_DIR, "installer.py"),
         ]
