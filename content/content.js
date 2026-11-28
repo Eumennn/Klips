@@ -9,6 +9,7 @@
 
   if (window.__CLIP_INTERVAL__) clearInterval(window.__CLIP_INTERVAL__);
   if (window.__CLIP_OBSERVER__) window.__CLIP_OBSERVER__.disconnect();
+  if (window.__CLIP_HEALTH_INTERVAL__) clearInterval(window.__CLIP_HEALTH_INTERVAL__);
 
   console.log("⚡ [CLIP] Universal Video Clipboard active.");
 
@@ -1816,7 +1817,7 @@
             return u.includes(".m3u8") || u.includes(".m4s") || u.includes(".mpd") || u.includes("init.") || u.includes("frag") || u.includes("bytestart=");
           };
 
-          if (!clipboardReady && response.videoUrl && !isFragmentOrChunk(response.videoUrl)) {
+          if (!clipboardReady && !response.filePath && !IS_MAC && response.videoUrl && !isFragmentOrChunk(response.videoUrl)) {
             try {
               chrome.runtime.sendMessage({
                 action: "TRIGGER_DOWNLOAD",
@@ -1893,8 +1894,7 @@
         ? `${ICONS.check} <span>Ses Panoda (${PASTE_KEY})</span>`
         : `${ICONS.check} <span>Panoda Hazır (${PASTE_KEY})</span>`;
     } else {
-      // Auto-download already triggered above; guide user to WhatsApp attach
-      statusSpan.innerHTML = `${ICONS.check} <span>İndirildi — WhatsApp'ta 📎 ile yükle</span>`;
+      statusSpan.textContent = filePath ? "Dosya hazır, panoya kopyalanamadı" : "Dosya hazır";
     }
 
     // 2. Divider
@@ -1906,12 +1906,14 @@
     folderBtn.className = "clip-portal-icon-btn";
     folderBtn.title = `Klipler Klasörünü Aç (${FILE_EXPLORER_NAME})`;
     folderBtn.innerHTML = ICONS.folder;
-    folderBtn.addEventListener("click", (e) => {
+    folderBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
-      fetch("http://127.0.0.1:48123/open_file?path=" + encodeURIComponent(filePath || "")).catch(() => {
-        fetch("http://127.0.0.1:48123/open_folder").catch(() => {});
-      });
-      statusSpan.innerHTML = `${ICONS.check} <span>Klasör Açıldı!</span>`;
+      try {
+        const result = await chrome.runtime.sendMessage({ action: "OPEN_CLIP_FOLDER", filePath });
+        statusSpan.textContent = result?.success ? "Klasör açıldı" : "Klasör açılamadı";
+      } catch (_) {
+        statusSpan.textContent = "Klasör açılamadı";
+      }
     });
 
     // 4. Divider
@@ -2101,9 +2103,8 @@
   // Sync state with System Tray Companion (active vs paused/colorless)
   async function syncCompanionState() {
     try {
-      const res = await fetch("http://127.0.0.1:48123/health", { signal: AbortSignal.timeout(450) });
-      if (res.ok) {
-        const data = await res.json();
+      const data = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" });
+      if (data) {
         const active = data.active !== false;
         if (isCompanionActive !== active) {
           isCompanionActive = active;
@@ -2117,7 +2118,7 @@
       }
     } catch (e) {}
   }
-  setInterval(syncCompanionState, 1500);
+  window.__CLIP_HEALTH_INTERVAL__ = setInterval(syncCompanionState, 3000);
   syncCompanionState();
 
   // Debounced MutationObserver: NEVER fires synchronously during scroll!

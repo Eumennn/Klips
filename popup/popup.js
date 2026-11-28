@@ -23,6 +23,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   const readySection = document.getElementById("ready-section");
   const previewVideo = document.getElementById("preview-video");
   const dragZone = document.getElementById("popup-drag-zone");
+  const resultTitle = readySection.querySelector(".success-msg strong");
+  const resultHint = readySection.querySelector(".success-msg > span");
+  const resultIcon = readySection.querySelector(".success-icon");
 
   const actionDownloadBtn = document.getElementById("action-download-btn");
   const actionFolderBtn = document.getElementById("action-folder-btn");
@@ -69,9 +72,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Health check
   async function checkCompanionStatus() {
     try {
-      const res = await fetch("http://127.0.0.1:48123/health", { signal: AbortSignal.timeout(1000) });
-      if (res.ok) {
-        const data = await res.json();
+      const data = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" });
+      if (data) {
+        document.getElementById("service-status-pill")?.removeAttribute("title");
         if (data.active !== false) {
           if (statusText) statusText.textContent = "Hazır";
           if (statusDot) {
@@ -90,6 +93,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (_) {}
 
     if (statusText) statusText.textContent = "Kapalı";
+    document.getElementById("service-status-pill")?.setAttribute(
+      "title", IS_MAC ? "CLIP.command dosyasını çalıştırın." : "CLIP.bat dosyasını çalıştırın."
+    );
     if (statusDot) {
       statusDot.className = "status-pulse offline";
       statusDot.style.background = "#ef4444";
@@ -103,7 +109,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab && tab.url) {
       const p = detectPlatform(tab.url);
-      if (p) {
+      if (p && (p.key !== "x" || /\/status\/\d+(?:[/?#]|$)/.test(tab.url))) {
         urlInput.value = tab.url;
         if (clearInputBtn) clearInputBtn.style.display = "block";
       }
@@ -161,6 +167,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       { action: "RESOLVE_VIDEO", url: url, format: selectedFormat },
       (response) => {
         processingSection.style.display = "none";
+        checkCompanionStatus();
 
         if (chrome.runtime.lastError || !response || !response.success) {
           alert((response && response.error) ? response.error : "İndirme başarısız oldu. Lütfen bağlantıyı kontrol edin.");
@@ -184,6 +191,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   function showReadyVideo(data) {
     readySection.style.display = "flex";
     previewVideo.src = data.videoUrl;
+    resultIcon.textContent = data.clipboardCopied ? "✓" : "!";
+    resultTitle.textContent = data.clipboardCopied ? "Panoya kopyalandı" : "Dosya hazır, panoya kopyalanamadı";
+    resultHint.textContent = data.clipboardCopied
+      ? `Destekleyen uygulamada ${PASTE_KEY} ile yapıştırın.`
+      : "Tekrar kopyalayabilir veya dosyayı indirebilirsiniz.";
+    dragZone.firstElementChild.textContent = "↗ Sürükle ve bırak";
 
     const isAudio = (data.filename && data.filename.endsWith(".mp3")) || data.format === "mp3";
     const mime = isAudio ? "audio/mpeg" : "video/mp4";
@@ -236,15 +249,41 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
+  async function recopyClip(item) {
+    if (item.filePath) {
+      let response;
+      try {
+        response = await fetch(`http://127.0.0.1:48123/copy?path=${encodeURIComponent(item.filePath)}`);
+      } catch (_) {
+        throw new Error(IS_MAC ? "Önce CLIP.command dosyasını çalıştırın." : "Önce CLIP.bat dosyasını çalıştırın.");
+      }
+      if (response.ok && (await response.json()).success) {
+        return { ...item, clipboardCopied: true };
+      }
+      if (response.status !== 404) throw new Error("Dosya panoya kopyalanamadı.");
+    }
+    if (!item.sourceUrl) throw new Error("Klip süresi dolmuş. Videodan yeniden klip alın.");
+
+    const result = await chrome.runtime.sendMessage({
+      action: "RESOLVE_VIDEO", url: item.sourceUrl, format: item.format, title: item.title,
+      startTime: item.startTime, endTime: item.endTime
+    });
+    if (!result?.clipboardCopied) throw new Error(result?.error || "Dosya panoya kopyalanamadı.");
+    return result;
+  }
+
   actionRecopyBtn.addEventListener("click", async () => {
     if (!currentResolvedData) return;
-    if (currentResolvedData.filePath) {
-      try {
-        await fetch(`http://127.0.0.1:48123/copy?path=${encodeURIComponent(currentResolvedData.filePath)}`);
-      } catch (_) {}
+    actionRecopyBtn.disabled = true;
+    try {
+      currentResolvedData = await recopyClip(currentResolvedData);
+      showReadyVideo(currentResolvedData);
+      loadHistory();
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      actionRecopyBtn.disabled = false;
     }
-    actionRecopyBtn.textContent = "✓ Panoda!";
-    setTimeout(() => { actionRecopyBtn.textContent = "📋 Tekrar Kopyala"; }, 1600);
   });
 
   actionNewBtn.addEventListener("click", () => {
@@ -283,7 +322,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         <div class="row-left">
           <span class="row-icon">${icon}</span>
           <div class="row-meta">
-            <span class="row-title" title="${item.title || "Video"}">${item.title || "Video"}</span>
+            <span class="row-title"></span>
             <span class="row-time">${timeAgo}</span>
           </div>
         </div>
@@ -292,28 +331,28 @@ document.addEventListener("DOMContentLoaded", async () => {
         </div>
       `;
 
-      row.addEventListener("click", async () => {
-        if (item.filePath) {
-          try {
-            await fetch(`http://127.0.0.1:48123/copy?path=${encodeURIComponent(item.filePath)}`);
-          } catch (_) {}
-        }
-        showReadyVideo(item);
-        currentResolvedData = item;
-        inputSection.style.display = "none";
-      });
+      const title = row.querySelector(".row-title");
+      title.textContent = item.title || "Video";
+      title.title = title.textContent;
 
       const copyBtn = row.querySelector(".row-btn");
-      copyBtn.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        if (item.filePath) {
-          try {
-            await fetch(`http://127.0.0.1:48123/copy?path=${encodeURIComponent(item.filePath)}`);
-          } catch (_) {}
+      async function copyFromHistory(event) {
+        event.stopPropagation();
+        if (copyBtn.disabled) return;
+        copyBtn.disabled = true;
+        try {
+          currentResolvedData = await recopyClip(item);
+          inputSection.style.display = "none";
+          showReadyVideo(currentResolvedData);
+          loadHistory();
+        } catch (error) {
+          alert(error.message);
+        } finally {
+          copyBtn.disabled = false;
         }
-        copyBtn.textContent = "✓ Panoda";
-        setTimeout(() => { copyBtn.textContent = "Kopyala"; }, 1500);
-      });
+      }
+      row.addEventListener("click", copyFromHistory);
+      copyBtn.addEventListener("click", copyFromHistory);
 
       historyList.appendChild(row);
     });
