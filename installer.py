@@ -417,7 +417,7 @@ class CustomInstallerApp(tk.Tk):
         tk.Label(
             self.content,
             text="Tek tıkla videoları panoya kopyalamak için arka plan servisini ve tarayıcı eklentisini hazırlayın.",
-            font=(FONT_FAMILY, 9.5), fg=TEXT_SECONDARY, bg=BG_ROOT, wraplength=580, justify="left"
+            font=(FONT_FAMILY, 10), fg=TEXT_SECONDARY, bg=BG_ROOT, wraplength=580, justify="left"
         ).pack(anchor="w", pady=(2, 14))
 
         # Install Path Card
@@ -433,7 +433,7 @@ class CustomInstallerApp(tk.Tk):
         path_row.pack(fill="x")
 
         entry = tk.Entry(
-            path_row, textvariable=self.install_dir, font=(FONT_FAMILY, 9.5),
+            path_row, textvariable=self.install_dir, font=(FONT_FAMILY, 10),
             bg="#090d16", fg=TEXT_PRIMARY, insertbackground=TEXT_PRIMARY,
             relief="flat", highlightbackground=BORDER_SUBTLE, highlightthickness=1
         )
@@ -486,7 +486,7 @@ class CustomInstallerApp(tk.Tk):
             ).pack(side="left")
 
         tk.Button(
-            bottom, text="⚡ İzinleri Onayla ve Kur →", font=(FONT_FAMILY, 10.5, "bold"),
+            bottom, text="⚡ İzinleri Onayla ve Kur →", font=(FONT_FAMILY, 11, "bold"),
             bg=ACCENT, fg="#ffffff", activebackground=ACCENT_HOVER, activeforeground="#ffffff",
             relief="flat", padx=22, pady=10, cursor="hand2",
             command=self.start_install
@@ -496,13 +496,13 @@ class CustomInstallerApp(tk.Tk):
         row = tk.Frame(parent, bg=BG_CARD)
         row.pack(fill="x", pady=4)
         chk = tk.Checkbutton(
-            row, text=title, variable=var, font=(FONT_FAMILY, 9.5, "bold"),
+            row, text=title, variable=var, font=(FONT_FAMILY, 10, "bold"),
             fg=TEXT_PRIMARY, bg=BG_CARD, selectcolor="#1e1b4b",
             activebackground=BG_CARD, activeforeground=TEXT_PRIMARY, cursor="hand2"
         )
         chk.pack(anchor="w")
         tk.Label(
-            row, text=desc, font=(FONT_FAMILY, 8.5), fg=TEXT_SECONDARY,
+            row, text=desc, font=(FONT_FAMILY, 9), fg=TEXT_SECONDARY,
             bg=BG_CARD, padx=22
         ).pack(anchor="w")
 
@@ -670,7 +670,7 @@ class CustomInstallerApp(tk.Tk):
         status_fg = SUCCESS if healthy else "#fbbf24"
         status_txt = "● Servis Aktif (Port 48123)" if healthy else "● Servis Hazırlanıyor"
         tk.Label(
-            top_row, text=status_txt, font=(FONT_FAMILY, 8.5, "bold"),
+            top_row, text=status_txt, font=(FONT_FAMILY, 9, "bold"),
             fg=status_fg, bg=status_bg, padx=10, pady=4
         ).pack(side="right")
 
@@ -691,12 +691,12 @@ class CustomInstallerApp(tk.Tk):
             "    ve aşağıdaki klasörü seçin (yol panonuza otomatik kopyalandı!):"
         )
         tk.Label(
-            guide_card, text=steps_text, font=(FONT_FAMILY, 9.5),
+            guide_card, text=steps_text, font=(FONT_FAMILY, 10),
             fg=TEXT_PRIMARY, bg=BG_CARD, justify="left"
         ).pack(anchor="w")
 
         path_pill = tk.Label(
-            guide_card, text=ext_dir, font=("Consolas" if IS_WINDOWS else "Menlo", 8.5),
+            guide_card, text=ext_dir, font=("Consolas" if IS_WINDOWS else "Menlo", 9),
             fg=ACCENT_SOFT, bg="#090d16", padx=10, pady=6, anchor="w"
         )
         path_pill.pack(fill="x", pady=(10, 12))
@@ -731,7 +731,7 @@ class CustomInstallerApp(tk.Tk):
             self.content,
             text=f"CLIP artık bilgisayarınız her açıldığında arka planda otomatik çalışacaktır. "
                  f"İstediğiniz zaman {tray_where} tek tıkla açıp kapatabilirsiniz.",
-            font=(FONT_FAMILY, 8.5), fg=TEXT_SECONDARY, bg=BG_ROOT, wraplength=580, justify="left"
+            font=(FONT_FAMILY, 9), fg=TEXT_SECONDARY, bg=BG_ROOT, wraplength=580, justify="left"
         ).pack(anchor="w", pady=(2, 0))
 
         bottom = tk.Frame(self.content, bg=BG_ROOT)
@@ -772,7 +772,7 @@ class CustomInstallerApp(tk.Tk):
         tk.Label(
             frame,
             text="Arka plan servisi durdurulacak, otomatik başlatma izni silinecek ve kurulum klasörü bilgisayarınızdan tamamen kaldırılacaktır.",
-            font=(FONT_FAMILY, 9.5), fg=TEXT_SECONDARY, bg=BG_ROOT, wraplength=440, justify="left"
+            font=(FONT_FAMILY, 10), fg=TEXT_SECONDARY, bg=BG_ROOT, wraplength=440, justify="left"
         ).pack(anchor="w", pady=(0, 18))
 
         self.lbl_uninst_status = tk.Label(frame, text="", font=(FONT_FAMILY, 9), fg=ACCENT_SOFT, bg=BG_ROOT)
@@ -782,13 +782,13 @@ class CustomInstallerApp(tk.Tk):
         btn_row.pack(side="bottom", fill="x")
 
         tk.Button(
-            btn_row, text="İptal", font=(FONT_FAMILY, 9.5),
+            btn_row, text="İptal", font=(FONT_FAMILY, 10),
             bg=BG_CARD, fg=TEXT_PRIMARY, activebackground=BG_CARD_ALT, activeforeground=TEXT_PRIMARY,
             relief="flat", padx=16, pady=9, cursor="hand2", command=self.destroy
         ).pack(side="left")
 
         tk.Button(
-            btn_row, text="🗑️ Evet, CLIP'i Kaldır", font=(FONT_FAMILY, 9.5, "bold"),
+            btn_row, text="🗑️ Evet, CLIP'i Kaldır", font=(FONT_FAMILY, 10, "bold"),
             bg=DANGER, fg="#ffffff", activebackground="#dc2626", activeforeground="#ffffff",
             relief="flat", padx=18, pady=9, cursor="hand2", command=self._perform_uninstall
         ).pack(side="right")
