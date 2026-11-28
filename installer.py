@@ -1,6 +1,6 @@
 """
-CLIP — Özel Tasarım Kurulum & Kaldırma Sihirbazı (Windows & macOS)
-CLIP web sitesiyle birebir uyumlu (#08070c / #9c3f82 / #36d399) modern arayüz.
+CLIP — Dark macOS-Tarzı 2 Sütunlu Kurulum & Kaldırma Sihirbazı (Windows & macOS)
+Sol tarafta dikey adım listesi, sağ tarafta içerik kutusu ve altta Geri / Devam Et butonları.
 """
 
 import os
@@ -21,7 +21,6 @@ IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
 
-# Enable crisp High-DPI rendering on Windows
 if IS_WINDOWS:
     try:
         import ctypes
@@ -47,24 +46,22 @@ LAUNCH_AGENT_PLIST = os.path.join(LAUNCH_AGENT_DIR, LAUNCH_AGENT_LABEL + ".plist
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
 _SUBPROCESS_FLAGS = {"creationflags": CREATE_NO_WINDOW} if IS_WINDOWS else {}
 
-# CLIP Website Palette
-BG_GROUND = "#08070c"
-BG_CARD = "#121018"
-BG_CARD_2 = "#17141e"
-BORDER = "#272233"
-BORDER_ACCENT = "#58244b"
-PLUM_DARK = "#3b1046"
-PLUM = "#9c3f82"
-PLUM_HOVER = "#b04b94"
+# Dark macOS Installer + CLIP Palette
+BG_WINDOW = "#0c0b10"
+BG_TITLEBAR = "#13111a"
+BG_PANEL = "#121018"
+BG_ROW_ALT = "#16141e"
+BORDER = "#262232"
+ACCENT = "#9c3f82"
+ACCENT_DARK = "#3b1046"
+ACCENT_HOVER = "#b04b94"
 ROSE_SOFT = "#e8b8d8"
 TEXT_MAIN = "#f3f1f6"
 TEXT_SOFT = "#a39dac"
-TEXT_DIM = "#716b7a"
+TEXT_DIM = "#645e70"
 MINT = "#36d399"
 MINT_BG = "#112822"
-MINT_TEXT = "#aef5d4"
 DANGER = "#ef4444"
-DANGER_BG = "#2a1218"
 
 FONT = "SF Pro Display" if IS_MAC else "Segoe UI"
 MONO = "Menlo" if IS_MAC else "Consolas"
@@ -242,9 +239,6 @@ def check_health():
         return False
 
 
-# ----------------------------------------------------------------------
-# CUSTOM CANVAS UI PRIMITIVES (Rounded Pills, Toggle Switches, Cards)
-# ----------------------------------------------------------------------
 def draw_rounded_rect(canvas, x1, y1, x2, y2, r, **kwargs):
     pts = [
         x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
@@ -254,36 +248,45 @@ def draw_rounded_rect(canvas, x1, y1, x2, y2, r, **kwargs):
     return canvas.create_polygon(pts, smooth=True, **kwargs)
 
 
-class PillButton(tk.Canvas):
-    def __init__(self, parent, text, command=None, bg_color=PLUM, hover_color=PLUM_HOVER,
-                 fg_color="#ffffff", border_color="", width=180, height=40, font_size=10,
-                 bold=True, parent_bg=BG_GROUND):
-        super().__init__(parent, width=width, height=height, bg=parent_bg, highlightthickness=0, cursor="hand2")
+class WizardButton(tk.Canvas):
+    def __init__(self, parent, text, command=None, primary=False, disabled=False,
+                 width=96, height=30, parent_bg=BG_WINDOW):
+        super().__init__(parent, width=width, height=height, bg=parent_bg, highlightthickness=0,
+                         cursor="arrow" if disabled else "hand2")
+        self.text = text
         self.command = command
-        self.bg_color = bg_color
-        self.hover_color = hover_color
-        self.fg_color = fg_color
-        self.border_color = border_color
+        self.primary = primary
+        self.disabled = disabled
         self.w = width
         self.h = height
-        self.text = text
-        self.font = (FONT, font_size, "bold" if bold else "normal")
-        self._draw(bg_color)
-        self.bind("<Enter>", lambda e: self._draw(self.hover_color))
-        self.bind("<Leave>", lambda e: self._draw(self.bg_color))
-        self.bind("<Button-1>", lambda e: self.command() if self.command else None)
+        self._draw(hover=False)
+        if not disabled:
+            self.bind("<Enter>", lambda e: self._draw(hover=True))
+            self.bind("<Leave>", lambda e: self._draw(hover=False))
+            self.bind("<Button-1>", lambda e: self.command() if (self.command and not self.disabled) else None)
 
-    def _draw(self, fill):
+    def _draw(self, hover=False):
         self.delete("all")
-        r = min(self.h // 2, 18)
-        outline = self.border_color if self.border_color else fill
-        draw_rounded_rect(self, 1, 1, self.w - 1, self.h - 1, r, fill=fill, outline=outline, width=1)
-        self.create_text(self.w // 2, self.h // 2, text=self.text, fill=self.fg_color, font=self.font)
+        if self.disabled:
+            fill = BG_ROW_ALT
+            outline = BORDER
+            fg = TEXT_DIM
+        elif self.primary:
+            fill = ACCENT_HOVER if hover else ACCENT
+            outline = fill
+            fg = "#ffffff"
+        else:
+            fill = "#221e2e" if hover else BG_ROW_ALT
+            outline = "#3a334a" if hover else BORDER
+            fg = TEXT_MAIN
+        draw_rounded_rect(self, 1, 1, self.w - 1, self.h - 1, 7, fill=fill, outline=outline, width=1)
+        self.create_text(self.w // 2, self.h // 2, text=self.text, fill=fg,
+                         font=(FONT, 9, "bold" if self.primary else "normal"))
 
 
 class ToggleSwitch(tk.Canvas):
-    def __init__(self, parent, variable, bg=BG_CARD):
-        super().__init__(parent, width=44, height=24, bg=bg, highlightthickness=0, cursor="hand2")
+    def __init__(self, parent, variable, bg=BG_PANEL):
+        super().__init__(parent, width=40, height=22, bg=bg, highlightthickness=0, cursor="hand2")
         self.var = variable
         self._draw()
         self.bind("<Button-1>", self._toggle)
@@ -295,41 +298,49 @@ class ToggleSwitch(tk.Canvas):
     def _draw(self):
         self.delete("all")
         on = self.var.get()
-        track = PLUM if on else "#2a2438"
-        draw_rounded_rect(self, 1, 2, 43, 22, 10, fill=track, outline=BORDER if not on else PLUM)
-        kx = 24 if on else 4
-        self.create_oval(kx, 4, kx + 16, 20, fill="#ffffff", outline="")
+        track = ACCENT if on else "#262132"
+        draw_rounded_rect(self, 1, 1, 39, 21, 10, fill=track, outline=ACCENT if on else BORDER)
+        kx = 21 if on else 3
+        self.create_oval(kx, 3, kx + 16, 19, fill="#ffffff", outline="")
 
 
-def draw_clip_logo(canvas, size=32):
-    draw_rounded_rect(canvas, 0, 0, size, size, 9, fill=PLUM, outline="")
-    # Minimalist scissor mark
+def draw_clip_icon(canvas, size=18):
+    draw_rounded_rect(canvas, 0, 0, size, size, 5, fill=ACCENT, outline="")
     s = size / 24.0
-    canvas.create_oval(4 * s, 4 * s, 9 * s, 9 * s, outline="#ffffff", width=2)
-    canvas.create_oval(4 * s, 15 * s, 9 * s, 20 * s, outline="#ffffff", width=2)
-    canvas.create_line(19 * s, 5 * s, 8.5 * s, 15.5 * s, fill="#ffffff", width=2, capstyle="round")
-    canvas.create_line(14 * s, 14 * s, 19 * s, 19 * s, fill="#ffffff", width=2, capstyle="round")
-    canvas.create_line(8.5 * s, 8.5 * s, 12 * s, 12 * s, fill="#ffffff", width=2, capstyle="round")
+    canvas.create_oval(4 * s, 4 * s, 9 * s, 9 * s, outline="#ffffff", width=1.6)
+    canvas.create_oval(4 * s, 15 * s, 9 * s, 20 * s, outline="#ffffff", width=1.6)
+    canvas.create_line(19 * s, 5 * s, 8.5 * s, 15.5 * s, fill="#ffffff", width=1.6, capstyle="round")
+    canvas.create_line(14 * s, 14 * s, 19 * s, 19 * s, fill="#ffffff", width=1.6, capstyle="round")
+    canvas.create_line(8.5 * s, 8.5 * s, 12 * s, 12 * s, fill="#ffffff", width=1.6, capstyle="round")
 
 
-# ----------------------------------------------------------------------
-# MAIN INSTALLER APPLICATION
-# ----------------------------------------------------------------------
 class CustomInstallerApp(tk.Tk):
+    STEPS = [
+        "Giriş",
+        "Konum Seçimi",
+        "İzinler",
+        "Kurulum",
+        "Özet",
+    ]
+
     def __init__(self, uninstall_mode=False):
         super().__init__()
         self.uninstall_mode = uninstall_mode
         self.install_dir = tk.StringVar(value=default_install_dir())
+        self.dest_choice = tk.StringVar(value="default")  # "default" | "custom"
         self.var_autostart = tk.BooleanVar(value=True)
         self.var_shortcut = tk.BooleanVar(value=True)
         self.var_uninstall_reg = tk.BooleanVar(value=True)
+        self.current_step = 1
+        self.ext_dir_result = ""
+        self.healthy_result = False
         self._drag_x = 0
         self._drag_y = 0
 
-        self.title(f"CLIP v{APP_VERSION}")
+        self.title(f"CLIP Kurulumu")
         self.configure(bg=BORDER)
 
-        w, h = (520, 320) if uninstall_mode else (680, 580)
+        w, h = (500, 300) if uninstall_mode else (680, 460)
         x = (self.winfo_screenwidth() // 2) - (w // 2)
         y = (self.winfo_screenheight() // 2) - (h // 2)
         self.geometry(f"{w}x{h}+{x}+{y}")
@@ -348,17 +359,15 @@ class CustomInstallerApp(tk.Tk):
             except Exception:
                 pass
 
-        self.shell = tk.Frame(self, bg=BG_GROUND)
+        self.shell = tk.Frame(self, bg=BG_WINDOW)
         self.shell.pack(fill="both", expand=True, padx=1, pady=1)
 
-        self._build_topbar()
+        self._build_titlebar()
         if self.uninstall_mode:
             self._build_uninstall_view()
         else:
-            self._build_stepper()
-            self.body = tk.Frame(self.shell, bg=BG_GROUND)
-            self.body.pack(fill="both", expand=True, padx=28, pady=(8, 24))
-            self.show_step_1()
+            self._build_two_column_layout()
+            self.go_step(1)
 
     def _apply_win32_taskbar_style(self):
         try:
@@ -382,48 +391,44 @@ class CustomInstallerApp(tk.Tk):
     def _on_drag(self, event):
         self.geometry(f"+{self.winfo_x() + (event.x - self._drag_x)}+{self.winfo_y() + (event.y - self._drag_y)}")
 
-    def _build_topbar(self):
-        bar = tk.Frame(self.shell, bg=BG_GROUND, height=56)
-        bar.pack(fill="x", padx=24, pady=(8, 0))
+    def _build_titlebar(self):
+        bar = tk.Frame(self.shell, bg=BG_TITLEBAR, height=38)
+        bar.pack(fill="x")
         bar.pack_propagate(False)
         bar.bind("<Button-1>", self._start_drag)
         bar.bind("<B1-Motion>", self._on_drag)
 
-        left = tk.Frame(bar, bg=BG_GROUND)
-        left.pack(side="left", pady=10)
-        left.bind("<Button-1>", self._start_drag)
-        left.bind("<B1-Motion>", self._on_drag)
+        # Left: macOS Traffic Lights
+        dots = tk.Canvas(bar, width=68, height=38, bg=BG_TITLEBAR, highlightthickness=0)
+        dots.pack(side="left", padx=(12, 0))
+        # Red (close)
+        r_dot = dots.create_oval(6, 13, 18, 25, fill="#ff5f57", outline="")
+        # Yellow (minimize)
+        y_dot = dots.create_oval(26, 13, 38, 25, fill="#febc2e", outline="")
+        # Green (decorative)
+        dots.create_oval(46, 13, 58, 25, fill="#28c840", outline="")
+        dots.tag_bind(r_dot, "<Button-1>", lambda e: self.destroy())
+        dots.tag_bind(y_dot, "<Button-1>", lambda e: self._minimize_window())
 
-        logo = tk.Canvas(left, width=30, height=30, bg=BG_GROUND, highlightthickness=0)
-        logo.pack(side="left", padx=(0, 10))
-        draw_clip_logo(logo, 30)
+        # Center: Icon + Title
+        center = tk.Frame(bar, bg=BG_TITLEBAR)
+        center.place(relx=0.5, rely=0.5, anchor="center")
+        center.bind("<Button-1>", self._start_drag)
+        center.bind("<B1-Motion>", self._on_drag)
 
-        lbl = tk.Label(left, text="CLIP", font=(FONT, 13, "bold"), fg=TEXT_MAIN, bg=BG_GROUND)
-        lbl.pack(side="left")
-        lbl.bind("<Button-1>", self._start_drag)
-        lbl.bind("<B1-Motion>", self._on_drag)
+        c_icon = tk.Canvas(center, width=18, height=18, bg=BG_TITLEBAR, highlightthickness=0)
+        c_icon.pack(side="left", padx=(0, 7))
+        draw_clip_icon(c_icon, 18)
 
-        ver = tk.Label(left, text=f"v{APP_VERSION}", font=(FONT, 8, "bold"), fg=ROSE_SOFT, bg=BG_CARD_2, padx=8, pady=2)
-        ver.pack(side="left", padx=(8, 0))
+        t_txt = "CLIP Kaldır" if self.uninstall_mode else "CLIP Kurulumu"
+        c_lbl = tk.Label(center, text=t_txt, font=(FONT, 9, "bold"), fg=TEXT_MAIN, bg=BG_TITLEBAR)
+        c_lbl.pack(side="left")
+        c_lbl.bind("<Button-1>", self._start_drag)
+        c_lbl.bind("<B1-Motion>", self._on_drag)
 
-        # Subtle window controls
-        right = tk.Frame(bar, bg=BG_GROUND)
-        right.pack(side="right", pady=10)
+        # Right: Version pill
+        tk.Label(bar, text=f"v{APP_VERSION}", font=(FONT, 8), fg=TEXT_DIM, bg=BG_TITLEBAR, padx=14).pack(side="right")
 
-        if IS_WINDOWS:
-            b_min = tk.Label(right, text="—", font=(FONT, 10), fg=TEXT_DIM, bg=BG_GROUND, padx=10, pady=4, cursor="hand2")
-            b_min.pack(side="left")
-            b_min.bind("<Enter>", lambda e: b_min.config(fg=TEXT_MAIN, bg=BG_CARD_2))
-            b_min.bind("<Leave>", lambda e: b_min.config(fg=TEXT_DIM, bg=BG_GROUND))
-            b_min.bind("<Button-1>", lambda e: self._minimize_window())
-
-        b_close = tk.Label(right, text="✕", font=(FONT, 10), fg=TEXT_DIM, bg=BG_GROUND, padx=10, pady=4, cursor="hand2")
-        b_close.pack(side="left")
-        b_close.bind("<Enter>", lambda e: b_close.config(fg="#ffffff", bg=DANGER))
-        b_close.bind("<Leave>", lambda e: b_close.config(fg=TEXT_DIM, bg=BG_GROUND))
-        b_close.bind("<Button-1>", lambda e: self.destroy())
-
-        # Hairline divider
         tk.Frame(self.shell, bg=BORDER, height=1).pack(fill="x")
 
     def _minimize_window(self):
@@ -439,177 +444,298 @@ class CustomInstallerApp(tk.Tk):
             self.unbind("<Map>")
             self.overrideredirect(True)
 
-    def _build_stepper(self):
-        self.stepper = tk.Frame(self.shell, bg=BG_GROUND)
-        self.stepper.pack(fill="x", padx=28, pady=(16, 4))
-        self.step_pills = []
-        for idx, title in enumerate(["01  İzinler", "02  Kurulum", "03  Eklenti"], start=1):
-            pill = tk.Label(
-                self.stepper, text=title, font=(FONT, 9, "bold"),
-                fg=TEXT_DIM, bg=BG_CARD, padx=14, pady=7
-            )
-            pill.pack(side="left", expand=True, fill="x", padx=(0 if idx == 1 else 8, 0))
-            self.step_pills.append(pill)
+    # ------------------------------------------------------------------
+    # TWO-COLUMN MACOS WIZARD LAYOUT
+    # ------------------------------------------------------------------
+    def _build_two_column_layout(self):
+        self.main_wrap = tk.Frame(self.shell, bg=BG_WINDOW)
+        self.main_wrap.pack(fill="both", expand=True, padx=22, pady=(18, 18))
 
-    def _set_step(self, step):
-        for idx, pill in enumerate(self.step_pills, start=1):
-            if idx == step:
-                pill.config(bg=PLUM, fg="#ffffff")
-            elif idx < step:
-                pill.config(bg=MINT_BG, fg=MINT)
+        # Left Sidebar (Step List)
+        self.sidebar = tk.Frame(self.main_wrap, bg=BG_WINDOW, width=165)
+        self.sidebar.pack(side="left", fill="y", padx=(0, 16))
+        self.sidebar.pack_propagate(False)
+
+        self.step_rows = []
+        for idx, name in enumerate(self.STEPS, start=1):
+            row = tk.Frame(self.sidebar, bg=BG_WINDOW)
+            row.pack(fill="x", pady=6)
+            dot = tk.Canvas(row, width=14, height=14, bg=BG_WINDOW, highlightthickness=0)
+            dot.pack(side="left", padx=(0, 8))
+            lbl = tk.Label(row, text=name, font=(FONT, 9), fg=TEXT_DIM, bg=BG_WINDOW, anchor="w")
+            lbl.pack(side="left", fill="x")
+            self.step_rows.append((dot, lbl))
+
+        # Subtle uninstall link at bottom-left if already installed
+        if os.path.exists(os.path.join(self.install_dir.get(), helper_binary_name())):
+            u_lbl = tk.Label(self.sidebar, text="CLIP'i Kaldır...", font=(FONT, 8), fg="#f87171",
+                             bg=BG_WINDOW, cursor="hand2", anchor="w")
+            u_lbl.pack(side="bottom", anchor="w", pady=(0, 6))
+            u_lbl.bind("<Button-1>", lambda e: self._switch_to_uninstall())
+
+        # Right Column (Title + Bordered Box + Bottom Nav)
+        self.right_col = tk.Frame(self.main_wrap, bg=BG_WINDOW)
+        self.right_col.pack(side="left", fill="both", expand=True)
+
+        self.lbl_step_title = tk.Label(
+            self.right_col, text="", font=(FONT, 12, "bold"),
+            fg=TEXT_MAIN, bg=BG_WINDOW, anchor="w"
+        )
+        self.lbl_step_title.pack(fill="x", pady=(0, 10))
+
+        self.content_box = tk.Frame(
+            self.right_col, bg=BG_PANEL,
+            highlightbackground=BORDER, highlightthickness=1
+        )
+        self.content_box.pack(fill="both", expand=True)
+
+        self.nav_bar = tk.Frame(self.right_col, bg=BG_WINDOW)
+        self.nav_bar.pack(fill="x", pady=(14, 0))
+
+    def _update_sidebar(self, active_step):
+        for idx, (dot, lbl) in enumerate(self.step_rows, start=1):
+            dot.delete("all")
+            if idx < active_step:
+                dot.create_oval(2, 2, 12, 12, fill=MINT, outline="")
+                lbl.config(fg=TEXT_SOFT, font=(FONT, 9))
+            elif idx == active_step:
+                dot.create_oval(2, 2, 12, 12, fill=ACCENT, outline="")
+                lbl.config(fg=TEXT_MAIN, font=(FONT, 9, "bold"))
             else:
-                pill.config(bg=BG_CARD, fg=TEXT_DIM)
+                dot.create_oval(3, 3, 11, 11, fill="#2e293d", outline="")
+                lbl.config(fg=TEXT_DIM, font=(FONT, 9))
 
-    def _clear_body(self):
-        for w in self.body.winfo_children():
+    def _clear_box(self):
+        for w in self.content_box.winfo_children():
+            w.destroy()
+        for w in self.nav_bar.winfo_children():
             w.destroy()
 
+    def go_step(self, step):
+        self.current_step = step
+        self._update_sidebar(step)
+        self._clear_box()
+        if step == 1:
+            self._render_step_1()
+        elif step == 2:
+            self._render_step_2()
+        elif step == 3:
+            self._render_step_3()
+        elif step == 4:
+            self._render_step_4()
+        elif step == 5:
+            self._render_step_5()
+
     # ------------------------------------------------------------------
-    # STEP 1: PERMISSIONS & FOLDER
+    # STEP 1: INTRODUCTION
     # ------------------------------------------------------------------
-    def show_step_1(self):
-        self._set_step(1)
-        self._clear_body()
+    def _render_step_1(self):
+        self.lbl_step_title.config(text="CLIP Kurulum Sihirbazına Hoş Geldiniz")
+
+        inner = tk.Frame(self.content_box, bg=BG_PANEL, padx=20, pady=18)
+        inner.pack(fill="both", expand=True)
 
         tk.Label(
-            self.body, text="Copy videos. Not links.",
-            font=(FONT, 17, "bold"), fg=TEXT_MAIN, bg=BG_GROUND
-        ).pack(anchor="w", pady=(4, 2))
+            inner, text="Link değil, doğrudan video kopyalayın.",
+            font=(FONT, 12, "bold"), fg=TEXT_MAIN, bg=BG_PANEL, anchor="w"
+        ).pack(fill="x", pady=(0, 8))
 
         tk.Label(
-            self.body,
-            text="Masaüstü servisini kurun, başlangıç izinlerini onaylayın ve eklentiyi tarayıcınıza ekleyin.",
-            font=(FONT, 10), fg=TEXT_SOFT, bg=BG_GROUND
-        ).pack(anchor="w", pady=(0, 14))
+            inner,
+            text="Bu sihirbaz, YouTube Shorts, TikTok, Instagram Reels ve X videolarını tek tıkla "
+                 "panonuza dosya olarak kopyalayan CLIP masaüstü servisini ve tarayıcı eklentisini kuracaktır.",
+            font=(FONT, 9), fg=TEXT_SOFT, bg=BG_PANEL, wraplength=410, justify="left", anchor="w"
+        ).pack(fill="x", pady=(0, 14))
 
-        # Install Folder Card
-        path_card = tk.Frame(self.body, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=16, pady=12)
-        path_card.pack(fill="x", pady=(0, 12))
+        info = tk.Frame(inner, bg=BG_ROW_ALT, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
+        info.pack(fill="x")
+        for line in [
+            "• Arka plan medya servisi (CLIPHelper) kurulur",
+            "• Bilgisayar açılışında otomatik çalışacak şekilde ayarlanır",
+            "• Kurulum sonunda tarayıcı eklentisi ekleme adımları gösterilir",
+        ]:
+            tk.Label(info, text=line, font=(FONT, 9), fg=TEXT_MAIN, bg=BG_ROW_ALT, anchor="w").pack(fill="x", pady=2)
 
-        tk.Label(path_card, text="KURULUM KONUMU", font=(FONT, 8, "bold"), fg=ROSE_SOFT, bg=BG_CARD).pack(anchor="w", pady=(0, 6))
+        tk.Label(
+            inner, text="Gereken alan: ~75 MB · Python veya ek kütüphane kurulumu gerekmez.",
+            font=(FONT, 8), fg=TEXT_DIM, bg=BG_PANEL, anchor="w"
+        ).pack(side="bottom", fill="x")
 
-        prow = tk.Frame(path_card, bg=BG_CARD)
-        prow.pack(fill="x")
+        WizardButton(self.nav_bar, "Devam Et", command=lambda: self.go_step(2), primary=True, width=100).pack(side="right")
+        WizardButton(self.nav_bar, "Geri", disabled=True, width=82).pack(side="right", padx=(0, 8))
 
-        self.lbl_path = tk.Label(
-            prow, textvariable=self.install_dir, font=(MONO, 9),
-            fg=TEXT_MAIN, bg=BG_CARD_2, anchor="w", padx=12, pady=8
+    # ------------------------------------------------------------------
+    # STEP 2: DESTINATION SELECT (Like Zoom screenshot)
+    # ------------------------------------------------------------------
+    def _render_step_2(self):
+        self.lbl_step_title.config(text="Konum Seçin")
+
+        top = tk.Frame(self.content_box, bg=BG_PANEL, padx=18, pady=14)
+        top.pack(fill="x")
+        tk.Label(
+            top, text="CLIP'i nereye kurmak istiyorsunuz?",
+            font=(FONT, 9), fg=TEXT_SOFT, bg=BG_PANEL, anchor="w"
+        ).pack(fill="x")
+
+        # Selectable Rows Container
+        list_frame = tk.Frame(self.content_box, bg=BORDER)
+        list_frame.pack(fill="x", pady=(0, 1))
+
+        self.dest_rows = {}
+        self._make_dest_row(
+            list_frame, "default",
+            "💻   Bu kullanıcı için kur (Önerilen)",
+            default_install_dir()
         )
-        self.lbl_path.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        self._make_dest_row(
+            list_frame, "custom",
+            "📁   Özel bir klasör seç...",
+            self.install_dir.get() if self.dest_choice.get() == "custom" else "Farklı bir konum belirleyin"
+        )
 
-        PillButton(
-            prow, "Değiştir", command=self._browse_dir,
-            bg_color=BG_CARD_2, hover_color="#251f33", fg_color=TEXT_MAIN,
-            border_color=BORDER, width=96, height=34, font_size=9, bold=False, parent_bg=BG_CARD
-        ).pack(side="right")
+        # Bottom summary inside box
+        bottom_info = tk.Frame(self.content_box, bg=BG_PANEL, padx=18, pady=14)
+        bottom_info.pack(fill="both", expand=True)
 
-        # Permissions Card
-        perm_card = tk.Frame(self.body, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=16, pady=10)
-        perm_card.pack(fill="x", pady=(0, 14))
+        self.lbl_dest_summary = tk.Label(
+            bottom_info, text="", font=(FONT, 9), fg=TEXT_SOFT,
+            bg=BG_PANEL, wraplength=420, justify="left", anchor="nw"
+        )
+        self.lbl_dest_summary.pack(fill="both", expand=True)
+        self._refresh_dest_rows()
 
-        tk.Label(perm_card, text="İZİNLER & OTOMATİK ÇALIŞMA", font=(FONT, 8, "bold"), fg=ROSE_SOFT, bg=BG_CARD).pack(anchor="w", pady=(0, 6))
+        WizardButton(self.nav_bar, "Devam Et", command=lambda: self.go_step(3), primary=True, width=100).pack(side="right")
+        WizardButton(self.nav_bar, "Geri", command=lambda: self.go_step(1), width=82).pack(side="right", padx=(0, 8))
 
-        self._perm_switch_row(
-            perm_card, self.var_autostart,
+    def _make_dest_row(self, parent, key, title, sub):
+        row = tk.Frame(parent, bg=BG_PANEL, padx=18, pady=11, cursor="hand2")
+        row.pack(fill="x", pady=(1, 0))
+        lbl_t = tk.Label(row, text=title, font=(FONT, 9, "bold"), fg=TEXT_MAIN, bg=BG_PANEL, anchor="w")
+        lbl_t.pack(fill="x")
+        lbl_s = tk.Label(row, text=sub, font=(MONO, 8), fg=TEXT_DIM, bg=BG_PANEL, anchor="w", padx=24)
+        lbl_s.pack(fill="x", pady=(2, 0))
+
+        for w in (row, lbl_t, lbl_s):
+            w.bind("<Button-1>", lambda e, k=key: self._select_dest(k))
+        self.dest_rows[key] = (row, lbl_t, lbl_s)
+
+    def _select_dest(self, key):
+        if key == "custom":
+            chosen = filedialog.askdirectory(initialdir=self.install_dir.get())
+            if chosen:
+                self.install_dir.set(chosen)
+                self.dest_choice.set("custom")
+            elif self.dest_choice.get() != "custom":
+                return
+        else:
+            self.install_dir.set(default_install_dir())
+            self.dest_choice.set("default")
+        self._refresh_dest_rows()
+
+    def _refresh_dest_rows(self):
+        cur = self.dest_choice.get()
+        for k, (row, lt, ls) in self.dest_rows.items():
+            if k == cur:
+                row.config(bg=ACCENT)
+                lt.config(bg=ACCENT, fg="#ffffff")
+                ls.config(bg=ACCENT, fg=ROSE_SOFT)
+                if k == "custom":
+                    ls.config(text=self.install_dir.get())
+            else:
+                row.config(bg=BG_PANEL)
+                lt.config(bg=BG_PANEL, fg=TEXT_MAIN)
+                ls.config(bg=BG_PANEL, fg=TEXT_DIM)
+
+        self.lbl_dest_summary.config(
+            text=f"Bu yazılımın kurulumu ~75 MB disk alanı gerektirir.\n\n"
+                 f"Seçilen hedef: {self.install_dir.get()}"
+        )
+
+    # ------------------------------------------------------------------
+    # STEP 3: PERMISSIONS
+    # ------------------------------------------------------------------
+    def _render_step_3(self):
+        self.lbl_step_title.config(text="İzinler ve Kurulum Seçenekleri")
+
+        inner = tk.Frame(self.content_box, bg=BG_PANEL, padx=20, pady=16)
+        inner.pack(fill="both", expand=True)
+
+        tk.Label(
+            inner, text="CLIP'in sorunsuz çalışması için gerekli izinleri onaylayın:",
+            font=(FONT, 9), fg=TEXT_SOFT, bg=BG_PANEL, anchor="w"
+        ).pack(fill="x", pady=(0, 12))
+
+        self._perm_row(
+            inner, self.var_autostart,
             "Bilgisayar Açıldığında Otomatik Başlat",
-            "Kaldırmadığınız sürece her açılışta arka planda hazır bekler."
+            "Uygulamayı kaldırmadığınız sürece her açılışta arka planda aktif olur."
         )
-        tk.Frame(perm_card, bg=BORDER, height=1).pack(fill="x", pady=6)
-        self._perm_switch_row(
-            perm_card, self.var_shortcut,
+        tk.Frame(inner, bg=BORDER, height=1).pack(fill="x", pady=8)
+        self._perm_row(
+            inner, self.var_shortcut,
             "Masaüstü Kısayolu Oluştur",
-            "Servisi tek tıkla açıp kapatmak için masaüstüne CLIP ekler."
+            "Masaüstüne CLIP kısayolu ekler."
         )
         if IS_WINDOWS:
-            tk.Frame(perm_card, bg=BORDER, height=1).pack(fill="x", pady=6)
-            self._perm_switch_row(
-                perm_card, self.var_uninstall_reg,
+            tk.Frame(inner, bg=BORDER, height=1).pack(fill="x", pady=8)
+            self._perm_row(
+                inner, self.var_uninstall_reg,
                 "Windows Uygulamalar Listesine Kaydet",
-                "İstediğinizde Ayarlar > Uygulamalar üzerinden temizce kaldırın."
+                "Ayarlar > Uygulamalar üzerinden tek tıkla kaldırma desteği ekler."
             )
 
-        # Bottom CTA Row
-        bottom = tk.Frame(self.body, bg=BG_GROUND)
-        bottom.pack(side="bottom", fill="x")
+        WizardButton(self.nav_bar, "Kur", command=lambda: self.go_step(4), primary=True, width=100).pack(side="right")
+        WizardButton(self.nav_bar, "Geri", command=lambda: self.go_step(2), width=82).pack(side="right", padx=(0, 8))
 
-        if os.path.exists(os.path.join(self.install_dir.get(), helper_binary_name())):
-            PillButton(
-                bottom, "Mevcut Kurulumu Kaldır", command=self._switch_to_uninstall,
-                bg_color=DANGER_BG, hover_color="#3f1720", fg_color="#fca5a5",
-                border_color="#5c212c", width=185, height=40, font_size=9, bold=True, parent_bg=BG_GROUND
-            ).pack(side="left")
-
-        PillButton(
-            bottom, "İzinleri Onayla ve Kur  →", command=self.start_install,
-            bg_color=PLUM, hover_color=PLUM_HOVER, fg_color="#ffffff",
-            width=225, height=42, font_size=10, bold=True, parent_bg=BG_GROUND
-        ).pack(side="right")
-
-    def _perm_switch_row(self, parent, var, title, desc):
-        row = tk.Frame(parent, bg=BG_CARD)
+    def _perm_row(self, parent, var, title, desc):
+        row = tk.Frame(parent, bg=BG_PANEL)
         row.pack(fill="x", pady=2)
-
-        txt = tk.Frame(row, bg=BG_CARD)
+        txt = tk.Frame(row, bg=BG_PANEL)
         txt.pack(side="left", fill="x", expand=True)
-        tk.Label(txt, text=title, font=(FONT, 10, "bold"), fg=TEXT_MAIN, bg=BG_CARD).pack(anchor="w")
-        tk.Label(txt, text=desc, font=(FONT, 9), fg=TEXT_SOFT, bg=BG_CARD).pack(anchor="w")
-
-        sw = ToggleSwitch(row, var, bg=BG_CARD)
-        sw.pack(side="right", padx=(12, 0))
-
-    def _browse_dir(self):
-        chosen = filedialog.askdirectory(initialdir=self.install_dir.get())
-        if chosen:
-            self.install_dir.set(chosen)
-
-    def _switch_to_uninstall(self):
-        self.uninstall_mode = True
-        self.stepper.pack_forget()
-        self.body.pack_forget()
-        self._build_uninstall_view()
+        tk.Label(txt, text=title, font=(FONT, 9, "bold"), fg=TEXT_MAIN, bg=BG_PANEL, anchor="w").pack(fill="x")
+        tk.Label(txt, text=desc, font=(FONT, 8), fg=TEXT_SOFT, bg=BG_PANEL, anchor="w").pack(fill="x")
+        ToggleSwitch(row, var, bg=BG_PANEL).pack(side="right", padx=(10, 0))
 
     # ------------------------------------------------------------------
-    # STEP 2: INSTALLING
+    # STEP 4: INSTALLATION
     # ------------------------------------------------------------------
-    def start_install(self):
-        self._set_step(2)
-        self._clear_body()
+    def _render_step_4(self):
+        self.lbl_step_title.config(text="CLIP Kuruluyor")
 
-        tk.Label(
-            self.body, text="CLIP Kuruluyor...",
-            font=(FONT, 17, "bold"), fg=TEXT_MAIN, bg=BG_GROUND
-        ).pack(anchor="w", pady=(8, 4))
+        inner = tk.Frame(self.content_box, bg=BG_PANEL, padx=20, pady=20)
+        inner.pack(fill="both", expand=True)
 
-        self.lbl_status = tk.Label(
-            self.body, text="Hazırlanıyor...", font=(FONT, 10),
-            fg=ROSE_SOFT, bg=BG_GROUND
+        self.lbl_prog_status = tk.Label(
+            inner, text="Dosyalar hazırlanıyor...", font=(FONT, 10, "bold"),
+            fg=TEXT_MAIN, bg=BG_PANEL, anchor="w"
         )
-        self.lbl_status.pack(anchor="w", pady=(0, 16))
+        self.lbl_prog_status.pack(fill="x", pady=(0, 12))
 
-        self.prog = tk.Canvas(self.body, height=10, bg=BG_CARD, highlightthickness=0)
-        self.prog.pack(fill="x", pady=(0, 18))
-        draw_rounded_rect(self.prog, 0, 0, 624, 10, 5, fill=BG_CARD_2, outline=BORDER)
-        self.prog_bar = self.prog.create_rectangle(0, 0, 0, 10, fill=PLUM, width=0)
-
-        card = tk.Frame(self.body, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
-        card.pack(fill="both", expand=True)
+        self.prog = tk.Canvas(inner, height=8, bg=BG_PANEL, highlightthickness=0)
+        self.prog.pack(fill="x", pady=(0, 14))
+        draw_rounded_rect(self.prog, 0, 0, 420, 8, 4, fill=BG_ROW_ALT, outline=BORDER)
+        self.prog_fill = self.prog.create_rectangle(0, 0, 0, 8, fill=ACCENT, width=0)
 
         self.log_box = tk.Text(
-            card, bg=BG_CARD, fg=TEXT_SOFT, font=(MONO, 9),
-            relief="flat", bd=0, state="disabled", wrap="word"
+            inner, bg=BG_ROW_ALT, fg=TEXT_SOFT, font=(MONO, 8),
+            relief="flat", highlightbackground=BORDER, highlightthickness=1,
+            padx=10, pady=8, state="disabled", wrap="word"
         )
         self.log_box.pack(fill="both", expand=True)
+
+        WizardButton(self.nav_bar, "Devam Et", disabled=True, width=100).pack(side="right")
+        WizardButton(self.nav_bar, "Geri", disabled=True, width=82).pack(side="right", padx=(0, 8))
 
         threading.Thread(target=self._run_install_worker, daemon=True).start()
 
     def _set_progress(self, pct, status_text, log_line=None):
         def _ui():
-            self.lbl_status.config(text=status_text)
-            w = self.prog.winfo_width() or 620
-            self.prog.coords(self.prog_bar, 0, 0, int(w * (pct / 100.0)), 10)
+            self.lbl_prog_status.config(text=status_text)
+            w = self.prog.winfo_width() or 420
+            self.prog.coords(self.prog_fill, 0, 0, int(w * (pct / 100.0)), 8)
             if log_line:
                 self.log_box.config(state="normal")
-                self.log_box.insert("end", f"› {log_line}\n")
+                self.log_box.insert("end", f"• {log_line}\n")
                 self.log_box.see("end")
                 self.log_box.config(state="disabled")
         self.after(0, _ui)
@@ -621,16 +747,16 @@ class CustomInstallerApp(tk.Tk):
         target_helper = os.path.join(target_dir, helper_name)
 
         try:
-            self._set_progress(15, "Eski servis durduruluyor...", "Port 48123 ve aktif süreçler temizleniyor...")
+            self._set_progress(15, "Eski servis durduruluyor...", "Port 48123 ve aktif süreçler kontrol ediliyor...")
             stop_running_helper()
             time.sleep(0.4)
 
-            self._set_progress(35, "Kurulum klasörü hazırlanıyor...", f"Hedef: {target_dir}")
+            self._set_progress(35, "Klasörler oluşturuluyor...", f"Hedef: {target_dir}")
             os.makedirs(target_dir, exist_ok=True)
             if os.path.exists(ext_dir):
                 shutil.rmtree(ext_dir, ignore_errors=True)
 
-            self._set_progress(55, "Tarayıcı eklentisi kopyalanıyor...", "manifest, content, background, popup ve ikonlar yerleştiriliyor...")
+            self._set_progress(55, "Eklenti dosyaları kopyalanıyor...", "manifest, background, content, popup ve ikonlar yazılıyor...")
             src_ext = os.path.join(PAYLOAD_DIR, "extension")
             if os.path.exists(src_ext):
                 shutil.copytree(src_ext, ext_dir)
@@ -663,7 +789,7 @@ class CustomInstallerApp(tk.Tk):
                         f.write(f'#!/bin/bash\n"{sys.executable}" --uninstall\n')
                     os.chmod(uninst_cmd, 0o755)
 
-            self._set_progress(86, "İzinler uygulanıyor...", "Otomatik başlatma ve kısayol yapılandırılıyor...")
+            self._set_progress(86, "İzinler yapılandırılıyor...", "Otomatik başlatma ve kısayol ayarlanıyor...")
             configure_autostart(target_helper, enable=self.var_autostart.get())
             configure_desktop_shortcut(target_dir, target_helper, enable=self.var_shortcut.get())
 
@@ -681,20 +807,22 @@ class CustomInstallerApp(tk.Tk):
                     break
                 time.sleep(0.3)
 
-            self._set_progress(100, "Kurulum tamamlandı!", "CLIP servisi aktif ve hazır." if healthy else "Kurulum tamamlandı.")
+            self.ext_dir_result = ext_dir
+            self.healthy_result = healthy
+            self._set_progress(100, "Kurulum tamamlandı!", "Servis aktif ve hazır." if healthy else "Kurulum tamamlandı.")
             time.sleep(0.4)
-            self.after(0, lambda: self.show_step_3(ext_dir, healthy))
+            self.after(0, lambda: self.go_step(5))
 
         except Exception as e:
             self.after(0, lambda: messagebox.showerror("Kurulum Hatası", f"Kurulum sırasında bir hata oluştu:\n{e}"))
-            self.after(0, self.show_step_1)
+            self.after(0, lambda: self.go_step(3))
 
     # ------------------------------------------------------------------
-    # STEP 3: FINISH & EXTENSION GUIDE
+    # STEP 5: SUMMARY & EXTENSION GUIDE
     # ------------------------------------------------------------------
-    def show_step_3(self, ext_dir, healthy):
-        self._set_step(3)
-        self._clear_body()
+    def _render_step_5(self):
+        self.lbl_step_title.config(text="Özet — Kurulum Tamamlandı")
+        ext_dir = self.ext_dir_result or os.path.join(self.install_dir.get(), "extension")
 
         try:
             self.clipboard_clear()
@@ -702,81 +830,58 @@ class CustomInstallerApp(tk.Tk):
         except Exception:
             pass
 
-        top = tk.Frame(self.body, bg=BG_GROUND)
-        top.pack(fill="x", pady=(4, 12))
+        inner = tk.Frame(self.content_box, bg=BG_PANEL, padx=20, pady=16)
+        inner.pack(fill="both", expand=True)
 
-        tk.Label(top, text="Kurulum Tamamlandı!", font=(FONT, 17, "bold"), fg=TEXT_MAIN, bg=BG_GROUND).pack(side="left")
+        status_row = tk.Frame(inner, bg=BG_PANEL)
+        status_row.pack(fill="x", pady=(0, 10))
+        tk.Label(status_row, text="✓  Kurulum başarıyla tamamlandı", font=(FONT, 10, "bold"),
+                 fg=MINT, bg=BG_PANEL).pack(side="left")
+        badge_txt = "● Servis Aktif" if self.healthy_result else "● Hazırlanıyor"
+        tk.Label(status_row, text=badge_txt, font=(FONT, 8, "bold"),
+                 fg=MINT if self.healthy_result else "#fbbf24",
+                 bg=MINT_BG if self.healthy_result else "#2b1d14", padx=8, pady=3).pack(side="right")
 
-        badge_bg = MINT_BG if healthy else "#2b1d14"
-        badge_fg = MINT if healthy else "#fbbf24"
-        badge_txt = "● Servis Aktif" if healthy else "● Hazırlanıyor"
-        tk.Label(top, text=badge_txt, font=(FONT, 9, "bold"), fg=badge_fg, bg=badge_bg, padx=12, pady=5).pack(side="right")
+        guide = tk.Frame(inner, bg=BG_ROW_ALT, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
+        guide.pack(fill="x", pady=(0, 10))
 
-        # Guide Card
-        card = tk.Frame(self.body, bg=BG_CARD, highlightbackground=BORDER_ACCENT, highlightthickness=1, padx=18, pady=16)
-        card.pack(fill="x", pady=(0, 12))
+        tk.Label(guide, text="SON ADIM: TARAYICI EKLENTİSİNİ EKLEYİN", font=(FONT, 8, "bold"),
+                 fg=ROSE_SOFT, bg=BG_ROW_ALT, anchor="w").pack(fill="x", pady=(0, 6))
 
-        tk.Label(card, text="TARAYICI EKLENTİSİNİ EKLEYİN (3 ADIM)", font=(FONT, 8, "bold"), fg=ROSE_SOFT, bg=BG_CARD).pack(anchor="w", pady=(0, 10))
+        for line in [
+            "1. Tarayıcıda chrome://extensions (veya brave://extensions) açın.",
+            "2. Sağ üstten Geliştirici Modu (Developer Mode) anahtarını açın.",
+            "3. Paketlenmemiş Öğe Yükle'ye basıp aşağıdaki klasörü seçin:",
+        ]:
+            tk.Label(guide, text=line, font=(FONT, 8), fg=TEXT_MAIN, bg=BG_ROW_ALT, anchor="w").pack(fill="x", pady=1)
 
-        self._guide_step(card, "1", "Tarayıcıda chrome://extensions (veya brave://extensions) sayfasını açın.")
-        self._guide_step(card, "2", "Sağ üstten Geliştirici Modu (Developer Mode) anahtarını açın.")
-        self._guide_step(card, "3", "Paketlenmemiş Öğe Yükle'ye basıp aşağıdaki klasörü seçin (kopyalandı!):")
+        tk.Label(guide, text=ext_dir, font=(MONO, 8), fg=ROSE_SOFT, bg=BG_WINDOW,
+                 anchor="w", padx=8, pady=5).pack(fill="x", pady=(6, 8))
 
-        path_lbl = tk.Label(
-            card, text=ext_dir, font=(MONO, 9), fg=ROSE_SOFT,
-            bg=BG_GROUND, anchor="w", padx=12, pady=8
-        )
-        path_lbl.pack(fill="x", pady=(8, 12))
+        btns = tk.Frame(guide, bg=BG_ROW_ALT)
+        btns.pack(fill="x")
+        WizardButton(btns, "Eklentileri Aç", command=lambda: self._open_ext(ext_dir),
+                     primary=True, width=110, height=28, parent_bg=BG_ROW_ALT).pack(side="left", padx=(0, 6))
+        WizardButton(btns, "Yolu Kopyala", command=lambda: self._copy_path(ext_dir),
+                     width=100, height=28, parent_bg=BG_ROW_ALT).pack(side="left", padx=(0, 6))
+        WizardButton(btns, "Klasörü Aç", command=lambda: open_path_native(ext_dir),
+                     width=95, height=28, parent_bg=BG_ROW_ALT).pack(side="left")
 
-        actions = tk.Frame(card, bg=BG_CARD)
-        actions.pack(fill="x")
-
-        PillButton(
-            actions, "Eklentileri Aç", command=lambda: self._open_extensions_page(ext_dir),
-            bg_color=PLUM, hover_color=PLUM_HOVER, fg_color="#ffffff",
-            width=148, height=36, font_size=9, bold=True, parent_bg=BG_CARD
-        ).pack(side="left", padx=(0, 8))
-
-        PillButton(
-            actions, "Yolu Kopyala", command=lambda: self._copy_ext_path(ext_dir),
-            bg_color=BG_CARD_2, hover_color="#251f33", fg_color=TEXT_MAIN,
-            border_color=BORDER, width=120, height=36, font_size=9, bold=False, parent_bg=BG_CARD
-        ).pack(side="left", padx=(0, 8))
-
-        PillButton(
-            actions, "Klasörü Aç", command=lambda: open_path_native(ext_dir),
-            bg_color=BG_CARD_2, hover_color="#251f33", fg_color=TEXT_MAIN,
-            border_color=BORDER, width=116, height=36, font_size=9, bold=False, parent_bg=BG_CARD
-        ).pack(side="left")
-
-        tray_where = "üst menü çubuğunda" if IS_MAC else "sağ alt sistem tepsisinde (Yukarı Ok ^)"
+        tray_where = "üst menü çubuğundan" if IS_MAC else "sağ alt sistem tepsisinden"
         tk.Label(
-            self.body,
-            text=f"CLIP artık bilgisayarınız her açıldığında otomatik çalışacaktır. İstediğiniz zaman {tray_where} tek tıkla kontrol edebilirsiniz.",
-            font=(FONT, 9), fg=TEXT_SOFT, bg=BG_GROUND, wraplength=610, justify="left"
-        ).pack(anchor="w", pady=(2, 0))
+            inner,
+            text=f"CLIP her açılışta otomatik çalışacaktır. {tray_where} tek tıkla kontrol edebilirsiniz.",
+            font=(FONT, 8), fg=TEXT_DIM, bg=BG_PANEL, anchor="w"
+        ).pack(side="bottom", fill="x")
 
-        bottom = tk.Frame(self.body, bg=BG_GROUND)
-        bottom.pack(side="bottom", fill="x")
+        WizardButton(self.nav_bar, "Kapat", command=self.destroy, primary=True, width=92).pack(side="right")
 
-        PillButton(
-            bottom, "✓  Tamamlandı, Kapat", command=self.destroy,
-            bg_color=MINT, hover_color="#2bb885", fg_color="#052e16",
-            width=190, height=40, font_size=10, bold=True, parent_bg=BG_GROUND
-        ).pack(side="right")
-
-    def _guide_step(self, parent, num, text):
-        row = tk.Frame(parent, bg=BG_CARD)
-        row.pack(fill="x", pady=3)
-        tk.Label(row, text=num, font=(FONT, 8, "bold"), fg=ROSE_SOFT, bg=PLUM_DARK, width=3, pady=2).pack(side="left", padx=(0, 10))
-        tk.Label(row, text=text, font=(FONT, 9), fg=TEXT_MAIN, bg=BG_CARD, anchor="w").pack(side="left", fill="x")
-
-    def _copy_ext_path(self, ext_dir):
+    def _copy_path(self, ext_dir):
         self.clipboard_clear()
         self.clipboard_append(ext_dir)
-        messagebox.showinfo("CLIP", f"Eklenti klasör yolu panoya kopyalandı:\n\n{ext_dir}")
+        messagebox.showinfo("CLIP", f"Klasör yolu panoya kopyalandı:\n\n{ext_dir}")
 
-    def _open_extensions_page(self, ext_dir):
+    def _open_ext(self, ext_dir):
         self.clipboard_clear()
         self.clipboard_append(ext_dir)
         try:
@@ -784,37 +889,34 @@ class CustomInstallerApp(tk.Tk):
         except Exception:
             pass
 
+    def _switch_to_uninstall(self):
+        self.uninstall_mode = True
+        self.main_wrap.pack_forget()
+        self.geometry("500x300")
+        self._build_uninstall_view()
+
     # ------------------------------------------------------------------
     # UNINSTALL VIEW
     # ------------------------------------------------------------------
     def _build_uninstall_view(self):
-        frame = tk.Frame(self.shell, bg=BG_GROUND)
-        frame.pack(fill="both", expand=True, padx=26, pady=22)
+        frame = tk.Frame(self.shell, bg=BG_WINDOW, padx=24, pady=20)
+        frame.pack(fill="both", expand=True)
 
-        tk.Label(frame, text="CLIP'i Kaldır", font=(FONT, 16, "bold"), fg=TEXT_MAIN, bg=BG_GROUND).pack(anchor="w", pady=(0, 8))
+        tk.Label(frame, text="CLIP'i Kaldır", font=(FONT, 14, "bold"), fg=TEXT_MAIN, bg=BG_WINDOW, anchor="w").pack(fill="x", pady=(0, 8))
         tk.Label(
             frame,
-            text="Arka plan servisi durdurulacak, otomatik başlatma izni silinecek ve kurulum klasörü bilgisayarınızdan tamamen kaldırılacaktır.",
-            font=(FONT, 10), fg=TEXT_SOFT, bg=BG_GROUND, wraplength=450, justify="left"
-        ).pack(anchor="w", pady=(0, 18))
+            text="Arka plan servisi durdurulacak, otomatik başlatma izni silinecek ve kurulum klasörü bilgisayarınızdan kaldırılacaktır.",
+            font=(FONT, 9), fg=TEXT_SOFT, bg=BG_WINDOW, wraplength=440, justify="left", anchor="w"
+        ).pack(fill="x", pady=(0, 16))
 
-        self.lbl_uninst_status = tk.Label(frame, text="", font=(FONT, 9), fg=ROSE_SOFT, bg=BG_GROUND)
-        self.lbl_uninst_status.pack(anchor="w")
+        self.lbl_uninst_status = tk.Label(frame, text="", font=(FONT, 9), fg=ROSE_SOFT, bg=BG_WINDOW, anchor="w")
+        self.lbl_uninst_status.pack(fill="x")
 
-        btn_row = tk.Frame(frame, bg=BG_GROUND)
+        btn_row = tk.Frame(frame, bg=BG_WINDOW)
         btn_row.pack(side="bottom", fill="x")
 
-        PillButton(
-            btn_row, "İptal", command=self.destroy,
-            bg_color=BG_CARD, hover_color=BG_CARD_2, fg_color=TEXT_MAIN,
-            border_color=BORDER, width=100, height=38, font_size=9, bold=False, parent_bg=BG_GROUND
-        ).pack(side="left")
-
-        PillButton(
-            btn_row, "Evet, CLIP'i Kaldır", command=self._perform_uninstall,
-            bg_color=DANGER, hover_color="#dc2626", fg_color="#ffffff",
-            width=165, height=38, font_size=9, bold=True, parent_bg=BG_GROUND
-        ).pack(side="right")
+        WizardButton(btn_row, "Kaldır", command=self._perform_uninstall, primary=True, width=100, parent_bg=BG_WINDOW).pack(side="right")
+        WizardButton(btn_row, "İptal", command=self.destroy, width=82, parent_bg=BG_WINDOW).pack(side="right", padx=(0, 8))
 
     def _perform_uninstall(self):
         target_dir = self.install_dir.get().strip() or default_install_dir()
