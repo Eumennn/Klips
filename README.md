@@ -1,5 +1,7 @@
 # CLIP
 
+🌐 **Web Sitesi & Hızlı İndirme:** [https://eumennn.github.io/Klips/](https://eumennn.github.io/Klips/)
+
 ## Kurulum
 
 1. GitHub Releases sayfasından sisteminize uygun hazır paketi (`CLIP-Windows.zip` veya `CLIP-macOS.zip`) indirin ve klasöre çıkartın.
