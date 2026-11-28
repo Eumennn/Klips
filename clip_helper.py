@@ -32,6 +32,8 @@ import re
 import threading
 import socket
 import platform
+import plistlib
+import uuid
 
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
@@ -283,8 +285,9 @@ def notify_user(title, message):
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APP_NAME = "CLIP_Companion"
+LAUNCH_AGENT_LABEL = "com.clip.helper"
 LAUNCH_AGENT_DIR = os.path.expanduser("~/Library/LaunchAgents")
-LAUNCH_AGENT_PLIST = os.path.join(LAUNCH_AGENT_DIR, "com.clip.helper.plist")
+LAUNCH_AGENT_PLIST = os.path.join(LAUNCH_AGENT_DIR, LAUNCH_AGENT_LABEL + ".plist")
 
 def is_autostart_enabled():
     if IS_WINDOWS and winreg:
@@ -319,55 +322,36 @@ def set_autostart(enable=True):
             print(f"Autostart error: {e}")
             return False
     elif IS_MAC:
+        domain = f"gui/{os.getuid()}"
+        job = f"{domain}/{LAUNCH_AGENT_LABEL}"
         try:
             if enable:
                 os.makedirs(LAUNCH_AGENT_DIR, exist_ok=True)
-                script_path = os.path.abspath(__file__)
-                working_dir = os.path.dirname(script_path)
-                venv_python = os.path.join(working_dir, ".venv", "bin", "python")
-                python_bin = venv_python if os.path.exists(venv_python) else sys.executable
-                log_file = os.path.join(working_dir, "clip_helper.log")
-                plist_content = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>com.clip.helper</string>
-    <key>WorkingDirectory</key>
-    <string>{working_dir}</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>{python_bin}</string>
-        <string>-u</string>
-        <string>-B</string>
-        <string>{script_path}</string>
-    </array>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>KeepAlive</key>
-    <true/>
-    <key>StandardOutPath</key>
-    <string>{log_file}</string>
-    <key>StandardErrorPath</key>
-    <string>{log_file}</string>
-    <key>EnvironmentVariables</key>
-    <dict>
-        <key>PATH</key>
-        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-    </dict>
-</dict>
-</plist>"""
-                with open(LAUNCH_AGENT_PLIST, "w", encoding="utf-8") as f:
-                    f.write(plist_content)
-                subprocess.run(["launchctl", "unload", LAUNCH_AGENT_PLIST], capture_output=True)
-                subprocess.run(["launchctl", "load", LAUNCH_AGENT_PLIST], capture_output=True)
-            else:
-                if os.path.exists(LAUNCH_AGENT_PLIST):
-                    subprocess.run(["launchctl", "unload", LAUNCH_AGENT_PLIST], capture_output=True)
-                    os.remove(LAUNCH_AGENT_PLIST)
+                log_path = os.path.join(current_dir, "clip_helper.log")
+                config = {
+                    "Label": LAUNCH_AGENT_LABEL,
+                    "WorkingDirectory": current_dir,
+                    "ProgramArguments": [sys.executable, "-u", "-B", os.path.abspath(__file__)],
+                    "RunAtLoad": True,
+                    "KeepAlive": True,
+                    "StandardOutPath": log_path,
+                    "StandardErrorPath": log_path,
+                    "EnvironmentVariables": {"PATH": os.environ["PATH"]},
+                }
+                with tempfile.NamedTemporaryFile(dir=LAUNCH_AGENT_DIR, delete=False) as plist_file:
+                    plistlib.dump(config, plist_file)
+                os.replace(plist_file.name, LAUNCH_AGENT_PLIST)
+
+            if subprocess.run(["launchctl", "print", job], capture_output=True).returncode == 0:
+                subprocess.run(["launchctl", "bootout", job], check=True)
+            if enable:
+                subprocess.run(["launchctl", "enable", job], check=True)
+                subprocess.run(["launchctl", "bootstrap", domain, LAUNCH_AGENT_PLIST], check=True)
+            elif os.path.exists(LAUNCH_AGENT_PLIST):
+                os.remove(LAUNCH_AGENT_PLIST)
             return True
-        except Exception as e:
-            print(f"Autostart error: {e}")
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"macOS autostart error: {e}", file=sys.stderr)
             return False
     return False
 
@@ -438,95 +422,41 @@ def copy_file_to_windows_clipboard(file_path):
         return False
 
 def copy_file_to_macos_clipboard(file_path):
-    """
-    Copies the video file to macOS Clipboard (Pasteboard) so user can press Cmd+V in WhatsApp, Discord, Finder, etc.
-    1. Native Cocoa via macOS JavaScript for Automation (JXA via osascript)
-       - Built-in on 100% of macOS systems (zero extra pip packages or Xcode required).
-       - Writes BOTH NSURL (public.file-url) AND NSFilenamesPboardType for universal app compatibility.
-    2. Native Cocoa via PyObjC AppKit (if installed)
-    3. Swift Cocoa one-liner (/usr/bin/swift)
-    4. AppleScript Finder fallback
-    """
+    """Write a Finder-compatible file reference and verify the pasteboard accepted it."""
     abs_path = os.path.abspath(file_path)
-    if not os.path.exists(abs_path):
-        print(f"⚠️ [CLIP] Cannot copy to clipboard, file does not exist: {abs_path}")
+    if not os.path.isfile(abs_path):
         return False
 
-    # Method 1: macOS JavaScript for Automation (JXA via osascript) - Instant, native Cocoa
+    script = """
+        ObjC.import("AppKit");
+        function run(argv) {
+            const pasteboard = $.NSPasteboard.generalPasteboard;
+            const path = $(argv[0]);
+            const url = $.NSURL.fileURLWithPath(path);
+            pasteboard.clearContents;
+            if (!pasteboard.writeObjects($.NSArray.arrayWithObject(url)) ||
+                ObjC.unwrap(pasteboard.stringForType("public.file-url")) !==
+                ObjC.unwrap(url.absoluteString)) {
+                throw new Error("CLIP could not write the file URL to the pasteboard");
+            }
+            pasteboard.setPropertyListForType(
+                $.NSArray.arrayWithObject(path), "NSFilenamesPboardType"
+            );
+        }
+    """
     try:
-        escaped_jxa = abs_path.replace('\\', '\\\\').replace('"', '\\"')
-        jxa_script = (
-            'ObjC.import("AppKit");'
-            'var pb = $.NSPasteboard.generalPasteboard;'
-            'pb.clearContents;'
-            f'var pathStr = $(" {escaped_jxa} ".trim());'
-            'var url = $.NSURL.fileURLWithPath(pathStr);'
-            'pb.writeObjects($.NSArray.arrayWithObject(url));'
-            'pb.setPropertyListForType($.NSArray.arrayWithObject(pathStr), "NSFilenamesPboardType");'
+        subprocess.run(
+            ["/usr/bin/osascript", "-l", "JavaScript", "-e", script, abs_path],
+            check=True, capture_output=True, text=True, timeout=5,
         )
-        res = subprocess.run(["osascript", "-l", "JavaScript", "-e", jxa_script], capture_output=True, text=True, timeout=5)
-        if res.returncode == 0:
-            print(f"📋 [CLIP] Copied to macOS Clipboard (Native Cocoa JXA): {abs_path}")
-            is_audio = abs_path.lower().endswith((".mp3", ".m4a", ".wav", ".aac"))
-            title = "CLIP — Ses Panoda! 🎵" if is_audio else "CLIP — Video Panoda! 📋"
-            notify_user(title, "WhatsApp veya Discord'a doğrudan ⌘V yapabilirsiniz.")
-            cleanup_temp_files()
-            return True
-        else:
-            print(f"⚠️ [CLIP] JXA copy notice: {res.stderr.strip()}")
-    except Exception as e:
-        print(f"⚠️ [CLIP] JXA copy error: {e}")
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"⚠️ [CLIP] macOS clipboard copy failed: {getattr(e, 'stderr', None) or e}")
+        return False
 
-    # Method 2: PyObjC / AppKit
-    try:
-        from AppKit import NSPasteboard, NSArray, NSURL
-        pb = NSPasteboard.generalPasteboard()
-        pb.clearContents()
-        url = NSURL.fileURLWithPath_(abs_path)
-        pb.writeObjects_(NSArray.arrayWithObject_(url))
-        pb.setPropertyList_forType_(NSArray.arrayWithObject_(abs_path), "NSFilenamesPboardType")
-        print(f"📋 [CLIP] Copied to macOS Clipboard (PyObjC AppKit): {abs_path}")
-        notify_user("CLIP — Video Panoda! 📋", "WhatsApp veya Discord'a doğrudan ⌘V yapabilirsiniz.")
-        cleanup_temp_files()
-        return True
-    except Exception:
-        pass
-
-    # Method 3: Swift Cocoa one-liner (uses built-in /usr/bin/swift on macOS)
-    if shutil.which("swift"):
-        try:
-            escaped_swift = abs_path.replace('\\', '\\\\').replace('"', '\\"')
-            swift_cmd = (
-                f'import Cocoa; let pb = NSPasteboard.general; pb.clearContents(); '
-                f'let u = NSURL(fileURLWithPath: "{escaped_swift}"); '
-                f'pb.writeObjects([u]); '
-                f'pb.setPropertyList(["{escaped_swift}"], forType: .init("NSFilenamesPboardType"))'
-            )
-            res = subprocess.run(["swift", "-e", swift_cmd], capture_output=True, text=True, timeout=5)
-            if res.returncode == 0:
-                print(f"📋 [CLIP] Copied to macOS Clipboard (Swift bridge): {abs_path}")
-                notify_user("CLIP — Video Panoda! 📋", "WhatsApp veya Discord'a doğrudan ⌘V yapabilirsiniz.")
-                cleanup_temp_files()
-                return True
-        except Exception:
-            pass
-
-    # Method 4: Finder fallback
-    try:
-        escaped_as = abs_path.replace('\\', '\\\\').replace('"', '\\"')
-        res = subprocess.run(
-            ["osascript", "-e", f'tell application "Finder" to set the clipboard to (POSIX file "{escaped_as}")'],
-            capture_output=True, text=True, timeout=5
-        )
-        if res.returncode == 0:
-            print(f"📋 [CLIP] Copied to macOS Clipboard (Finder): {abs_path}")
-            notify_user("CLIP — Video Panoda! 📋", "WhatsApp veya Discord'a doğrudan ⌘V yapabilirsiniz.")
-            cleanup_temp_files()
-            return True
-    except Exception as e:
-        print(f"⚠️ [CLIP] macOS clipboard copy error: {e}")
-
-    return False
+    is_audio = abs_path.lower().endswith((".mp3", ".m4a", ".wav", ".aac"))
+    title = "CLIP — Ses Panoda! 🎵" if is_audio else "CLIP — Video Panoda! 📋"
+    notify_user(title, "WhatsApp veya Discord'a doğrudan ⌘V yapabilirsiniz.")
+    return True
 
 def copy_file_to_clipboard(file_path):
     if IS_WINDOWS:
@@ -568,6 +498,11 @@ def is_valid_progressive_video_url(url):
     if not url or not url.startswith("http"):
         return False
     u = url.lower()
+    parts = urllib.parse.urlsplit(u)
+    if parts.hostname == "video.twimg.com" and re.search(
+        r"/(?:aud|audio|mp4a)/|init|frag", parts.path
+    ):
+        return False
     # Reject segmented streams or playlists
     if any(ext in u for ext in [".m4s", ".m3u8", ".mpd", ".ts"]):
         return False
@@ -701,7 +636,7 @@ def download_direct_stream(video_url, filename_prefix="clip"):
         elif is_tiktok:
             headers["Referer"] = "https://www.tiktok.com/"
 
-        clean_name = f"{filename_prefix}_{int(time.time())}.mp4"
+        clean_name = f"{filename_prefix}_{uuid.uuid4().hex}.mp4"
         target_file = os.path.join(CLIP_DIR, clean_name)
 
         req = urllib.request.Request(clean_url, headers=headers)
@@ -712,8 +647,7 @@ def download_direct_stream(video_url, filename_prefix="clip"):
         if os.path.exists(target_file) and os.path.getsize(target_file) > 15000:
             final_file = ensure_whatsapp_compatible(target_file)
             if final_file and os.path.exists(final_file) and os.path.getsize(final_file) > 15000:
-                copy_file_to_clipboard(final_file)
-                print(f"⚡ [CLIP] Direct stream downloaded & copied: {final_file} ({os.path.getsize(final_file)} bytes)")
+                print(f"⚡ [CLIP] Direct stream downloaded: {final_file} ({os.path.getsize(final_file)} bytes)")
                 return {"path": final_file}
             else:
                 print("⚠️ [CLIP] Direct stream validation failed (corrupt or audio-only).")
@@ -838,6 +772,10 @@ def parse_time_sec(val):
         return None
 
 def get_ytdlp_cmd():
+    if IS_MAC:
+        mac_binary = os.path.join(current_dir, ".clip-runtime", "yt-dlp_macos")
+        if os.access(mac_binary, os.X_OK):
+            return [mac_binary]
     # 1. Local standalone binary in script directory
     local_ytdlp = os.path.join(current_dir, "yt-dlp")
     if os.path.exists(local_ytdlp) and os.access(local_ytdlp, os.X_OK):
@@ -868,7 +806,6 @@ def get_ytdlp_cmd():
     return [sys.executable, "-m", "yt_dlp"]
 
 def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4"):
-    req_start_ts = time.time()
     clean_url = (url or "").strip()
     is_mp3 = (str(media_format).lower() == "mp3")
     if is_mp3:
@@ -926,7 +863,7 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     if is_generic_feed and (not dom_src or dom_src.startswith("blob:")):
         return {"error": "feed_url", "message": "Tweet veya video bağlantısı tespit edilemedi. Lütfen tweet'i açıp tekrar deneyin."}
 
-    out_template = os.path.join(CLIP_DIR, "%(id)s_%(epoch)s.%(ext)s")
+    out_template = os.path.join(CLIP_DIR, f"%(id)s_{uuid.uuid4().hex}.%(ext)s")
 
     if is_mp3:
         cmd = get_ytdlp_cmd() + [
@@ -978,15 +915,9 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
         out_path = result.stdout.strip().splitlines()[-1] if result.stdout and result.stdout.strip() else None
         if out_path and os.path.exists(out_path):
             if is_mp3:
-                if not out_path.lower().endswith(".mp3"):
-                    base_no_ext = os.path.splitext(out_path)[0]
-                    if os.path.exists(base_no_ext + ".mp3"):
-                        out_path = base_no_ext + ".mp3"
-                copy_file_to_clipboard(out_path)
-                return {"path": out_path}
+                return {"path": out_path} if out_path.lower().endswith(".mp3") else None
             final_file = ensure_whatsapp_compatible(out_path, skip_if_compliant=True)
             if final_file and os.path.exists(final_file):
-                copy_file_to_clipboard(final_file)
                 return {"path": final_file}
     except Exception as e:
         err_msg = getattr(e, "stderr", "") or str(e)
@@ -1017,44 +948,6 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
             direct_res = download_direct_stream(dom_src, "tiktok_dm")
             if direct_res:
                 return direct_res
-
-    # For MP3 requests: strictly search for audio files created during this request
-    if is_mp3:
-        audio_files = [
-            os.path.join(CLIP_DIR, f) for f in os.listdir(CLIP_DIR)
-            if f.lower().endswith((".mp3", ".m4a", ".aac", ".opus", ".ogg", ".wav", ".weba"))
-            and os.path.getmtime(os.path.join(CLIP_DIR, f)) >= req_start_ts - 0.5
-        ]
-        if audio_files:
-            mp3_matches = [f for f in audio_files if f.lower().endswith(".mp3")]
-            latest_audio = max(mp3_matches, key=os.path.getmtime) if mp3_matches else max(audio_files, key=os.path.getmtime)
-            if not latest_audio.lower().endswith(".mp3") and FFMPEG_PATH:
-                target_mp3 = os.path.splitext(latest_audio)[0] + ".mp3"
-                try:
-                    subprocess.run(
-                        [FFMPEG_PATH, "-y", "-i", latest_audio, "-vn", "-c:a", "libmp3lame", "-q:a", "0", target_mp3],
-                        check=True, capture_output=True, **_SUBPROCESS_FLAGS
-                    )
-                    if os.path.exists(target_mp3):
-                        latest_audio = target_mp3
-                except Exception as fe:
-                    print(f"⚠️ [CLIP] FFmpeg transcode to mp3 error: {fe}")
-            if os.path.exists(latest_audio):
-                copy_file_to_clipboard(latest_audio)
-                return {"path": latest_audio}
-        return None
-
-    # Search strictly for video files created in CLIP_DIR during this specific request
-    new_files = [
-        os.path.join(CLIP_DIR, f) for f in os.listdir(CLIP_DIR)
-        if f.lower().endswith((".mp4", ".mkv", ".webm")) and os.path.getmtime(os.path.join(CLIP_DIR, f)) >= req_start_ts - 0.5
-    ]
-    if new_files:
-        latest = max(new_files, key=os.path.getmtime)
-        final_file = ensure_whatsapp_compatible(latest, skip_if_compliant=True)
-        if final_file and os.path.exists(final_file):
-            copy_file_to_clipboard(final_file)
-            return {"path": final_file}
 
     # Final attempt for Twitter if yt-dlp didn't throw but created nothing
     if is_twitter and not is_mp3:
@@ -1096,7 +989,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "CLIP Helper",
-                "version": "2.1.3",
+                "version": "2.1.4",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 "clip_dir": CLIP_DIR
@@ -1148,7 +1041,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             path = query.get("path", [None])[0]
             if path and os.path.exists(path):
                 ok = copy_file_to_clipboard(path)
-                self.send_response(200)
+                self.send_response(200 if ok else 500)
                 self.send_cors_headers()
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
@@ -1199,10 +1092,12 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             if res and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
                 saved_path = res["path"]
                 filename = os.path.basename(saved_path)
+                clipboard_copied = copy_file_to_clipboard(saved_path)
                 resp = {
                     "success": True,
                     "filename": filename,
                     "filePath": saved_path,
+                    "clipboardCopied": clipboard_copied,
                     "videoUrl": f"http://127.0.0.1:{PORT}/video/{urllib.parse.quote(filename)}"
                 }
                 self.send_response(200)
@@ -1352,23 +1247,11 @@ def free_port_if_needed(port):
                             pass
         except Exception:
             pass
-    else:
-        try:
-            out = subprocess.check_output(f"lsof -ti :{port}", shell=True, text=True, stderr=subprocess.DEVNULL)
-            for line in out.strip().splitlines():
-                if line.strip():
-                    pid = int(line.strip())
-                    if pid != cur_pid:
-                        try:
-                            os.kill(pid, 9)
-                        except Exception:
-                            pass
-            time.sleep(0.4)
-        except Exception:
-            pass
+
 
 def main():
-    free_port_if_needed(PORT)
+    if IS_WINDOWS:
+        free_port_if_needed(PORT)
     if is_port_in_use(PORT):
         print(f"⚡ [CLIP] Port {PORT} kullanımda.")
         return
@@ -1429,6 +1312,8 @@ def main():
                 pass
 
 if __name__ == "__main__":
+    if IS_MAC and sys.argv[1:] == ["--install-agent"]:
+        sys.exit(0 if set_autostart() else 1)
     try:
         main()
     except Exception as e:

@@ -12,6 +12,17 @@ const DEFAULT_SETTINGS = {
 
 // Map for active tab media streams (short-lived, max 30 seconds)
 const tabMediaStreams = new Map();
+const HELPER_URL = "http://127.0.0.1:48123";
+const IS_MAC = /mac/i.test(navigator.platform);
+const HELPER_OFFLINE = IS_MAC
+  ? "CLIP masaüstü servisine ulaşılamadı. CLIP.command dosyasını çalıştırıp tekrar deneyin."
+  : "CLIP masaüstü servisine ulaşılamadı. CLIP.bat dosyasını çalıştırıp tekrar deneyin.";
+
+async function getHelperHealth() {
+  const response = await fetch(`${HELPER_URL}/health`, { signal: AbortSignal.timeout(2000) });
+  const data = response.ok ? await response.json() : null;
+  return data?.service === "CLIP Helper" ? data : null;
+}
 
 async function injectIntoExistingTabs() {
   try {
@@ -87,12 +98,6 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
               .replace(/byteend=\d+&?/gi, "");
             tabMediaStreams.set(tabId, { videoUrl: cleanUrl, platform: "instagram", timestamp: Date.now() });
           }
-        } else if (url.includes("video.twimg.com")) {
-          // Twitter: only true progressive .mp4 (reject init, frag, m4s, m3u8)
-          const isFragment = url.includes("init") || url.includes("frag") || url.includes("bytestart=") || url.includes(".m4s") || url.includes(".m3u8");
-          if (url.includes(".mp4") && !isFragment) {
-            tabMediaStreams.set(tabId, { videoUrl: url, platform: "x", timestamp: Date.now() });
-          }
         }
       } catch (err) {
         console.warn("[CLIP] Sniffer catch:", err);
@@ -109,8 +114,7 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
         "*://*.ibytedtos.com/*",
         "*://*.myqcloud.com/*",
         "*://*.cdninstagram.com/*",
-        "*://*.fbcdn.net/*",
-        "*://*.twimg.com/*"
+        "*://*.fbcdn.net/*"
       ]
     }
   );
@@ -124,11 +128,15 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   const platform = detectPlatform(cleanUrl);
   const isMp3 = (String(format).toLowerCase() === "mp3");
 
+  if (platform === "x" && !/\/status\/\d+(?:[/?#]|$)/.test(cleanUrl)) {
+    return { success: false, error: "X'te videonun bulunduğu gönderiyi açın veya gönderi bağlantısını yapıştırın." };
+  }
+
   // Substitute sniffed stream URL for blob: or missing stream on TikTok (video only, never for MP3)
-  let effectiveDomSrc = isMp3 ? null : domSrc;
-  if (!isMp3 && (!effectiveDomSrc || effectiveDomSrc.startsWith("blob:")) && tabId && tabMediaStreams.has(tabId)) {
+  let effectiveDomSrc = isMp3 || platform === "x" ? null : domSrc;
+  if (!isMp3 && platform !== "x" && (!effectiveDomSrc || effectiveDomSrc.startsWith("blob:")) && tabId && tabMediaStreams.has(tabId)) {
     const streamRec = tabMediaStreams.get(tabId);
-    if (streamRec && streamRec.videoUrl && streamRec.videoUrl.startsWith("http")) {
+    if (streamRec?.platform === platform && Date.now() - streamRec.timestamp < 30000) {
       effectiveDomSrc = streamRec.videoUrl;
       console.log("⚡ [CLIP] Substituted sniffed stream for blob:", effectiveDomSrc.slice(0, 80));
     }
@@ -144,8 +152,8 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
 
   // 1. Primary Engine: Local CLIP Helper Companion (port 48123)
   try {
-    const healthCheck = await fetch("http://127.0.0.1:48123/health", { signal: AbortSignal.timeout(2000) });
-    if (healthCheck.ok) {
+    const health = await getHelperHealth();
+    if (health) {
       console.log(`⚡ [CLIP] Using local CLIP Helper service on port 48123 (Range: ${startTime}-${endTime}, Format: ${format})...`);
       
       let helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(cleanUrl)}&dom_src=${encodeURIComponent(effectiveDomSrc || "")}&format=${encodeURIComponent(format || "mp4")}`;
@@ -161,7 +169,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
             videoUrl: data.videoUrl,
             filename: data.filename,
             filePath: data.filePath,
-            clipboardCopied: true,
+            clipboardCopied: data.clipboardCopied === true,
             platform: platform,
             sourceUrl: cleanUrl,
             format: isMp3 ? "mp3" : "mp4"
@@ -192,21 +200,11 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       }
     }
   } catch (e) {
-    // Helper service not reachable
-    if (isMp3) {
-      return {
-        success: false,
-        error: "MP3 ses kaydetmek için CLIP masaüstü servisinin (CLIP.bat / CLIP.command) açık olması gerekir."
-      };
-    }
+    console.warn("[CLIP] Local helper request failed:", e);
   }
 
-  // STRICT GUARD: If MP3 was requested, NEVER fall back to video streams!
-  if (isMp3) {
-    return {
-      success: false,
-      error: "MP3 ses indirilemedi. Lütfen masaüstü servisini yeniden başlatıp tekrar deneyin."
-    };
+  if (IS_MAC || isMp3) {
+    return { success: false, error: HELPER_OFFLINE };
   }
 
   // Helper: If local companion is running, ensure resolved video stream is copied to OS clipboard
@@ -225,7 +223,8 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
             ...result,
             filename: data.filename || result.filename,
             filePath: data.filePath,
-            clipboardCopied: true
+            videoUrl: data.videoUrl,
+            clipboardCopied: data.clipboardCopied === true
           };
         }
       }
@@ -245,9 +244,9 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   }
 
   // 3. Tab-specific sniffed stream (valid up to 30 seconds)
-  if (tabId && tabMediaStreams.has(tabId)) {
+  if (platform !== "x" && tabId && tabMediaStreams.has(tabId)) {
     const rec = tabMediaStreams.get(tabId);
-    if (Date.now() - rec.timestamp < 30000) {
+    if (rec.platform === platform && Date.now() - rec.timestamp < 30000) {
       tabMediaStreams.delete(tabId);
       return await ensureClipboardCopied({
         success: true,
@@ -292,7 +291,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
             const variants = synData.video?.variants || [];
             const mp4s = variants
               .map(v => v.src || v.url)
-              .filter(u => u && u.includes(".mp4") && !u.includes("init") && !u.includes("frag") && !u.includes(".m4s"));
+              .filter(isTwitterProgressiveMp4);
             if (mp4s.length > 0) {
               directMp4 = mp4s[mp4s.length - 1];
             }
@@ -310,12 +309,12 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
                 const variants = v.variants || v.formats || [];
                 const mp4s = variants
                   .map(varItem => varItem.url || varItem.src)
-                  .filter(u => u && u.includes(".mp4") && !u.includes("init") && !u.includes("frag") && !u.includes(".m4s"));
+                  .filter(isTwitterProgressiveMp4);
                 if (mp4s.length > 0) {
                   directMp4 = mp4s[mp4s.length - 1];
                   break;
                 }
-                if (v.url && v.url.includes(".mp4") && !v.url.includes("init") && !v.url.includes("frag") && !v.url.includes(".m4s")) {
+                if (isTwitterProgressiveMp4(v.url)) {
                   directMp4 = v.url;
                   break;
                 }
@@ -354,12 +353,22 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   };
 }
 
+function isTwitterProgressiveMp4(value) {
+  try {
+    const { hostname, pathname } = new URL(value);
+    return hostname === "video.twimg.com" && /\.mp4$/i.test(pathname) &&
+      !/\/(?:aud|audio|mp4a)\/|init|frag/i.test(pathname);
+  } catch {
+    return false;
+  }
+}
+
 function detectPlatform(url) {
   try {
     const host = new URL(url).hostname.toLowerCase();
     if (host.includes("tiktok.com")) return "tiktok";
     if (host.includes("instagram.com")) return "instagram";
-    if (host.includes("twitter.com") || host.includes("x.com")) return "x";
+    if (/(?:^|\.)(?:twitter|x)\.com$/.test(host)) return "x";
     if (host.includes("youtube.com") || host.includes("youtu.be")) return "shorts";
     return "other";
   } catch {
@@ -386,6 +395,18 @@ async function saveToHistory(clipItem) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === "HELPER_HEALTH") {
+    getHelperHealth().then(sendResponse, () => sendResponse(null));
+    return true;
+  }
+
+  if (message.action === "OPEN_CLIP_FOLDER") {
+    const path = message.filePath ? `/open_file?path=${encodeURIComponent(message.filePath)}` : "/open_folder";
+    fetch(HELPER_URL + path)
+      .then(response => sendResponse({ success: response.ok }), () => sendResponse({ success: false }));
+    return true;
+  }
+
   if (message.action === "RESOLVE_VIDEO") {
     const tabId = sender.tab ? sender.tab.id : null;
     resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4")
@@ -393,9 +414,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (result && result.success) {
           await saveToHistory({
             videoUrl: result.videoUrl,
+            filename: result.filename,
+            filePath: result.filePath,
             sourceUrl: result.sourceUrl,
             platform: result.platform,
             format: message.format || "mp4",
+            startTime: message.startTime ?? null,
+            endTime: message.endTime ?? null,
             title: (message.format === "mp3" ? "🎵 " : "") + (message.title || "CLIP Video")
           });
         }

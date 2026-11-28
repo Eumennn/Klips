@@ -17,3 +17,7 @@ dist/
 Thumbs.db
 [Dd]esktop.ini
 .DS_Store
+
+# macOS launcher runtime
+.clip-runtime/
+.venv/
