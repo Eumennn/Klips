@@ -12,7 +12,13 @@ __pycache__/
 
 # Dist & Releases
 dist/
+build/
+build_stage/
+dist_release/
+*.spec
 *.zip
+*.exe
+*.dmg
 
 Thumbs.db
 [Dd]esktop.ini

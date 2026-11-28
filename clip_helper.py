@@ -13,13 +13,16 @@ import shutil
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 sys.dont_write_bytecode = True
 
-current_dir = os.path.dirname(os.path.abspath(__file__))
-pycache_dir = os.path.join(current_dir, "__pycache__")
-if os.path.exists(pycache_dir):
-    try:
-        shutil.rmtree(pycache_dir, ignore_errors=True)
-    except Exception:
-        pass
+IS_FROZEN = getattr(sys, "frozen", False)
+current_dir = os.path.dirname(os.path.abspath(sys.executable)) if IS_FROZEN else os.path.dirname(os.path.abspath(__file__))
+BUNDLE_DIR = getattr(sys, "_MEIPASS", current_dir)
+if not IS_FROZEN:
+    pycache_dir = os.path.join(current_dir, "__pycache__")
+    if os.path.exists(pycache_dir):
+        try:
+            shutil.rmtree(pycache_dir, ignore_errors=True)
+        except Exception:
+            pass
 
 import http.server
 import json
@@ -57,8 +60,10 @@ else:
     ctypes = None
     wintypes = None
 
-# Auto-install any missing core dependencies on first launch (Windows only; macOS handled by launcher)
+# Auto-install any missing core dependencies on first launch (Windows script mode only; frozen & macOS handled by installer)
 def ensure_core_packages():
+    if IS_FROZEN:
+        return
     if IS_WINDOWS:
         missing = []
         try:
@@ -224,7 +229,11 @@ def get_tray_images():
         return IMG_ACTIVE, IMG_INACTIVE
     try:
         from PIL import Image, ImageOps
-        icon_path = os.path.join(current_dir, "icons", "icon48.png")
+        icon_path = os.path.join(BUNDLE_DIR, "icons", "icon48.png")
+        if not os.path.exists(icon_path):
+            icon_path = os.path.join(current_dir, "icons", "icon48.png")
+        if not os.path.exists(icon_path):
+            icon_path = os.path.join(BUNDLE_DIR, "icons", "icon128.png")
         if not os.path.exists(icon_path):
             icon_path = os.path.join(current_dir, "icons", "icon128.png")
         if os.path.exists(icon_path):
@@ -306,11 +315,14 @@ def set_autostart(enable=True):
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
                 if enable:
-                    pythonw = sys.executable
-                    if pythonw.endswith("python.exe"):
-                        pythonw = pythonw[:-10] + "pythonw.exe"
-                    script_path = os.path.abspath(__file__)
-                    cmd = f'"{pythonw}" -u -B "{script_path}"'
+                    if IS_FROZEN:
+                        cmd = f'"{sys.executable}"'
+                    else:
+                        pythonw = sys.executable
+                        if pythonw.endswith("python.exe"):
+                            pythonw = pythonw[:-10] + "pythonw.exe"
+                        script_path = os.path.abspath(__file__)
+                        cmd = f'"{pythonw}" -u -B "{script_path}"'
                     winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, cmd)
                 else:
                     try:
@@ -328,10 +340,11 @@ def set_autostart(enable=True):
             if enable:
                 os.makedirs(LAUNCH_AGENT_DIR, exist_ok=True)
                 log_path = os.path.join(current_dir, "clip_helper.log")
+                prog_args = [sys.executable] if IS_FROZEN else [sys.executable, "-u", "-B", os.path.abspath(__file__)]
                 config = {
                     "Label": LAUNCH_AGENT_LABEL,
                     "WorkingDirectory": current_dir,
-                    "ProgramArguments": [sys.executable, "-u", "-B", os.path.abspath(__file__)],
+                    "ProgramArguments": prog_args,
                     "RunAtLoad": True,
                     "KeepAlive": True,
                     "StandardOutPath": log_path,
@@ -1186,9 +1199,13 @@ def setup_tray(server):
 
         def on_open_setup(icon, item):
             try:
-                setup_script = os.path.join(current_dir, "setup_wizard.py")
-                if os.path.exists(setup_script):
-                    subprocess.Popen([sys.executable, setup_script])
+                if IS_FROZEN:
+                    ext_dir = os.path.join(current_dir, "extension")
+                    open_folder_native(ext_dir if os.path.exists(ext_dir) else current_dir)
+                else:
+                    setup_script = os.path.join(current_dir, "setup_wizard.py")
+                    if os.path.exists(setup_script):
+                        subprocess.Popen([sys.executable, setup_script])
             except Exception:
                 pass
 
