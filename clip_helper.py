@@ -860,8 +860,8 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
         if res:
             return res
 
-    if not is_mp3 and is_instagram and not has_time_range and dom_src and is_valid_progressive_video_url(dom_src):
-        print("⚡ [CLIP] Instagram progressive CDN stream detected, downloading directly...")
+    if not is_mp3 and is_instagram and not has_ig_shortcode and not has_time_range and dom_src and is_valid_progressive_video_url(dom_src):
+        print("⚡ [CLIP] Instagram DM/direct progressive CDN stream detected, downloading directly...")
         res = download_direct_stream(dom_src, "instagram")
         if res:
             return res

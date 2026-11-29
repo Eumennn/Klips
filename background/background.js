@@ -135,9 +135,10 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     return { success: false, error: "X'te videonun bulunduğu gönderiyi açın veya gönderi bağlantısını yapıştırın." };
   }
 
-  // Substitute sniffed stream URL for blob: or missing stream on TikTok (video only, never for MP3)
-  let effectiveDomSrc = isMp3 || platform === "x" ? null : domSrc;
-  if (!isMp3 && platform !== "x" && (!effectiveDomSrc || effectiveDomSrc.startsWith("blob:")) && tabId && tabMediaStreams.has(tabId)) {
+  // Substitute sniffed stream URL for blob: or missing stream on TikTok or Instagram DM (never when IG shortcode exists or for MP3)
+  const hasIgShortcode = platform === "instagram" && /\/(?:reel|reels|p|tv)\/[A-Za-z0-9_-]{9,15}/.test(cleanUrl);
+  let effectiveDomSrc = isMp3 || platform === "x" || hasIgShortcode ? null : domSrc;
+  if (!isMp3 && platform !== "x" && !hasIgShortcode && (!effectiveDomSrc || effectiveDomSrc.startsWith("blob:")) && tabId && tabMediaStreams.has(tabId)) {
     const streamRec = tabMediaStreams.get(tabId);
     if (streamRec?.platform === platform && Date.now() - streamRec.timestamp < 30000) {
       effectiveDomSrc = streamRec.videoUrl;

@@ -94,11 +94,17 @@ def open_chromium_extensions():
         candidates = [
             ("brave.exe", os.path.join(pf, r"BraveSoftware\Brave-Browser\Application\brave.exe"), "brave://extensions"),
             ("brave.exe", os.path.join(la, r"BraveSoftware\Brave-Browser\Application\brave.exe"), "brave://extensions"),
+            ("opera.exe", os.path.join(la, r"Programs\Opera GX\opera.exe"), "opera://extensions"),
+            ("opera.exe", os.path.join(la, r"Programs\Opera GX\launcher.exe"), "opera://extensions"),
+            ("opera.exe", os.path.join(pf, r"Opera GX\opera.exe"), "opera://extensions"),
+            ("opera.exe", os.path.join(la, r"Programs\Opera\opera.exe"), "opera://extensions"),
+            ("opera.exe", os.path.join(la, r"Programs\Opera\launcher.exe"), "opera://extensions"),
+            ("opera.exe", os.path.join(pf, r"Opera\opera.exe"), "opera://extensions"),
+            ("opera.exe", os.path.join(pf, r"Opera\launcher.exe"), "opera://extensions"),
             ("chrome.exe", os.path.join(pf, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
             ("chrome.exe", os.path.join(pf86, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
             ("chrome.exe", os.path.join(la, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
             ("vivaldi.exe", os.path.join(la, r"Vivaldi\Application\vivaldi.exe"), "vivaldi://extensions"),
-            ("opera.exe", os.path.join(la, r"Programs\Opera\opera.exe"), "opera://extensions"),
             ("msedge.exe", os.path.join(pf86, r"Microsoft\Edge\Application\msedge.exe"), "edge://extensions"),
             ("msedge.exe", os.path.join(pf, r"Microsoft\Edge\Application\msedge.exe"), "edge://extensions"),
         ]

@@ -529,13 +529,12 @@
       return `https://www.instagram.com/reel/${pathMatch[1]}/`;
     }
 
-    // 2. Search postCard, dialog, article, and document
+    // 2. Search postCard, dialog, article (never fall back to document.body across unrelated feed posts)
     const containers = [
       postCard,
-      likeBtn ? likeBtn.closest("div[role='dialog'], article, section, main") : null,
-      videoEl ? videoEl.closest("div[role='dialog'], article, section, main") : null,
-      document.querySelector("div[role='dialog']"),
-      document.body
+      likeBtn ? likeBtn.closest("div[role='dialog'], article, section") : null,
+      videoEl ? videoEl.closest("div[role='dialog'], article, section") : null,
+      document.querySelector("div[role='dialog']")
     ];
 
     for (const c of containers) {
@@ -1762,7 +1761,8 @@
     if (!isTargetMp3 && exactUrl && (exactUrl.includes("cdninstagram.com") || exactUrl.includes("fbcdn.net"))) {
       domSrc = exactUrl;
     }
-    if (!isTargetMp3 && platform === "instagram") {
+    const hasIgShortcode = /\/(?:reel|reels|p|tv)\/[A-Za-z0-9_-]{9,15}/.test(targetUrl);
+    if (!isTargetMp3 && platform === "instagram" && (!hasIgShortcode || targetUrl.includes("/direct/"))) {
       const cdn = findInstagramCdnStream();
       if (cdn) {
         domSrc = cdn;
