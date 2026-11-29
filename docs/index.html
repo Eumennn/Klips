@@ -389,6 +389,30 @@
     .mock-grid{grid-template-columns:1fr !important;}
     .feat-row > *:nth-child(2){order:-1;}
   }
+  .fb-backdrop{
+    position:fixed;inset:0;z-index:999;background:rgba(8,7,12,0.78);backdrop-filter:blur(10px);
+    display:none;align-items:center;justify-content:center;padding:24px;
+  }
+  .fb-backdrop.open{display:flex;}
+  .fb-modal{
+    width:100%;max-width:520px;background:#121018;border:1px solid rgba(156,63,130,0.38);
+    border-radius:20px;padding:30px;box-shadow:0 32px 90px rgba(0,0,0,0.75),0 0 0 1px rgba(255,255,255,0.04);
+    position:relative;overflow:hidden;
+  }
+  .fb-chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 16px;}
+  .fb-chip{
+    padding:8px 13px;border-radius:999px;font-size:13px;font-weight:600;
+    background:#17141f;border:1px solid rgba(255,255,255,0.09);color:#a39dac;
+    cursor:pointer;transition:all .15s ease;font-family:"Inter",sans-serif;
+  }
+  .fb-chip:hover{border-color:rgba(156,63,130,0.5);color:#f3f1f6;}
+  .fb-chip.active{background:rgba(156,63,130,0.22);border-color:#9c3f82;color:#f7d9ed;}
+  .fb-textarea{
+    width:100%;min-height:96px;resize:vertical;border-radius:12px;padding:12px 14px;
+    background:#0d0b12;border:1px solid rgba(255,255,255,0.1);color:#f3f1f6;
+    font-family:"Inter",sans-serif;font-size:13.5px;line-height:1.5;outline:none;
+  }
+  .fb-textarea:focus{border-color:#9c3f82;}
 </style>
 
 <!-- ===================== NAV (scrolls away with the page, not fixed) ===================== -->
@@ -855,6 +879,7 @@
           <a href="#how">How It Works</a>
           <a href="#features">Features</a>
           <a href="#faq">FAQ</a>
+          <a href="#feedback" onclick="window.__clipOpenFeedback(); return false;">Send Feedback</a>
           <a href="https://github.com/Eumennn/Klips">GitHub</a>
         </nav>
       </div>
@@ -933,6 +958,93 @@
       if(macBtn && macAsset){ macBtn.href = macAsset.browser_download_url; macBtn.setAttribute('download', macAsset.name); }
     })
     .catch(function(){});
+})();
+</script>
+
+<!-- ===================== UNINSTALL / FEEDBACK MODAL ===================== -->
+<div class="fb-backdrop" id="fb-modal" role="dialog" aria-modal="true" aria-labelledby="fb-title">
+  <div class="fb-modal">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
+      <span class="pill" style="background:rgba(156,63,130,0.16); color:#e8b8d8; border:1px solid rgba(156,63,130,0.34); font-size:12px; padding:4px 11px;">Uninstall Feedback</span>
+      <button onclick="window.__clipCloseFeedback()" aria-label="Close" style="background:transparent; border:none; color:#a39dac; font-size:20px; cursor:pointer; padding:4px 8px; line-height:1;">×</button>
+    </div>
+    <div id="fb-form-view">
+      <h3 id="fb-title" style="font-size:22px; line-height:1.25; margin-bottom:8px;">Sorry to see you go.</h3>
+      <p style="font-size:14px; line-height:1.55; color:#a39dac;">CLIP has been removed from your device. What made you uninstall? Your feedback helps us make CLIP better.</p>
+      <div class="fb-chips" id="fb-chips">
+        <button type="button" class="fb-chip" data-reason="Didn't work on a site">Didn't work on a site</button>
+        <button type="button" class="fb-chip" data-reason="Too complicated to set up">Too complicated to set up</button>
+        <button type="button" class="fb-chip" data-reason="Performance / resource usage">Performance / resource usage</button>
+        <button type="button" class="fb-chip" data-reason="Found an alternative">Found an alternative</button>
+        <button type="button" class="fb-chip" data-reason="Just testing it out">Just testing it out</button>
+        <button type="button" class="fb-chip" data-reason="Other">Other</button>
+      </div>
+      <textarea class="fb-textarea" id="fb-note" placeholder="Anything else you'd like to share? (optional — e.g. which site or browser)"></textarea>
+      <div style="display:flex; align-items:center; justify-content:flex-end; gap:10px; margin-top:18px;">
+        <button type="button" class="btn btn-ghost" style="height:42px; padding:0 18px; font-size:13.5px;" onclick="window.__clipCloseFeedback()">Skip</button>
+        <button type="button" class="btn btn-primary" style="height:42px; padding:0 20px; font-size:13.5px;" onclick="window.__clipSubmitFeedback()">Send Feedback</button>
+      </div>
+    </div>
+    <div id="fb-done-view" style="display:none; text-align:center; padding:14px 0 6px;">
+      <div style="width:48px; height:48px; border-radius:50%; background:rgba(54,211,153,0.14); border:1px solid rgba(54,211,153,0.35); color:#36d399; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:700; margin:0 auto 14px;">✓</div>
+      <h3 style="font-size:21px; margin-bottom:8px;">Thank you for your feedback!</h3>
+      <p style="font-size:14px; color:#a39dac; line-height:1.55; margin-bottom:20px;">A pre-filled GitHub issue tab has been opened so you can submit it in one click.</p>
+      <button type="button" class="btn btn-primary" style="height:42px; padding:0 22px; font-size:13.5px;" onclick="window.__clipCloseFeedback()">Back to CLIP</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var modal = document.getElementById('fb-modal');
+  var chips = document.querySelectorAll('#fb-chips .fb-chip');
+  chips.forEach(function(ch){
+    ch.addEventListener('click', function(){ ch.classList.toggle('active'); });
+  });
+  window.__clipOpenFeedback = function(isUninstall) {
+    var titleEl = document.getElementById('fb-title');
+    if (titleEl) {
+      titleEl.textContent = isUninstall ? 'Sorry to see you go.' : 'Share your feedback.';
+    }
+    document.getElementById('fb-form-view').style.display = 'block';
+    document.getElementById('fb-done-view').style.display = 'none';
+    modal.classList.add('open');
+  };
+  window.__clipCloseFeedback = function() {
+    modal.classList.remove('open');
+    if (window.location.search.indexOf('uninstalled=1') !== -1 && window.history && window.history.replaceState) {
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+    }
+  };
+  window.__clipSubmitFeedback = function() {
+    var selected = [];
+    document.querySelectorAll('#fb-chips .fb-chip.active').forEach(function(el){
+      selected.push(el.getAttribute('data-reason'));
+    });
+    var note = (document.getElementById('fb-note').value || '').trim();
+    var params = new URLSearchParams(window.location.search);
+    var ver = params.get('v') || (document.getElementById('clip-version') ? document.getElementById('clip-version').textContent : 'v2.1.5');
+    var title = '[Feedback] ' + (selected.length ? selected.join(', ') : 'CLIP Uninstall Feedback');
+    var body = '### Uninstall / User Feedback\n'
+      + '- **Version:** ' + ver + '\n'
+      + '- **Platform:** ' + (navigator.platform || 'Unknown') + '\n'
+      + '- **Reasons:** ' + (selected.length ? selected.join(', ') : 'Not specified') + '\n\n'
+      + '### Details\n' + (note || '_No additional comments._') + '\n';
+    var url = 'https://github.com/Eumennn/Klips/issues/new?title='
+      + encodeURIComponent(title) + '&body=' + encodeURIComponent(body);
+    window.open(url, '_blank', 'noopener');
+    document.getElementById('fb-form-view').style.display = 'none';
+    document.getElementById('fb-done-view').style.display = 'block';
+  };
+  modal.addEventListener('click', function(e){
+    if (e.target === modal) window.__clipCloseFeedback();
+  });
+  var q = new URLSearchParams(window.location.search);
+  if (q.get('uninstalled') === '1') {
+    window.__clipOpenFeedback(true);
+  } else if (window.location.hash === '#feedback') {
+    window.__clipOpenFeedback(false);
+  }
 })();
 </script>
 

@@ -385,6 +385,11 @@ class InstallerAPI:
             else:
                 shutil.rmtree(target_dir, ignore_errors=True)
 
+        try:
+            webbrowser.open(f"https://eumennn.github.io/Klips/?uninstalled=1&v={APP_VERSION}")
+        except Exception:
+            pass
+
         return True
 
 
@@ -960,12 +965,22 @@ if __name__ == "__main__":
     uninstall = "--uninstall" in sys.argv
     api = InstallerAPI(None, uninstall_mode=uninstall)
     w, h = (520, 310) if uninstall else (780, 520)
+    win_x, win_y = None, None
+    try:
+        if webview.screens:
+            scr = webview.screens[0]
+            win_x = max(0, int((scr.width - w) / 2))
+            win_y = max(0, int((scr.height - h) / 2))
+    except Exception:
+        pass
     win = webview.create_window(
         "CLIP Kaldır" if uninstall else "CLIP Kurulumu",
         html=INSTALLER_HTML,
         js_api=api,
         width=w,
         height=h,
+        x=win_x,
+        y=win_y,
         resizable=False,
         frameless=True,
         background_color="#0c0b10",
