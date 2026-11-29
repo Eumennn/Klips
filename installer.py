@@ -433,6 +433,24 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
       radial-gradient(circle at 88% 10%, rgba(156, 63, 130, 0.13), transparent 46%),
       radial-gradient(circle at 10% 90%, rgba(59, 16, 70, 0.18), transparent 44%),
       var(--bg);
+    transform-origin: center center;
+    animation: macWinOpen 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.20s ease, filter 0.20s ease;
+  }
+  .window.closing {
+    transform: scale(0.86) translateY(12px);
+    opacity: 0;
+    filter: blur(3px);
+    pointer-events: none;
+  }
+  .window.minimizing {
+    transform: scale(0.76) translateY(40px);
+    opacity: 0;
+    pointer-events: none;
+  }
+  @keyframes macWinOpen {
+    from { opacity: 0; transform: scale(0.93) translateY(8px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
   }
   /* Titlebar */
   .titlebar {
@@ -445,12 +463,16 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     padding: 0 18px;
     flex-shrink: 0;
   }
-  .traffic { display: flex; align-items: center; gap: 8px; z-index: 2; }
+  .traffic { display: flex; align-items: center; gap: 8px; z-index: 2; padding: 4px 2px; }
   .dot {
     width: 12px; height: 12px; border-radius: 50%;
-    cursor: pointer; transition: opacity .15s;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: filter .15s, transform .12s;
   }
-  .dot:hover { opacity: 0.8; }
+  .dot:active { transform: scale(0.9); }
+  .dot svg { opacity: 0; transition: opacity .12s ease; pointer-events: none; }
+  .traffic:hover .dot svg { opacity: 1; }
   .dot.red { background: #ff5f57; }
   .dot.yellow { background: #febc2e; }
   .dot.green { background: #28c840; cursor: default; }
@@ -657,9 +679,23 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   <!-- Titlebar -->
   <div class="titlebar pywebview-drag-region">
     <div class="traffic">
-      <div class="dot red" title="Kapat" onclick="pywebview.api.close_app()"></div>
-      <div class="dot yellow" title="Küçült" onclick="pywebview.api.minimize_app()"></div>
-      <div class="dot green"></div>
+      <div class="dot red" title="Kapat" onclick="smoothClose()">
+        <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="rgba(77,0,0,0.85)" stroke-width="2" stroke-linecap="round">
+          <line x1="3" y1="3" x2="9" y2="9"></line>
+          <line x1="9" y1="3" x2="3" y2="9"></line>
+        </svg>
+      </div>
+      <div class="dot yellow" title="Küçült" onclick="smoothMinimize()">
+        <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="rgba(120,65,0,0.85)" stroke-width="2" stroke-linecap="round">
+          <line x1="2.5" y1="6" x2="9.5" y2="6"></line>
+        </svg>
+      </div>
+      <div class="dot green" title="Tam Ekran">
+        <svg width="8" height="8" viewBox="0 0 12 12" fill="rgba(0,75,0,0.8)">
+          <polygon points="2.5,2.5 7,2.5 2.5,7"></polygon>
+          <polygon points="9.5,9.5 5,9.5 9.5,5"></polygon>
+        </svg>
+      </div>
     </div>
     <div class="title-center pywebview-drag-region">
       <div class="logo-badge">
@@ -794,7 +830,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
       <div class="desc" id="uninst-status" style="color:var(--rose);"></div>
     </div>
     <div class="nav">
-      <button class="btn" onclick="pywebview.api.close_app()">İptal</button>
+      <button class="btn" onclick="smoothClose()">İptal</button>
       <button class="btn danger" onclick="runUninstall()">Evet, Kaldır</button>
     </div>
   </div>
@@ -888,6 +924,23 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     if (state.step > 1 && state.step < 4) setStep(state.step - 1);
   }
 
+  let isClosing = false;
+  function smoothClose() {
+    if (isClosing) return;
+    isClosing = true;
+    const win = document.querySelector(".window");
+    if (win) win.classList.add("closing");
+    setTimeout(() => { pywebview.api.close_app(); }, 220);
+  }
+  function smoothMinimize() {
+    const win = document.querySelector(".window");
+    if (win) win.classList.add("minimizing");
+    setTimeout(() => {
+      pywebview.api.minimize_app();
+      setTimeout(() => { if (win) win.classList.remove("minimizing"); }, 350);
+    }, 170);
+  }
+
   function goNext() {
     if (state.step < 3) setStep(state.step + 1);
     else if (state.step === 3) {
@@ -900,7 +953,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
         registerUninstall: document.getElementById("sw-reg").classList.contains("on"),
       });
     } else if (state.step === 5) {
-      pywebview.api.close_app();
+      smoothClose();
     }
   }
 
@@ -953,7 +1006,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   async function runUninstall() {
     document.getElementById("uninst-status").textContent = "Servis durduruluyor ve kayıtlar temizleniyor...";
     await pywebview.api.perform_uninstall();
-    pywebview.api.close_app();
+    smoothClose();
   }
 </script>
 </body>
