@@ -87,7 +87,34 @@ def open_chromium_extensions():
                 return cmd_str[1:cmd_str.index('"', 1)]
             return cmd_str.split()[0]
 
-        # 1. Try user's default HTTPS browser from registry
+        # 1. Prefer actively running Chromium browser (Brave/Chrome/Vivaldi/Opera before Edge)
+        pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+        pf86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
+        la = os.environ.get("LOCALAPPDATA", "")
+        candidates = [
+            ("brave.exe", os.path.join(pf, r"BraveSoftware\Brave-Browser\Application\brave.exe"), "brave://extensions"),
+            ("brave.exe", os.path.join(la, r"BraveSoftware\Brave-Browser\Application\brave.exe"), "brave://extensions"),
+            ("chrome.exe", os.path.join(pf, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
+            ("chrome.exe", os.path.join(pf86, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
+            ("chrome.exe", os.path.join(la, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
+            ("vivaldi.exe", os.path.join(la, r"Vivaldi\Application\vivaldi.exe"), "vivaldi://extensions"),
+            ("opera.exe", os.path.join(la, r"Programs\Opera\opera.exe"), "opera://extensions"),
+            ("msedge.exe", os.path.join(pf86, r"Microsoft\Edge\Application\msedge.exe"), "edge://extensions"),
+            ("msedge.exe", os.path.join(pf, r"Microsoft\Edge\Application\msedge.exe"), "edge://extensions"),
+        ]
+        try:
+            tasks_out = subprocess.check_output(
+                ["tasklist", "/FO", "CSV", "/NH"],
+                text=True, stderr=subprocess.DEVNULL, **_SUBPROCESS_FLAGS
+            ).lower()
+            for proc_name, exe, ext_url in candidates:
+                if proc_name != "msedge.exe" and f'"{proc_name}"' in tasks_out and exe and os.path.exists(exe):
+                    subprocess.Popen([exe, ext_url])
+                    return True
+        except Exception:
+            pass
+
+        # 2. Try user's default HTTPS browser from registry
         try:
             with winreg.OpenKey(
                 winreg.HKEY_CURRENT_USER,
@@ -112,22 +139,8 @@ def open_chromium_extensions():
         except Exception:
             pass
 
-        # 2. Fallback: probe common installed Chromium browsers
-        pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
-        pf86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
-        la = os.environ.get("LOCALAPPDATA", "")
-        candidates = [
-            (os.path.join(pf, r"BraveSoftware\Brave-Browser\Application\brave.exe"), "brave://extensions"),
-            (os.path.join(la, r"BraveSoftware\Brave-Browser\Application\brave.exe"), "brave://extensions"),
-            (os.path.join(pf, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
-            (os.path.join(pf86, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
-            (os.path.join(la, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
-            (os.path.join(pf86, r"Microsoft\Edge\Application\msedge.exe"), "edge://extensions"),
-            (os.path.join(pf, r"Microsoft\Edge\Application\msedge.exe"), "edge://extensions"),
-            (os.path.join(la, r"Vivaldi\Application\vivaldi.exe"), "vivaldi://extensions"),
-            (os.path.join(la, r"Programs\Opera\opera.exe"), "opera://extensions"),
-        ]
-        for exe, ext_url in candidates:
+        # 3. Fallback: probe common installed Chromium browsers
+        for _, exe, ext_url in candidates:
             if exe and os.path.exists(exe):
                 try:
                     subprocess.Popen([exe, ext_url])
