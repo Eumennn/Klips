@@ -1,3 +1,3 @@
-name = "clip-feedback"
+name = "klips"
 main = "worker.js"
 compatibility_date = "2026-11-01"
