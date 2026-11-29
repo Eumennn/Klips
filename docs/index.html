@@ -980,9 +980,10 @@
         <button type="button" class="fb-chip" data-reason="Other">Other</button>
       </div>
       <textarea class="fb-textarea" id="fb-note" placeholder="Anything else you'd like to share? (optional — e.g. which site or browser)"></textarea>
+      <div id="fb-err" style="display:none; margin-top:10px; font-size:12.5px; color:#f87171;"></div>
       <div style="display:flex; align-items:center; justify-content:flex-end; gap:10px; margin-top:18px;">
         <button type="button" class="btn btn-ghost" style="height:42px; padding:0 18px; font-size:13.5px;" onclick="window.__clipCloseFeedback()">Skip</button>
-        <button type="button" class="btn btn-primary" style="height:42px; padding:0 20px; font-size:13.5px;" onclick="window.__clipSubmitFeedback()">Send Feedback</button>
+        <button type="button" class="btn btn-primary" id="fb-submit-btn" style="height:42px; padding:0 20px; font-size:13.5px;" onclick="window.__clipSubmitFeedback()">Send Feedback</button>
       </div>
     </div>
     <div id="fb-done-view" style="display:none; text-align:center; padding:14px 0 6px;">
@@ -996,16 +997,22 @@
 
 <script>
 (function(){
+  // Cloudflare Worker URL (deploy feedback-worker/worker.js and set your workers.dev URL here)
+  var FEEDBACK_ENDPOINT = 'https://clip-feedback.eumennn.workers.dev';
+  var isUninstallMode = false;
   var modal = document.getElementById('fb-modal');
   var chips = document.querySelectorAll('#fb-chips .fb-chip');
   chips.forEach(function(ch){
     ch.addEventListener('click', function(){ ch.classList.toggle('active'); });
   });
   window.__clipOpenFeedback = function(isUninstall) {
+    isUninstallMode = Boolean(isUninstall);
     var titleEl = document.getElementById('fb-title');
     if (titleEl) {
-      titleEl.textContent = isUninstall ? 'Sorry to see you go.' : 'Share your feedback.';
+      titleEl.textContent = isUninstallMode ? 'Sorry to see you go.' : 'Share your feedback.';
     }
+    var errEl = document.getElementById('fb-err');
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
     document.getElementById('fb-form-view').style.display = 'block';
     document.getElementById('fb-done-view').style.display = 'none';
     modal.classList.add('open');
@@ -1016,21 +1023,48 @@
       window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
     }
   };
-  window.__clipSubmitFeedback = function() {
+  window.__clipSubmitFeedback = async function() {
     var selected = [];
     document.querySelectorAll('#fb-chips .fb-chip.active').forEach(function(el){
       selected.push(el.getAttribute('data-reason'));
     });
     var note = (document.getElementById('fb-note').value || '').trim();
+    var errEl = document.getElementById('fb-err');
+    var btn = document.getElementById('fb-submit-btn');
+    if (selected.length === 0 && !note) {
+      if (errEl) {
+        errEl.textContent = 'Please select a reason or write a short note.';
+        errEl.style.display = 'block';
+      }
+      return;
+    }
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    var params = new URLSearchParams(window.location.search);
+    var ver = params.get('v') || (document.getElementById('clip-version') ? document.getElementById('clip-version').textContent : 'v2.1.5');
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
     try {
-      localStorage.setItem('clip_last_feedback', JSON.stringify({
-        reasons: selected,
-        note: note,
-        ts: new Date().toISOString()
-      }));
-    } catch (e) {}
-    document.getElementById('fb-form-view').style.display = 'none';
-    document.getElementById('fb-done-view').style.display = 'block';
+      var res = await fetch(FEEDBACK_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reasons: selected,
+          note: note,
+          version: ver,
+          platform: navigator.platform || 'Unknown',
+          isUninstall: isUninstallMode
+        })
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      document.getElementById('fb-form-view').style.display = 'none';
+      document.getElementById('fb-done-view').style.display = 'block';
+    } catch (e) {
+      if (errEl) {
+        errEl.textContent = 'Could not send feedback right now. Please try again in a moment.';
+        errEl.style.display = 'block';
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Send Feedback'; }
+    }
   };
   modal.addEventListener('click', function(e){
     if (e.target === modal) window.__clipCloseFeedback();
