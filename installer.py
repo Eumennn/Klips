@@ -59,6 +59,106 @@ def open_path_native(path):
         pass
 
 
+def open_chromium_extensions():
+    if IS_WINDOWS:
+        import winreg
+        import shlex
+
+        chromium_schemes = {
+            "brave.exe": "brave://extensions",
+            "msedge.exe": "edge://extensions",
+            "chrome.exe": "chrome://extensions",
+            "vivaldi.exe": "vivaldi://extensions",
+            "opera.exe": "opera://extensions",
+            "launcher.exe": "opera://extensions",
+            "arc.exe": "chrome://extensions",
+        }
+
+        def _extract_exe(cmd_str):
+            if not cmd_str:
+                return None
+            try:
+                parts = shlex.split(cmd_str, posix=False)
+                if parts:
+                    return parts[0].strip('"')
+            except Exception:
+                pass
+            if cmd_str.startswith('"') and '"' in cmd_str[1:]:
+                return cmd_str[1:cmd_str.index('"', 1)]
+            return cmd_str.split()[0]
+
+        # 1. Try user's default HTTPS browser from registry
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice",
+            ) as k:
+                prog_id, _ = winreg.QueryValueEx(k, "ProgId")
+            for root, sub in (
+                (winreg.HKEY_CURRENT_USER, rf"Software\Classes\{prog_id}\shell\open\command"),
+                (winreg.HKEY_CLASSES_ROOT, rf"{prog_id}\shell\open\command"),
+            ):
+                try:
+                    with winreg.OpenKey(root, sub) as ck:
+                        cmd_val, _ = winreg.QueryValueEx(ck, "")
+                    exe = _extract_exe(cmd_val)
+                    if exe and os.path.exists(exe):
+                        base = os.path.basename(exe).lower()
+                        if base in chromium_schemes:
+                            subprocess.Popen([exe, chromium_schemes[base]])
+                            return True
+                except OSError:
+                    pass
+        except Exception:
+            pass
+
+        # 2. Fallback: probe common installed Chromium browsers
+        pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+        pf86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
+        la = os.environ.get("LOCALAPPDATA", "")
+        candidates = [
+            (os.path.join(pf, r"BraveSoftware\Brave-Browser\Application\brave.exe"), "brave://extensions"),
+            (os.path.join(la, r"BraveSoftware\Brave-Browser\Application\brave.exe"), "brave://extensions"),
+            (os.path.join(pf, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
+            (os.path.join(pf86, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
+            (os.path.join(la, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
+            (os.path.join(pf86, r"Microsoft\Edge\Application\msedge.exe"), "edge://extensions"),
+            (os.path.join(pf, r"Microsoft\Edge\Application\msedge.exe"), "edge://extensions"),
+            (os.path.join(la, r"Vivaldi\Application\vivaldi.exe"), "vivaldi://extensions"),
+            (os.path.join(la, r"Programs\Opera\opera.exe"), "opera://extensions"),
+        ]
+        for exe, ext_url in candidates:
+            if exe and os.path.exists(exe):
+                try:
+                    subprocess.Popen([exe, ext_url])
+                    return True
+                except Exception:
+                    pass
+
+    elif IS_MAC:
+        mac_browsers = [
+            ("/Applications/Brave Browser.app", "Brave Browser", "brave://extensions"),
+            ("/Applications/Google Chrome.app", "Google Chrome", "chrome://extensions"),
+            ("/Applications/Microsoft Edge.app", "Microsoft Edge", "edge://extensions"),
+            ("/Applications/Arc.app", "Arc", "chrome://extensions"),
+            ("/Applications/Vivaldi.app", "Vivaldi", "vivaldi://extensions"),
+            ("/Applications/Opera.app", "Opera", "opera://extensions"),
+        ]
+        for app_path, app_name, ext_url in mac_browsers:
+            if os.path.exists(app_path):
+                try:
+                    subprocess.Popen(["open", "-a", app_name, ext_url])
+                    return True
+                except Exception:
+                    pass
+
+    try:
+        webbrowser.open("chrome://extensions")
+    except Exception:
+        pass
+    return False
+
+
 def copy_to_clipboard(text):
     try:
         if IS_WINDOWS:
@@ -266,10 +366,7 @@ class InstallerAPI:
 
     def open_extensions(self, path):
         copy_to_clipboard(path)
-        try:
-            webbrowser.open("chrome://extensions")
-        except Exception:
-            pass
+        open_chromium_extensions()
 
     def start_install(self, opts):
         threading.Thread(target=self._install_worker, args=(opts,), daemon=True).start()
