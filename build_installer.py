@@ -59,6 +59,8 @@ def build_helper():
         "--collect-all", "yt_dlp",
         "--hidden-import", "PIL._tkinter_finder",
         "--hidden-import", "pystray",
+        "--hidden-import", "pystray._win32",
+        "--hidden-import", "encodings.idna",
         *icon_flag,
         os.path.join(ROOT_DIR, "clip_helper.py"),
     ]

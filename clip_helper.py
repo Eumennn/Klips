@@ -8,6 +8,7 @@ Always produces H.264/AAC with +faststart for instant WhatsApp, Discord & Telegr
 import os
 import sys
 import shutil
+import encodings.idna  # Required by http.server -> socket.getfqdn() in PyInstaller builds
 
 # Guarantee bytecode is never written and remove any rogue __pycache__ immediately
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
