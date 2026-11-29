@@ -55,6 +55,9 @@ async function injectIntoExistingTabs() {
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
+  try {
+    chrome.runtime.setUninstallURL("https://eumennn.github.io/Klips/?uninstalled=1&v=2.1.5");
+  } catch (e) {}
   const existing = await chrome.storage.local.get("settings");
   if (!existing.settings) {
     await chrome.storage.local.set({ settings: DEFAULT_SETTINGS, clipHistory: [] });
