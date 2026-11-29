@@ -737,7 +737,8 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     border-radius: 7px; font-family: ui-monospace, Consolas, monospace;
     font-size: 11.5px; color: var(--rose); word-break: break-all; user-select: text;
   }
-  .guide-btns { display: flex; gap: 10px; }
+  .guide-btns { display: flex; gap: 10px; flex-wrap: nowrap; }
+  .btn.sm { height: 32px; padding: 0 14px; font-size: 12px; border-radius: 8px; white-space: nowrap; }
 
   /* Buttons */
   .nav {
@@ -898,11 +899,11 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
             <div class="guide-step">3. <b>Paketlenmemiş Öğe Yükle</b>'ye basıp aşağıdaki klasörü seçin:</div>
             <div class="path-pill" id="ext-path-box"></div>
             <div class="guide-btns">
-              <button class="btn primary sm" id="open-ext-btn" onclick="openExt()">Tarayıcıyı Aç &amp; Adresi Kopyala</button>
+              <button class="btn primary sm" id="open-ext-btn" onclick="openExt()">Tarayıcıyı Aç</button>
               <button class="btn sm" id="copy-btn" onclick="copyPath()">Yolu Kopyala</button>
               <button class="btn sm" onclick="openFolder()">Klasörü Aç</button>
             </div>
-            <div id="ext-hint" style="margin-top:8px; font-size:11.5px; color:var(--rose); display:none;"></div>
+            <div id="ext-hint" style="margin-top:10px; font-size:11.5px; color:var(--rose); min-height:16px;"></div>
           </div>
           <div class="footnote" id="tray-note"></div>
         </div>
@@ -916,15 +917,15 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   </div>
 
   <!-- Uninstall View -->
-  <div class="main hidden" id="uninstall-view" style="flex-direction:column; justify-content:space-between;">
+  <div class="main hidden" id="uninstall-view" style="flex-direction:column; justify-content:space-between; padding:26px 30px 24px;">
     <div>
-      <div class="step-heading">CLIP'i Kaldır</div>
-      <div class="desc">Arka plan servisi durdurulacak, otomatik başlatma izni silinecek ve kurulum klasörü bilgisayarınızdan tamamen kaldırılacaktır.</div>
-      <div class="desc" id="uninst-status" style="color:var(--rose);"></div>
+      <div class="step-heading" style="margin-bottom:10px;">CLIP'i Kaldır</div>
+      <div class="desc" style="margin-bottom:12px;">Arka plan servisi durdurulacak, otomatik başlatma izni silinecek ve kurulum klasörü bilgisayarınızdan tamamen kaldırılacaktır.</div>
+      <div class="desc" id="uninst-status" style="color:var(--rose); min-height:20px; margin-bottom:0;"></div>
     </div>
-    <div class="nav">
-      <button class="btn" onclick="pywebview.api.close_app()">İptal</button>
-      <button class="btn danger" onclick="runUninstall()">Evet, Kaldır</button>
+    <div class="nav" style="margin-top:auto;">
+      <button class="btn" id="uninst-cancel" onclick="pywebview.api.close_app()">İptal</button>
+      <button class="btn danger" id="uninst-confirm" onclick="runUninstall()">Evet, Kaldır</button>
     </div>
   </div>
 </div>
@@ -1087,6 +1088,8 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   }
 
   async function runUninstall() {
+    document.getElementById("uninst-cancel").disabled = true;
+    document.getElementById("uninst-confirm").disabled = true;
     document.getElementById("uninst-status").textContent = "Servis durduruluyor ve kayıtlar temizleniyor...";
     await pywebview.api.perform_uninstall();
     pywebview.api.close_app();
@@ -1100,7 +1103,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
 if __name__ == "__main__":
     uninstall = "--uninstall" in sys.argv
     api = InstallerAPI(None, uninstall_mode=uninstall)
-    w, h = (520, 310) if uninstall else (780, 520)
+    w, h = (520, 330) if uninstall else (780, 560)
     win_x, win_y = None, None
     try:
         if webview.screens:
