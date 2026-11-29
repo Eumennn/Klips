@@ -786,6 +786,8 @@ def parse_time_sec(val):
         return None
 
 def get_ytdlp_cmd():
+    if IS_FROZEN:
+        return [sys.executable, "--yt-dlp"]
     if IS_MAC:
         mac_binary = os.path.join(current_dir, ".clip-runtime", "yt-dlp_macos")
         if os.access(mac_binary, os.X_OK):
@@ -1021,7 +1023,11 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
 
         if parsed.path == "/open_wizard":
             try:
-                subprocess.Popen([sys.executable, os.path.join(current_dir, "setup_wizard.py")])
+                if IS_FROZEN:
+                    ext_dir = os.path.join(current_dir, "extension")
+                    open_folder_native(ext_dir if os.path.exists(ext_dir) else current_dir)
+                else:
+                    subprocess.Popen([sys.executable, os.path.join(current_dir, "setup_wizard.py")])
                 self.send_response(200)
                 self.send_cors_headers()
                 self.send_header("Content-Type", "application/json")
@@ -1330,6 +1336,13 @@ def main():
                 pass
 
 if __name__ == "__main__":
+    if len(sys.argv) >= 2 and sys.argv[1] == "--yt-dlp":
+        try:
+            import yt_dlp
+            yt_dlp.main(sys.argv[2:])
+        except SystemExit as e:
+            sys.exit(e.code if isinstance(e.code, int) else 0)
+        sys.exit(0)
     if IS_MAC and sys.argv[1:] == ["--install-agent"]:
         sys.exit(0 if set_autostart() else 1)
     try:
