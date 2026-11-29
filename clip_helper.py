@@ -10,6 +10,14 @@ import sys
 import shutil
 import encodings.idna  # Required by http.server -> socket.getfqdn() in PyInstaller builds
 
+if len(sys.argv) >= 2 and sys.argv[1] == "--yt-dlp":
+    try:
+        import yt_dlp
+        yt_dlp.main(sys.argv[2:])
+    except SystemExit as e:
+        sys.exit(e.code if isinstance(e.code, int) else 0)
+    sys.exit(0)
+
 # Guarantee bytecode is never written and remove any rogue __pycache__ immediately
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 sys.dont_write_bytecode = True
@@ -928,7 +936,13 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
 
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, check=True, **_SUBPROCESS_FLAGS)
-        out_path = result.stdout.strip().splitlines()[-1] if result.stdout and result.stdout.strip() else None
+        out_path = None
+        if result.stdout:
+            for line in reversed(result.stdout.splitlines()):
+                cand = line.strip()
+                if cand and os.path.exists(cand):
+                    out_path = cand
+                    break
         if out_path and os.path.exists(out_path):
             if is_mp3:
                 return {"path": out_path} if out_path.lower().endswith(".mp3") else None
