@@ -988,7 +988,7 @@
     <div id="fb-done-view" style="display:none; text-align:center; padding:14px 0 6px;">
       <div style="width:48px; height:48px; border-radius:50%; background:rgba(54,211,153,0.14); border:1px solid rgba(54,211,153,0.35); color:#36d399; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:700; margin:0 auto 14px;">✓</div>
       <h3 style="font-size:21px; margin-bottom:8px;">Thank you for your feedback!</h3>
-      <p style="font-size:14px; color:#a39dac; line-height:1.55; margin-bottom:20px;">A pre-filled GitHub issue tab has been opened so you can submit it in one click.</p>
+      <p style="font-size:14px; color:#a39dac; line-height:1.55; margin-bottom:20px;">Your feedback has been received. Thanks for helping us improve CLIP.</p>
       <button type="button" class="btn btn-primary" style="height:42px; padding:0 22px; font-size:13.5px;" onclick="window.__clipCloseFeedback()">Back to CLIP</button>
     </div>
   </div>
@@ -1022,17 +1022,13 @@
       selected.push(el.getAttribute('data-reason'));
     });
     var note = (document.getElementById('fb-note').value || '').trim();
-    var params = new URLSearchParams(window.location.search);
-    var ver = params.get('v') || (document.getElementById('clip-version') ? document.getElementById('clip-version').textContent : 'v2.1.5');
-    var title = '[Feedback] ' + (selected.length ? selected.join(', ') : 'CLIP Uninstall Feedback');
-    var body = '### Uninstall / User Feedback\n'
-      + '- **Version:** ' + ver + '\n'
-      + '- **Platform:** ' + (navigator.platform || 'Unknown') + '\n'
-      + '- **Reasons:** ' + (selected.length ? selected.join(', ') : 'Not specified') + '\n\n'
-      + '### Details\n' + (note || '_No additional comments._') + '\n';
-    var url = 'https://github.com/Eumennn/Klips/issues/new?title='
-      + encodeURIComponent(title) + '&body=' + encodeURIComponent(body);
-    window.open(url, '_blank', 'noopener');
+    try {
+      localStorage.setItem('clip_last_feedback', JSON.stringify({
+        reasons: selected,
+        note: note,
+        ts: new Date().toISOString()
+      }));
+    } catch (e) {}
     document.getElementById('fb-form-view').style.display = 'none';
     document.getElementById('fb-done-view').style.display = 'block';
   };
