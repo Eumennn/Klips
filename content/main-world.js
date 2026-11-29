@@ -1,0 +1,99 @@
+/**
+ * KLIPS — page-world bridge (runs with "world": "MAIN").
+ *
+ * The regular content script runs in Chrome's isolated world, where the page's own JavaScript
+ * properties (such as React's __reactFiber$… expandos on DOM nodes) are invisible. That made every
+ * React-based ID lookup in content.js silently fail, so KLIPS fell back to the address bar and
+ * clipped the wrong video on feeds.
+ *
+ * This tiny script does only one thing: when content.js dispatches `clip:annotate` on document,
+ * it walks the React props of each <video> / tweet and writes the resolved ID into a
+ * `data-clip-id` attribute that content.js can read. It never sends anything anywhere.
+ */
+(function () {
+  "use strict";
+  if (window.__KLIPS_MAIN_WORLD__) return;
+  window.__KLIPS_MAIN_WORLD__ = true;
+
+  const host = location.hostname;
+  const IS_IG = host.includes("instagram.com");
+  const IS_TT = host.includes("tiktok.com");
+  const IS_X = host.includes("x.com") || host.includes("twitter.com");
+  if (!IS_IG && !IS_TT && !IS_X) return;
+
+  const IG_CODE = /^[A-Za-z0-9_-]{9,15}$/;
+  const TT_ID = /^\d{18,20}$/;
+  const X_ID = /^\d{15,22}$/;
+
+  function fiberOf(el) {
+    // Own keys only (for…in would walk hundreds of inherited DOM properties)
+    const k = Object.keys(el).find((key) => key.startsWith("__reactFiber$"));
+    return k ? el[k] : null;
+  }
+
+  /** Look for an ID-like field on a props object (and one level below it). */
+  function scanProps(props) {
+    if (!props || typeof props !== "object") return null;
+    const queue = [props];
+    for (const k of Object.keys(props)) {
+      const v = props[k];
+      if (v && typeof v === "object" && k !== "children" && !(v instanceof Node)) queue.push(v);
+    }
+    for (const obj of queue) {
+      if (IS_IG) {
+        if (typeof obj.code === "string" && IG_CODE.test(obj.code)) return obj.code;
+        if (typeof obj.shortcode === "string" && IG_CODE.test(obj.shortcode)) return obj.shortcode;
+      } else if (IS_TT) {
+        for (const key of ["videoId", "itemId", "awemeId"]) {
+          const v = obj[key];
+          if ((typeof v === "string" || typeof v === "number") && TT_ID.test(String(v))) return String(v);
+        }
+        // A bare "id" is only trusted on an item object (authors also have 19-digit ids).
+        // Feed cards (2025 layout) carry { id, adjacentVideoIds, pageType, index, … }.
+        if ((obj.video || obj.createTime || obj.adjacentVideoIds || obj.pageType) && TT_ID.test(String(obj.id || ""))) {
+          return String(obj.id);
+        }
+      } else if (IS_X) {
+        for (const key of ["rest_id", "id_str", "tweetId"]) {
+          const v = obj[key];
+          if (typeof v === "string" && X_ID.test(v)) return v;
+        }
+      }
+    }
+    return null;
+  }
+
+  function resolveId(el) {
+    // Players re-parent their <video> nodes, so the video's own fiber chain can miss the post
+    // component. Walk DOM ancestors too (Instagram Reels: found ~7 levels up, ~21 fibers deep).
+    let cur = el;
+    for (let up = 0; up < 14 && cur && cur !== document.body; up++, cur = cur.parentElement) {
+      let f = fiberOf(cur);
+      for (let depth = 0; depth < 30 && f; depth++, f = f.return) {
+        try {
+          const found = scanProps(f.memoizedProps);
+          if (found) return found;
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  function annotate() {
+    try {
+      const targets = IS_X
+        ? document.querySelectorAll("article[data-testid='tweet']")
+        : IS_TT
+          ? document.querySelectorAll("article[data-e2e='recommend-list-item-container'], video")
+          : document.querySelectorAll("video");
+      targets.forEach((el) => {
+        const id = resolveId(el);
+        if (id) el.setAttribute("data-clip-id", id);
+        else el.removeAttribute("data-clip-id");
+      });
+    } catch (_) {}
+  }
+
+  // Dispatched synchronously by content.js right before it needs an ID
+  document.addEventListener("clip:annotate", annotate);
+})();

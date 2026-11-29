@@ -1,4 +1,4 @@
-name: Build and Release CLIP Installers
+name: Build and Release KLIPS Installers
 
 on:
   push:

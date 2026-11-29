@@ -1,5 +1,5 @@
 /**
- * CLIP Uninstall Feedback -> GitHub Issues Proxy (Cloudflare Worker)
+ * KLIPS Uninstall Feedback -> GitHub Issues Proxy (Cloudflare Worker)
  *
  * Secret required in Cloudflare Worker Settings -> Variables and Secrets:
  *   GITHUB_TOKEN : Fine-grained GitHub PAT with `Issues: Read & Write` on Eumennn/Klips
@@ -87,7 +87,7 @@ export default {
         "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
         "Accept": "application/vnd.github+json",
         "Content-Type": "application/json",
-        "User-Agent": "CLIP-Feedback-Worker",
+        "User-Agent": "KLIPS-Feedback-Worker",
         "X-GitHub-Api-Version": "2022-11-28",
       },
       body: JSON.stringify({

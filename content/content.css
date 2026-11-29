@@ -1,7 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* No remote @import here: it loaded Google Fonts on every TikTok/YouTube/IG/X page, tripped
+   those sites' CSP (console errors) and leaked page visits. System font stacks are used instead. */
 
 /* ==========================================================================
-   CLIP — Universal Video Clipboard: Minimalist & Pure Icon Aesthetic
+   KLIPS — Universal Video Clipboard: Minimalist & Pure Icon Aesthetic
    Aesthetic: Ultra-Clean Glassmorphism (Apple Dynamic Island / Linear style)
    ========================================================================== */
 
@@ -128,6 +129,71 @@
   min-height: 40px !important;
 }
 
+/* TikTok native action column button (sits directly above Like, same column as TikTok's icons) */
+.clip-tiktok-bar-btn {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 4px !important;
+  width: 48px !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  cursor: pointer !important;
+  user-select: none !important;
+  position: relative !important;
+  z-index: 2 !important;
+  flex-shrink: 0 !important;
+  outline: none !important;
+}
+
+.clip-tiktok-bar-btn .clip-tiktok-action-circle {
+  width: 40px !important;
+  height: 40px !important;
+}
+
+.clip-tiktok-bar-btn:hover .clip-tiktok-action-circle,
+.clip-tiktok-bar-btn:focus-visible .clip-tiktok-action-circle {
+  transform: scale(1.08) !important;
+  background: #4d0d60 !important;
+  background-color: #4d0d60 !important;
+}
+
+.clip-tiktok-bar-btn:focus-visible .clip-tiktok-action-circle {
+  box-shadow: 0 0 0 3px rgba(232, 184, 216, 0.6) !important;
+}
+
+.clip-bar-label {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  color: currentColor !important;
+  opacity: 0.85 !important;
+  letter-spacing: 0.02em !important;
+}
+
+.clip-paused .clip-tiktok-action-circle {
+  filter: grayscale(0.6) opacity(0.75) !important;
+}
+
+/* Instagram home feed: action row is horizontal → button sits LEFT of Like, no column margins */
+.clip-reels-action-wrapper.clip-inline {
+  width: 36px !important;
+  min-height: 36px !important;
+  margin: 0 6px 0 0 !important;
+}
+
+.clip-reels-action-wrapper.clip-inline .clip-action-circle {
+  width: 32px !important;
+  height: 32px !important;
+}
+
+.clip-reels-action-wrapper.clip-inline .clip-action-circle svg {
+  width: 15px !important;
+  height: 15px !important;
+}
+
 /* X / Twitter Action Icon (Clean #350842 Native Compact Pill matching tweet header) */
 .clip-x-action-wrapper {
   display: inline-flex !important;
@@ -152,9 +218,9 @@
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 0 !important;
+  gap: 4px !important;
   color: #ffffff !important;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   font-size: 11px !important;
   font-weight: 600 !important;
   box-shadow: 0 1px 4px rgba(53, 8, 66, 0.4) !important;
@@ -169,6 +235,17 @@
   background-color: #4d0d60 !important;
   box-shadow: 0 2px 8px rgba(53, 8, 66, 0.6) !important;
   color: #ffffff !important;
+}
+
+.clip-x-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.clip-x-icon svg,
+.clip-x-action-circle .clip-ext-spinner {
+  width: 11px !important;
+  height: 11px !important;
 }
 
 .clip-ext-icon-bolt {
@@ -276,6 +353,18 @@
   font-weight: 600 !important;
   font-size: 13px !important;
   letter-spacing: -0.01em !important;
+}
+
+.clip-island-error {
+  color: #fca5a5 !important;
+  white-space: normal !important;
+  max-width: min(520px, calc(100vw - 120px)) !important;
+  line-height: 1.35 !important;
+}
+
+.clip-portal-capsule.clip-capsule-error {
+  border-color: rgba(248, 113, 113, 0.35) !important;
+  box-shadow: 0 20px 48px -8px rgba(0, 0, 0, 0.88), 0 0 24px rgba(239, 68, 68, 0.25) !important;
 }
 
 .clip-island-divider {
@@ -481,6 +570,30 @@ button.clip-yt-watch-btn.active {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 8px 12px !important;
+}
+
+/* Narrow windows: stack the time inputs and put the submit button on its own row */
+@media (max-width: 680px) {
+  .clip-flyout-main-row {
+    grid-template-columns: 1fr 1fr !important;
+  }
+  .clip-flyout-submit-btn {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+  }
+  .clip-flyout-bottom-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 4px !important;
+  }
+}
+
+@media (max-width: 460px) {
+  .clip-flyout-main-row {
+    grid-template-columns: 1fr !important;
+  }
 }
 
 .clip-flyout-brand {

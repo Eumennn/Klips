@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title CLIP
+title KLIPS
 cd /d "%~dp0"
 set "SCRIPT_PATH=%~dp0clip_helper.py"
 

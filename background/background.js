@@ -1,5 +1,5 @@
 /**
- * CLIP — Universal Video Clipboard (Chrome Extension MV3)
+ * KLIPS — Universal Video Clipboard (Chrome Extension MV3)
  * Background Service Worker
  */
 
@@ -15,13 +15,14 @@ const tabMediaStreams = new Map();
 const HELPER_URL = "http://127.0.0.1:48123";
 const IS_MAC = /mac/i.test(navigator.platform);
 const HELPER_OFFLINE = IS_MAC
-  ? "CLIP masaüstü servisine ulaşılamadı. CLIP.command dosyasını çalıştırıp tekrar deneyin."
-  : "CLIP masaüstü servisine ulaşılamadı. CLIP.bat dosyasını çalıştırıp tekrar deneyin.";
+  ? "KLIPS masaüstü servisi çalışmıyor. Uygulamalar › KLIPS klasöründeki KLIPSHelper'ı açın (veya kurulumu yeniden çalıştırın) ve tekrar deneyin."
+  : "KLIPS masaüstü servisi çalışmıyor. Masaüstündeki KLIPS kısayolunu açın (veya kurulumu yeniden çalıştırın) ve tekrar deneyin.";
 
 async function getHelperHealth() {
   const response = await fetch(`${HELPER_URL}/health`, { signal: AbortSignal.timeout(2000) });
   const data = response.ok ? await response.json() : null;
-  return data?.service === "CLIP Helper" ? data : null;
+  // "CLIP Helper" = service from installs made before the KLIPS rename (≤2.1.6)
+  return data?.service === "KLIPS Helper" || data?.service === "CLIP Helper" ? data : null;
 }
 
 async function injectIntoExistingTabs() {
@@ -32,6 +33,11 @@ async function injectIntoExistingTabs() {
         "*://*.instagram.com/*",
         "*://*.twitter.com/*",
         "*://*.x.com/*",
+        "*://x.com/*",
+        "*://twitter.com/*",
+        "*://instagram.com/*",
+        "*://tiktok.com/*",
+        "*://youtube.com/*",
         "*://*.youtube.com/*"
       ]
     });
@@ -46,7 +52,14 @@ async function injectIntoExistingTabs() {
           target: { tabId: tab.id },
           files: ["content/content.js"]
         });
-        console.log(`⚡ [CLIP] Injected content script into tab ${tab.id}: ${tab.url}`);
+        if (!/youtube\.com/.test(tab.url || "")) {
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            files: ["content/main-world.js"],
+            world: "MAIN"
+          }).catch(() => {});
+        }
+        console.log(`⚡ [KLIPS] Injected content script into tab ${tab.id}: ${tab.url}`);
       } catch (err) {}
     }
   } catch (err) {
@@ -56,18 +69,20 @@ async function injectIntoExistingTabs() {
 
 chrome.runtime.onInstalled.addListener(async () => {
   try {
-    chrome.runtime.setUninstallURL("https://eumennn.github.io/Klips/?uninstalled=1&v=2.1.5");
+    chrome.runtime.setUninstallURL(`https://eumennn.github.io/Klips/?uninstalled=1&v=${chrome.runtime.getManifest().version}`);
   } catch (e) {}
   const existing = await chrome.storage.local.get("settings");
   if (!existing.settings) {
     await chrome.storage.local.set({ settings: DEFAULT_SETTINGS, clipHistory: [] });
   }
-  console.log("⚡ [CLIP] Background Service Worker ready. Re-injecting open tabs...");
+  console.log("⚡ [KLIPS] Background Service Worker ready. Re-injecting open tabs...");
   await injectIntoExistingTabs();
 });
 
-// Also trigger injection when worker awakens
-injectIntoExistingTabs();
+// NOTE: injection used to also run at top level, i.e. every time the MV3 service worker woke up
+// (which happens on every HELPER_HEALTH ping). That re-ran content.js in all open tabs over and
+// over, stacking listeners and duplicating buttons. Tabs opened after install get the script
+// from the manifest; only already-open tabs need it, once, right after install/update.
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabMediaStreams.delete(tabId);
@@ -103,7 +118,7 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
           }
         }
       } catch (err) {
-        console.warn("[CLIP] Sniffer catch:", err);
+        console.warn("[KLIPS] Sniffer catch:", err);
       }
     },
     {
@@ -142,7 +157,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     const streamRec = tabMediaStreams.get(tabId);
     if (streamRec?.platform === platform && Date.now() - streamRec.timestamp < 30000) {
       effectiveDomSrc = streamRec.videoUrl;
-      console.log("⚡ [CLIP] Substituted sniffed stream for blob:", effectiveDomSrc.slice(0, 80));
+      console.log("⚡ [KLIPS] Substituted sniffed stream for blob:", effectiveDomSrc.slice(0, 80));
     }
   }
 
@@ -154,17 +169,17 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     }
   }
 
-  // 1. Primary Engine: Local CLIP Helper Companion (port 48123)
+  // 1. Primary Engine: Local KLIPS Helper Companion (port 48123)
   try {
     const health = await getHelperHealth();
     if (health) {
-      console.log(`⚡ [CLIP] Using local CLIP Helper service on port 48123 (Range: ${startTime}-${endTime}, Format: ${format})...`);
+      console.log(`⚡ [KLIPS] Using local KLIPS Helper service on port 48123 (Range: ${startTime}-${endTime}, Format: ${format})...`);
       
       let helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(cleanUrl)}&dom_src=${encodeURIComponent(effectiveDomSrc || "")}&format=${encodeURIComponent(format || "mp4")}`;
       if (startTime !== undefined && startTime !== null && endTime !== undefined && endTime !== null) {
         helperUrl += `&start_time=${encodeURIComponent(startTime)}&end_time=${encodeURIComponent(endTime)}`;
       }
-      const clipRes = await fetch(helperUrl);
+      const clipRes = await fetch(helperUrl, { signal: AbortSignal.timeout(175000) });
       if (clipRes.ok) {
         const data = await clipRes.json();
         if (data && data.success) {
@@ -198,13 +213,13 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
         if (isMp3) {
           return {
             success: false,
-            error: "MP3 ses dönüştürme başarısız oldu. Lütfen CLIP masaüstü servisini güncelleyip yeniden başlatın."
+            error: "MP3 ses dönüştürme başarısız oldu. Lütfen KLIPS masaüstü servisini güncelleyip yeniden başlatın."
           };
         }
       }
     }
   } catch (e) {
-    console.warn("[CLIP] Local helper request failed:", e);
+    console.warn("[KLIPS] Local helper request failed:", e);
   }
 
   if (IS_MAC || isMp3) {
@@ -222,7 +237,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       if (res.ok) {
         const data = await res.json();
         if (data && data.success) {
-          console.log("⚡ [CLIP] Fallback stream successfully copied to OS clipboard via companion!");
+          console.log("⚡ [KLIPS] Fallback stream successfully copied to OS clipboard via companion!");
           return {
             ...result,
             filename: data.filename || result.filename,
@@ -404,7 +419,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.action === "OPEN_CLIP_FOLDER") {
+  if (message.action === "OPEN_KLIPS_FOLDER") {
     const path = message.filePath ? `/open_file?path=${encodeURIComponent(message.filePath)}` : "/open_folder";
     fetch(HELPER_URL + path)
       .then(response => sendResponse({ success: response.ok }), () => sendResponse({ success: false }));
@@ -425,7 +440,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             format: message.format || "mp4",
             startTime: message.startTime ?? null,
             endTime: message.endTime ?? null,
-            title: (message.format === "mp3" ? "🎵 " : "") + (message.title || "CLIP Video")
+            title: (message.format === "mp3" ? "🎵 " : "") + (message.title || "KLIPS Video")
           });
         }
         sendResponse(result || { success: false, error: "Bilinmeyen sonuç." });
@@ -467,7 +482,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const ext = isAudio ? "mp3" : "mp4";
     chrome.downloads.download({
       url: message.videoUrl,
-      filename: `CLIP_${message.platform || "media"}_${Date.now()}.${ext}`,
+      filename: `KLIPS_${message.platform || "media"}_${Date.now()}.${ext}`,
       saveAs: false
     }, (downloadId) => {
       if (chrome.runtime.lastError) {

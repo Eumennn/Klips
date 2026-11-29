@@ -1,5 +1,5 @@
 """
-CLIP — Kurulum Sihirbazı & Masaüstü Başlatıcı (Setup Wizard)
+KLIPS — Kurulum Sihirbazı & Masaüstü Başlatıcı (Setup Wizard)
 Açık Kaynak, modern arayüzlü ve kullanıcı dostu kurulum aracı.
 """
 
@@ -15,7 +15,7 @@ from tkinter import ttk, messagebox
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 ICON_PATH = os.path.join(CURRENT_DIR, "icons", "icon48.png")
 ICO_PATH = os.path.join(CURRENT_DIR, "icons", "icon.ico")
-BAT_PATH = os.path.join(CURRENT_DIR, "CLIP.bat")
+BAT_PATH = os.path.join(CURRENT_DIR, "KLIPS.bat")
 
 def check_dependencies():
     status = {}
@@ -66,18 +66,18 @@ def create_desktop_shortcut():
     try:
         if sys.platform == "darwin":
             desktop = os.path.expanduser("~/Desktop")
-            target = os.path.join(CURRENT_DIR, "start_clip.command")
-            link = os.path.join(desktop, "CLIP")
+            target = os.path.join(CURRENT_DIR, "start_klips.command")
+            link = os.path.join(desktop, "KLIPS")
             if not os.path.exists(link) and os.path.exists(target):
                 os.symlink(target, link)
             return True
         else:
             ps_cmd = (
                 f'$WshShell = New-Object -ComObject WScript.Shell; '
-                f'$Shortcut = $WshShell.CreateShortcut("$([Environment]::GetFolderPath(\'Desktop\'))\\CLIP.lnk"); '
+                f'$Shortcut = $WshShell.CreateShortcut("$([Environment]::GetFolderPath(\'Desktop\'))\\KLIPS.lnk"); '
                 f'$Shortcut.TargetPath = "{BAT_PATH}"; '
                 f'$Shortcut.WorkingDirectory = "{CURRENT_DIR}"; '
-                f'$Shortcut.Description = "CLIP — Evrensel Video Panosu"; '
+                f'$Shortcut.Description = "KLIPS — Evrensel Video Panosu"; '
             )
             if os.path.exists(ICO_PATH):
                 ps_cmd += f'$Shortcut.IconLocation = "{ICO_PATH}"; '
@@ -96,7 +96,7 @@ def set_autostart_reg(enable=True):
     try:
         import winreg
         RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-        APP_NAME = "CLIP_Companion"
+        APP_NAME = "KLIPS_Companion"
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
             if enable:
                 pythonw = sys.executable
@@ -117,13 +117,13 @@ def set_autostart_reg(enable=True):
 
 def is_autostart_active():
     if sys.platform == "darwin":
-        plist_path = os.path.expanduser("~/Library/LaunchAgents/com.clip.helper.plist")
+        plist_path = os.path.expanduser("~/Library/LaunchAgents/com.klips.helper.plist")
         return os.path.exists(plist_path)
 
     try:
         import winreg
         RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-        APP_NAME = "CLIP_Companion"
+        APP_NAME = "KLIPS_Companion"
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ) as key:
             val, _ = winreg.QueryValueEx(key, APP_NAME)
             return bool(val)
@@ -133,7 +133,7 @@ def is_autostart_active():
 class SetupWizard(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("⚡ CLIP — Evrensel Video Panosu Kurulum Sihirbazı")
+        self.title("⚡ KLIPS — Evrensel Video Panosu Kurulum Sihirbazı")
         self.geometry("600x720")
         self.minsize(580, 680)
         self.configure(bg="#0b0e17")
@@ -181,7 +181,7 @@ class SetupWizard(tk.Tk):
 
         title_lbl = tk.Label(
             header,
-            text="⚡ CLIP — Evrensel Video Panosu",
+            text="⚡ KLIPS — Evrensel Video Panosu",
             font=("Segoe UI", 16, "bold"),
             fg="#f8fafc",
             bg="#0b0e17"
@@ -246,7 +246,7 @@ class SetupWizard(tk.Tk):
         self.var_shortcut = tk.BooleanVar(value=True)
         chk_shortcut = tk.Checkbutton(
             card_settings,
-            text="🖥️ Masaüstüne 'CLIP' kısayolu ekle",
+            text="🖥️ Masaüstüne 'KLIPS' kısayolu ekle",
             variable=self.var_shortcut,
             font=("Segoe UI", 10),
             fg="#e2e8f0",
@@ -357,7 +357,7 @@ class SetupWizard(tk.Tk):
 
         self.btn_finish = tk.Button(
             launch_frame,
-            text="⚡ Kurulumu Tamamla ve CLIP'i Başlat",
+            text="⚡ Kurulumu Tamamla ve KLIPS'i Başlat",
             font=("Segoe UI", 12, "bold"),
             bg="#9333ea",
             fg="#ffffff",
@@ -425,7 +425,7 @@ class SetupWizard(tk.Tk):
     def on_pip_done(self):
         self.btn_install_deps.config(text="📦 Eksik Kütüphaneleri Otomatik Kur (pip install)", state="normal")
         self.refresh_status()
-        messagebox.showinfo("CLIP", "Gereksinimler kontrol edildi ve güncellendi!")
+        messagebox.showinfo("KLIPS", "Gereksinimler kontrol edildi ve güncellendi!")
 
     def open_browser_extensions(self):
         # Open default browser extension page
@@ -438,7 +438,7 @@ class SetupWizard(tk.Tk):
     def copy_folder_path(self):
         self.clipboard_clear()
         self.clipboard_append(CURRENT_DIR)
-        messagebox.showinfo("CLIP", f"Klasör yolu panoya kopyalandı:\n\n{CURRENT_DIR}\n\n'Paketlenmemiş Öğe Yükle' penceresine yapıştırabilirsiniz.")
+        messagebox.showinfo("KLIPS", f"Klasör yolu panoya kopyalandı:\n\n{CURRENT_DIR}\n\n'Paketlenmemiş Öğe Yükle' penceresine yapıştırabilirsiniz.")
 
     def finish_and_launch(self):
         # 1. Desktop shortcut
@@ -456,8 +456,8 @@ class SetupWizard(tk.Tk):
 
         location_msg = "üst menü çubuğuna (sağ üst)" if sys.platform == "darwin" else "görev çubuğundaki Sistem Tepsisine (Yukarı Ok ^ simgesi)"
         messagebox.showinfo(
-            "CLIP Başlatıldı! ⚡",
-            f"CLIP başarıyla başlatıldı ve {location_msg} yerleşti!\n\n"
+            "KLIPS Başlatıldı! ⚡",
+            f"KLIPS başarıyla başlatıldı ve {location_msg} yerleşti!\n\n"
             "• Açıp kapatmak için şimşek simgesine tıklayabilirsiniz.\n"
             "• YouTube Shorts, TikTok, Instagram Reels ve X videolarını artık tek tıkla panoya kopyalayabilirsiniz."
         )

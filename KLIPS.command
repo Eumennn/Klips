@@ -7,7 +7,7 @@ export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:$HOME/.local/bi
 export PYTHONDONTWRITEBYTECODE=1
 
 fail() {
-    echo "[CLIP] $*" >&2
+    echo "[KLIPS] $*" >&2
     exit 1
 }
 
@@ -22,7 +22,7 @@ done
 [ -n "$PYTHON_BIN" ] || fail "Python 3.9 veya üzeri bulunamadı."
 
 if ! command -v ffmpeg >/dev/null && [ ! -x "$DIR/ffmpeg" ] && ! "$PYTHON_BIN" -c 'import imageio_ffmpeg' 2>/dev/null; then
-    echo "[CLIP] FFmpeg hazırlanıyor..."
+    echo "[KLIPS] FFmpeg hazırlanıyor..."
     "$PYTHON_BIN" -m venv "$DIR/.venv" || fail "FFmpeg kurulamadı. Homebrew ile brew install ffmpeg çalıştırın."
     PYTHON_BIN="$DIR/.venv/bin/python"
     "$PYTHON_BIN" -m pip install imageio-ffmpeg || fail "FFmpeg kurulamadı. Homebrew ile brew install ffmpeg çalıştırın."
@@ -33,13 +33,13 @@ if ! yt-dlp --version >/dev/null 2>&1 &&
    ! "$DIR/.clip-runtime/yt-dlp_macos" --version >/dev/null 2>&1 &&
    ! "$PYTHON_BIN" -m yt_dlp --version >/dev/null 2>&1 &&
    "$PYTHON_BIN" -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
-    echo "[CLIP] yt-dlp Python ortamına kuruluyor..."
+    echo "[KLIPS] yt-dlp Python ortamına kuruluyor..."
     if [ "$PYTHON_BIN" != "$DIR/.venv/bin/python" ] && "$PYTHON_BIN" -m venv "$DIR/.venv"; then
         PYTHON_BIN="$DIR/.venv/bin/python"
     fi
     if [ "$PYTHON_BIN" = "$DIR/.venv/bin/python" ]; then
         "$PYTHON_BIN" -m pip --disable-pip-version-check install "yt-dlp[default]" ||
-            echo "[CLIP] Python paketi kurulamadı. macOS paketi denenecek."
+            echo "[KLIPS] Python paketi kurulamadı. macOS paketi denenecek."
     fi
 fi
 
@@ -47,7 +47,7 @@ RUNTIME="$DIR/.clip-runtime"
 if ! "$RUNTIME/yt-dlp_macos" --version >/dev/null 2>&1 &&
    ! yt-dlp --version >/dev/null 2>&1 &&
    ! "$PYTHON_BIN" -m yt_dlp --version >/dev/null 2>&1; then
-    echo "[CLIP] macOS için yt-dlp hazırlanıyor..."
+    echo "[KLIPS] macOS için yt-dlp hazırlanıyor..."
     mkdir -p "$RUNTIME"
     staging="$(mktemp -d "$RUNTIME/install.XXXXXX")"
     trap 'rm -f "$staging/yt-dlp_macos" "$staging/SHA2-256SUMS"; rmdir "$staging"' EXIT
@@ -63,12 +63,12 @@ if ! "$RUNTIME/yt-dlp_macos" --version >/dev/null 2>&1 &&
     mv -f "$staging/yt-dlp_macos" "$RUNTIME/yt-dlp_macos"
 fi
 
-echo "[CLIP] Servis macOS kullanıcı oturumunda başlatılıyor..."
+echo "[KLIPS] Servis macOS kullanıcı oturumunda başlatılıyor..."
 "$PYTHON_BIN" -u -B "$DIR/clip_helper.py" --install-agent || fail "Başlatma kaydı yüklenemedi. Ayrıntılar yukarıda."
 for attempt in {1..20}; do
     if curl --noproxy '*' -fsS --max-time 1 http://127.0.0.1:48123/health 2>/dev/null |
-        "$PYTHON_BIN" -c 'import json, sys; data = json.load(sys.stdin); sys.exit(data.get("status") != "ok" or data.get("service") != "CLIP Helper")' 2>/dev/null; then
-        echo "[CLIP] Servis hazır. Eklentiyi açıp bir video bağlantısıyla klip alın."
+        "$PYTHON_BIN" -c 'import json, sys; data = json.load(sys.stdin); sys.exit(data.get("status") != "ok" or data.get("service") != "KLIPS Helper")' 2>/dev/null; then
+        echo "[KLIPS] Servis hazır. Eklentiyi açıp bir video bağlantısıyla klip alın."
         exit 0
     fi
     sleep 0.25

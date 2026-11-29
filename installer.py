@@ -1,6 +1,9 @@
 """
-CLIP — Dark macOS-Tarzı 2 Sütunlu Kurulum & Kaldırma Sihirbazı (Windows & macOS)
-GPU hızlandırmalı native WebView2 (Windows) / WebKit (macOS) arayüzü.
+KLIPS — Setup & Uninstall Wizard (Windows & macOS)
+Native WebView2 (Windows) / WebKit (macOS) UI via pywebview.
+
+Run without arguments → install / repair wizard.
+Run with --uninstall   → uninstall confirmation.
 """
 
 import os
@@ -15,7 +18,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.5"
+APP_VERSION = "2.1.6"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
@@ -26,26 +29,133 @@ if not os.path.exists(PAYLOAD_DIR):
     PAYLOAD_DIR = BASE_DIR
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\CLIP"
-APP_REG_NAME = "CLIP_Companion"
-LAUNCH_AGENT_LABEL = "com.clip.helper"
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\KLIPS"
+APP_REG_NAME = "KLIPS_Companion"
+LAUNCH_AGENT_LABEL = "com.klips.helper"
 LAUNCH_AGENT_DIR = os.path.expanduser("~/Library/LaunchAgents")
 LAUNCH_AGENT_PLIST = os.path.join(LAUNCH_AGENT_DIR, LAUNCH_AGENT_LABEL + ".plist")
+HELPER_PORT = 48123
 
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
 _SUBPROCESS_FLAGS = {"creationflags": CREATE_NO_WINDOW} if IS_WINDOWS else {}
 
+APPROX_SIZE_MB = 75
+
+
+# ---------------------------------------------------------------------------
+# Paths & install-state bookkeeping
+# ---------------------------------------------------------------------------
 
 def default_install_dir():
     if IS_WINDOWS:
         local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~\\AppData\\Local")
-        return os.path.join(local_app, "CLIP")
-    return os.path.expanduser("~/Applications/CLIP")
+        return os.path.join(local_app, "KLIPS")
+    return os.path.expanduser("~/Applications/KLIPS")
 
 
 def helper_binary_name():
-    return "CLIPHelper.exe" if IS_WINDOWS else "CLIPHelper"
+    return "KLIPSHelper.exe" if IS_WINDOWS else "KLIPSHelper"
 
+
+def state_file_path():
+    """Small JSON file remembering where KLIPS was installed (survives custom folders)."""
+    if IS_WINDOWS:
+        base = os.environ.get("APPDATA") or os.path.expanduser("~\\AppData\\Roaming")
+        return os.path.join(base, "KLIPS", "install.json")
+    return os.path.expanduser("~/Library/Application Support/KLIPS/install.json")
+
+
+def save_install_state(install_dir):
+    try:
+        path = state_file_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"installDir": install_dir, "version": APP_VERSION, "installedAt": int(time.time())}, f)
+    except Exception:
+        pass
+
+
+def load_install_state():
+    try:
+        with open(state_file_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def remove_install_state():
+    try:
+        path = state_file_path()
+        if os.path.exists(path):
+            os.remove(path)
+        parent = os.path.dirname(path)
+        if os.path.isdir(parent) and not os.listdir(parent):
+            os.rmdir(parent)
+    except Exception:
+        pass
+
+
+def looks_like_clip_dir(path):
+    """True only for folders that are clearly a KLIPS installation (guards every delete)."""
+    if not path or not os.path.isdir(path):
+        return False
+    return (
+        os.path.exists(os.path.join(path, helper_binary_name()))
+        or os.path.exists(os.path.join(path, "extension", "manifest.json"))
+    )
+
+
+def find_installed_dir():
+    """Locate an existing installation: running copy → saved state → registry → default."""
+    candidates = []
+    if IS_FROZEN:
+        candidates.append(os.path.dirname(sys.executable))
+    state = load_install_state()
+    if state.get("installDir"):
+        candidates.append(state["installDir"])
+    if IS_WINDOWS:
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
+                loc, _ = winreg.QueryValueEx(key, "InstallLocation")
+                candidates.append(loc)
+        except Exception:
+            pass
+    candidates.append(default_install_dir())
+    for c in candidates:
+        if looks_like_clip_dir(c):
+            return c
+    return None
+
+
+def normalize_target_dir(path):
+    """A custom folder always gets its own 'KLIPS' subfolder.
+
+    Previously the chosen folder itself became the install dir, so picking e.g. 'Downloads' and
+    later uninstalling deleted the ENTIRE Downloads folder."""
+    path = os.path.abspath(os.path.expanduser((path or "").strip())) if path else default_install_dir()
+    if os.path.basename(os.path.normpath(path)).lower() not in ("klips", "clip"):
+        path = os.path.join(path, "KLIPS")
+    return path
+
+
+def free_space_mb(path):
+    probe = path
+    while probe and not os.path.exists(probe):
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
+    try:
+        return int(shutil.disk_usage(probe).free / (1024 * 1024))
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# OS helpers
+# ---------------------------------------------------------------------------
 
 def open_path_native(path):
     try:
@@ -60,18 +170,19 @@ def open_path_native(path):
 
 
 def open_chromium_extensions():
+    """Open the user's Chromium browser on its extensions page. Returns (url, browser_name)."""
     if IS_WINDOWS:
         import winreg
         import shlex
 
         chromium_schemes = {
-            "brave.exe": "brave://extensions",
-            "msedge.exe": "edge://extensions",
-            "chrome.exe": "chrome://extensions",
-            "vivaldi.exe": "vivaldi://extensions",
-            "opera.exe": "opera://extensions",
-            "launcher.exe": "opera://extensions",
-            "arc.exe": "chrome://extensions",
+            "brave.exe": ("brave://extensions", "Brave"),
+            "msedge.exe": ("edge://extensions", "Edge"),
+            "chrome.exe": ("chrome://extensions", "Chrome"),
+            "vivaldi.exe": ("vivaldi://extensions", "Vivaldi"),
+            "opera.exe": ("opera://extensions", "Opera"),
+            "launcher.exe": ("opera://extensions", "Opera"),
+            "arc.exe": ("chrome://extensions", "Arc"),
         }
 
         def _extract_exe(cmd_str):
@@ -87,40 +198,44 @@ def open_chromium_extensions():
                 return cmd_str[1:cmd_str.index('"', 1)]
             return cmd_str.split()[0]
 
-        # 1. Prefer actively running Chromium browser (Brave/Chrome/Vivaldi/Opera before Edge)
+        def _launch(exe, url):
+            # Passing the URL makes Chromium browsers open the extensions page directly
+            # (in a new tab of an already running instance). It is also copied to the clipboard.
+            subprocess.Popen([exe, url])
+
         pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
         pf86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
         la = os.environ.get("LOCALAPPDATA", "")
         candidates = [
-            ("brave.exe", os.path.join(pf, r"BraveSoftware\Brave-Browser\Application\brave.exe"), "brave://extensions"),
-            ("brave.exe", os.path.join(la, r"BraveSoftware\Brave-Browser\Application\brave.exe"), "brave://extensions"),
-            ("opera.exe", os.path.join(la, r"Programs\Opera GX\opera.exe"), "opera://extensions"),
-            ("opera.exe", os.path.join(la, r"Programs\Opera GX\launcher.exe"), "opera://extensions"),
-            ("opera.exe", os.path.join(pf, r"Opera GX\opera.exe"), "opera://extensions"),
-            ("opera.exe", os.path.join(la, r"Programs\Opera\opera.exe"), "opera://extensions"),
-            ("opera.exe", os.path.join(la, r"Programs\Opera\launcher.exe"), "opera://extensions"),
-            ("opera.exe", os.path.join(pf, r"Opera\opera.exe"), "opera://extensions"),
-            ("opera.exe", os.path.join(pf, r"Opera\launcher.exe"), "opera://extensions"),
-            ("chrome.exe", os.path.join(pf, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
-            ("chrome.exe", os.path.join(pf86, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
-            ("chrome.exe", os.path.join(la, r"Google\Chrome\Application\chrome.exe"), "chrome://extensions"),
-            ("vivaldi.exe", os.path.join(la, r"Vivaldi\Application\vivaldi.exe"), "vivaldi://extensions"),
-            ("msedge.exe", os.path.join(pf86, r"Microsoft\Edge\Application\msedge.exe"), "edge://extensions"),
-            ("msedge.exe", os.path.join(pf, r"Microsoft\Edge\Application\msedge.exe"), "edge://extensions"),
+            ("brave.exe", os.path.join(pf, r"BraveSoftware\Brave-Browser\Application\brave.exe")),
+            ("brave.exe", os.path.join(la, r"BraveSoftware\Brave-Browser\Application\brave.exe")),
+            ("opera.exe", os.path.join(la, r"Programs\Opera GX\opera.exe")),
+            ("opera.exe", os.path.join(pf, r"Opera GX\opera.exe")),
+            ("opera.exe", os.path.join(la, r"Programs\Opera\opera.exe")),
+            ("opera.exe", os.path.join(pf, r"Opera\opera.exe")),
+            ("chrome.exe", os.path.join(pf, r"Google\Chrome\Application\chrome.exe")),
+            ("chrome.exe", os.path.join(pf86, r"Google\Chrome\Application\chrome.exe")),
+            ("chrome.exe", os.path.join(la, r"Google\Chrome\Application\chrome.exe")),
+            ("vivaldi.exe", os.path.join(la, r"Vivaldi\Application\vivaldi.exe")),
+            ("msedge.exe", os.path.join(pf86, r"Microsoft\Edge\Application\msedge.exe")),
+            ("msedge.exe", os.path.join(pf, r"Microsoft\Edge\Application\msedge.exe")),
         ]
+
+        # 1. A Chromium browser that is already running (Edge last: it often runs in background)
         try:
             tasks_out = subprocess.check_output(
                 ["tasklist", "/FO", "CSV", "/NH"],
                 text=True, stderr=subprocess.DEVNULL, **_SUBPROCESS_FLAGS
             ).lower()
-            for proc_name, exe, ext_url in candidates:
+            for proc_name, exe in candidates:
                 if proc_name != "msedge.exe" and f'"{proc_name}"' in tasks_out and exe and os.path.exists(exe):
-                    subprocess.Popen([exe])
-                    return ext_url
+                    url, name = chromium_schemes[proc_name]
+                    _launch(exe, url)
+                    return url, name
         except Exception:
             pass
 
-        # 2. Try user's default HTTPS browser from registry
+        # 2. The user's default HTTPS browser
         try:
             with winreg.OpenKey(
                 winreg.HKEY_CURRENT_USER,
@@ -138,44 +253,42 @@ def open_chromium_extensions():
                     if exe and os.path.exists(exe):
                         base = os.path.basename(exe).lower()
                         if base in chromium_schemes:
-                            subprocess.Popen([exe])
-                            return chromium_schemes[base]
+                            url, name = chromium_schemes[base]
+                            _launch(exe, url)
+                            return url, name
                 except OSError:
                     pass
         except Exception:
             pass
 
-        # 3. Fallback: probe common installed Chromium browsers
-        for _, exe, ext_url in candidates:
+        # 3. Any installed Chromium browser
+        for proc_name, exe in candidates:
             if exe and os.path.exists(exe):
                 try:
-                    subprocess.Popen([exe])
-                    return ext_url
+                    url, name = chromium_schemes[proc_name]
+                    _launch(exe, url)
+                    return url, name
                 except Exception:
                     pass
 
     elif IS_MAC:
         mac_browsers = [
-            ("/Applications/Brave Browser.app", "Brave Browser", "brave://extensions"),
-            ("/Applications/Google Chrome.app", "Google Chrome", "chrome://extensions"),
-            ("/Applications/Microsoft Edge.app", "Microsoft Edge", "edge://extensions"),
-            ("/Applications/Arc.app", "Arc", "chrome://extensions"),
-            ("/Applications/Vivaldi.app", "Vivaldi", "vivaldi://extensions"),
-            ("/Applications/Opera.app", "Opera", "opera://extensions"),
+            ("/Applications/Brave Browser.app", "Brave Browser", "brave://extensions", "Brave"),
+            ("/Applications/Google Chrome.app", "Google Chrome", "chrome://extensions", "Chrome"),
+            ("/Applications/Microsoft Edge.app", "Microsoft Edge", "edge://extensions", "Edge"),
+            ("/Applications/Arc.app", "Arc", "chrome://extensions", "Arc"),
+            ("/Applications/Vivaldi.app", "Vivaldi", "vivaldi://extensions", "Vivaldi"),
+            ("/Applications/Opera.app", "Opera", "opera://extensions", "Opera"),
         ]
-        for app_path, app_name, ext_url in mac_browsers:
+        for app_path, app_name, ext_url, short in mac_browsers:
             if os.path.exists(app_path):
                 try:
-                    subprocess.Popen(["open", "-a", app_name])
-                    return ext_url
+                    subprocess.Popen(["open", "-a", app_name, ext_url])
+                    return ext_url, short
                 except Exception:
                     pass
 
-    try:
-        webbrowser.open("about:blank")
-    except Exception:
-        pass
-    return "chrome://extensions"
+    return "chrome://extensions", None
 
 
 def copy_to_clipboard(text):
@@ -194,31 +307,28 @@ def copy_to_clipboard(text):
 def stop_running_helper():
     if IS_WINDOWS:
         try:
-            subprocess.run(["taskkill", "/F", "/IM", "CLIPHelper.exe"], capture_output=True, **_SUBPROCESS_FLAGS)
+            subprocess.run(["taskkill", "/F", "/IM", "KLIPSHelper.exe"], capture_output=True, **_SUBPROCESS_FLAGS)
         except Exception:
             pass
         try:
             out = subprocess.check_output(["netstat", "-ano"], text=True, stderr=subprocess.DEVNULL, **_SUBPROCESS_FLAGS)
             cur_pid = os.getpid()
             for line in out.strip().splitlines():
-                if ":48123" in line and "LISTENING" in line:
-                    parts = line.split()
-                    if parts and parts[-1].isdigit():
-                        pid = int(parts[-1])
-                        if pid != cur_pid:
-                            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, **_SUBPROCESS_FLAGS)
+                parts = line.split()
+                if len(parts) >= 5 and parts[1].endswith(f":{HELPER_PORT}") and "LISTENING" in parts:
+                    if parts[-1].isdigit() and int(parts[-1]) != cur_pid:
+                        subprocess.run(["taskkill", "/F", "/PID", parts[-1]], capture_output=True, **_SUBPROCESS_FLAGS)
         except Exception:
             pass
     elif IS_MAC:
         try:
-            domain = f"gui/{os.getuid()}"
-            subprocess.run(["launchctl", "bootout", f"{domain}/{LAUNCH_AGENT_LABEL}"], capture_output=True)
+            subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LAUNCH_AGENT_LABEL}"], capture_output=True)
         except Exception:
             pass
         try:
-            subprocess.run(["pkill", "-f", "CLIPHelper"], capture_output=True)
+            subprocess.run(["pkill", "-f", "KLIPSHelper"], capture_output=True)
             subprocess.run(["pkill", "-f", "clip_helper.py"], capture_output=True)
-            out = subprocess.check_output(["lsof", "-ti", ":48123"], text=True, stderr=subprocess.DEVNULL)
+            out = subprocess.check_output(["lsof", "-ti", f":{HELPER_PORT}"], text=True, stderr=subprocess.DEVNULL)
             for pid in out.strip().splitlines():
                 if pid.strip().isdigit():
                     subprocess.run(["kill", "-9", pid.strip()], capture_output=True)
@@ -264,40 +374,52 @@ def configure_autostart(helper_path, enable=True):
             os.remove(LAUNCH_AGENT_PLIST)
 
 
+def desktop_dir():
+    if IS_WINDOWS:
+        try:
+            return subprocess.check_output(
+                ["powershell", "-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"],
+                text=True, **_SUBPROCESS_FLAGS
+            ).strip() or os.path.expanduser("~\\Desktop")
+        except Exception:
+            return os.path.expanduser("~\\Desktop")
+    return os.path.expanduser("~/Desktop")
+
+
+def ps_quote(value):
+    """Single-quoted PowerShell literal (paths may contain spaces, $ or quotes)."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 def configure_desktop_shortcut(install_dir, helper_path, enable=True):
     if IS_WINDOWS:
-        desktop = subprocess.check_output(
-            ["powershell", "-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"],
-            text=True, **_SUBPROCESS_FLAGS
-        ).strip()
-        lnk_path = os.path.join(desktop, "CLIP.lnk")
+        lnk_path = os.path.join(desktop_dir(), "KLIPS.lnk")
         if not enable:
             if os.path.exists(lnk_path):
                 os.remove(lnk_path)
             return
         ico_path = os.path.join(install_dir, "extension", "icons", "icon.ico")
         ps_cmd = (
-            f'$WshShell = New-Object -ComObject WScript.Shell; '
-            f'$Shortcut = $WshShell.CreateShortcut("{lnk_path}"); '
-            f'$Shortcut.TargetPath = "{helper_path}"; '
-            f'$Shortcut.WorkingDirectory = "{install_dir}"; '
-            f'$Shortcut.Description = "CLIP — Evrensel Video Panosu"; '
+            "$WshShell = New-Object -ComObject WScript.Shell; "
+            f"$Shortcut = $WshShell.CreateShortcut({ps_quote(lnk_path)}); "
+            f"$Shortcut.TargetPath = {ps_quote(helper_path)}; "
+            f"$Shortcut.WorkingDirectory = {ps_quote(install_dir)}; "
+            "$Shortcut.Description = 'KLIPS - Copy videos, not links'; "
         )
         if os.path.exists(ico_path):
-            ps_cmd += f'$Shortcut.IconLocation = "{ico_path}"; '
-        ps_cmd += '$Shortcut.Save()'
+            ps_cmd += f"$Shortcut.IconLocation = {ps_quote(ico_path)}; "
+        ps_cmd += "$Shortcut.Save()"
         subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, **_SUBPROCESS_FLAGS)
     elif IS_MAC:
-        desktop = os.path.expanduser("~/Desktop")
-        link_path = os.path.join(desktop, "CLIP")
+        link_path = os.path.join(desktop_dir(), "KLIPS")
         if not enable:
-            if os.path.islink(link_path) or os.path.exists(link_path):
+            if os.path.islink(link_path):
                 try:
                     os.remove(link_path)
                 except Exception:
                     pass
             return
-        if os.path.exists(helper_path) and not os.path.exists(link_path):
+        if os.path.exists(helper_path) and not os.path.lexists(link_path):
             try:
                 os.symlink(helper_path, link_path)
             except Exception:
@@ -310,11 +432,12 @@ def register_uninstaller_windows(install_dir, uninstaller_exe):
     import winreg
     ico_path = os.path.join(install_dir, "extension", "icons", "icon.ico")
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
-        winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, "CLIP — Copy videos, not links")
+        winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, "KLIPS — Copy videos, not links")
         winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, APP_VERSION)
-        winreg.SetValueEx(key, "Publisher", 0, winreg.REG_SZ, "CLIP")
+        winreg.SetValueEx(key, "Publisher", 0, winreg.REG_SZ, "KLIPS")
         winreg.SetValueEx(key, "InstallLocation", 0, winreg.REG_SZ, install_dir)
         winreg.SetValueEx(key, "UninstallString", 0, winreg.REG_SZ, f'"{uninstaller_exe}" --uninstall')
+        winreg.SetValueEx(key, "EstimatedSize", 0, winreg.REG_DWORD, APPROX_SIZE_MB * 1024)
         winreg.SetValueEx(key, "NoModify", 0, winreg.REG_DWORD, 1)
         winreg.SetValueEx(key, "NoRepair", 0, winreg.REG_DWORD, 1)
         if os.path.exists(ico_path):
@@ -331,38 +454,140 @@ def remove_uninstaller_windows():
         pass
 
 
+def write_mac_uninstaller(target_dir):
+    """Self-contained bash uninstaller (does not depend on the setup app still existing —
+    the old one pointed at the .app inside the mounted DMG, which is gone after ejecting)."""
+    script = f"""#!/bin/bash
+# KLIPS uninstaller
+launchctl bootout "gui/$(id -u)/{LAUNCH_AGENT_LABEL}" 2>/dev/null
+rm -f "{LAUNCH_AGENT_PLIST}"
+pkill -f KLIPSHelper 2>/dev/null
+[ -L "$HOME/Desktop/KLIPS" ] && rm -f "$HOME/Desktop/KLIPS"
+rm -f "{state_file_path()}"
+rm -rf "{target_dir}"
+open "https://eumennn.github.io/Klips/?uninstalled=1&v={APP_VERSION}"
+echo "KLIPS has been removed."
+"""
+    path = os.path.join(target_dir, "Uninstall KLIPS.command")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(script)
+    os.chmod(path, 0o755)
+
+
+def legacy_install_dir():
+    """Default folder used before the CLIP → KLIPS rename (≤ v2.1.6), if it still exists."""
+    if IS_WINDOWS:
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~\\AppData\\Local")
+        path = os.path.join(base, "CLIP")
+        marker = os.path.join(path, "CLIPHelper.exe")
+    else:
+        path = os.path.expanduser("~/Applications/CLIP")
+        marker = os.path.join(path, "CLIPHelper")
+    return path if os.path.exists(marker) else None
+
+
+def migrate_legacy_install():
+    """Remove everything an old 'CLIP'-branded install registered, so it never runs next to KLIPS."""
+    if IS_WINDOWS:
+        subprocess.run(["taskkill", "/F", "/IM", "CLIPHelper.exe"], capture_output=True, **_SUBPROCESS_FLAGS)
+        try:
+            import winreg
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+                    winreg.DeleteValue(key, "CLIP_Companion")
+            except OSError:
+                pass
+            try:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\CLIP")
+            except OSError:
+                pass
+        except Exception:
+            pass
+        old_lnk = os.path.join(desktop_dir(), "CLIP.lnk")
+        try:
+            if os.path.exists(old_lnk):
+                os.remove(old_lnk)
+        except Exception:
+            pass
+        appdata = os.environ.get("APPDATA") or os.path.expanduser("~\\AppData\\Roaming")
+        old_state_dir = os.path.join(appdata, "CLIP")
+    elif IS_MAC:
+        old_label = "com.clip.helper"
+        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{old_label}"], capture_output=True)
+        try:
+            os.remove(os.path.join(LAUNCH_AGENT_DIR, old_label + ".plist"))
+        except Exception:
+            pass
+        subprocess.run(["pkill", "-f", "CLIPHelper"], capture_output=True)
+        old_link = os.path.join(desktop_dir(), "CLIP")
+        try:
+            if os.path.islink(old_link):
+                os.remove(old_link)
+        except Exception:
+            pass
+        old_state_dir = os.path.expanduser("~/Library/Application Support/CLIP")
+    else:
+        return
+    try:
+        old_state = os.path.join(old_state_dir, "install.json")
+        if os.path.exists(old_state):
+            os.remove(old_state)
+        if os.path.isdir(old_state_dir) and not os.listdir(old_state_dir):
+            os.rmdir(old_state_dir)
+    except Exception:
+        pass
+    old_dir = legacy_install_dir()
+    if old_dir and os.path.basename(old_dir) == "CLIP":
+        time.sleep(0.3)
+        shutil.rmtree(old_dir, ignore_errors=True)
+
+
 def check_health():
     try:
-        req = urllib.request.urlopen("http://127.0.0.1:48123/health", timeout=1.0)
+        req = urllib.request.urlopen(f"http://127.0.0.1:{HELPER_PORT}/health", timeout=1.0)
         data = json.loads(req.read().decode("utf-8"))
-        return data.get("status") == "ok"
+        return data.get("service") in ("KLIPS Helper", "CLIP Helper")
     except Exception:
         return False
 
+
+# ---------------------------------------------------------------------------
+# JS API
+# ---------------------------------------------------------------------------
 
 class InstallerAPI:
     def __init__(self, window_ref, uninstall_mode=False):
         self._win = window_ref
         self.uninstall_mode = uninstall_mode
+        self._installing = False
 
     def set_window(self, win):
         self._win = win
 
     def get_init_state(self):
         d_dir = default_install_dir()
-        already = os.path.exists(os.path.join(d_dir, helper_binary_name()))
+        installed_dir = find_installed_dir()
+        state = load_install_state()
         return {
             "version": APP_VERSION,
             "isWindows": IS_WINDOWS,
             "isMac": IS_MAC,
             "defaultDir": d_dir,
-            "alreadyInstalled": already,
+            "installedDir": installed_dir,
+            "installedVersion": state.get("version") if installed_dir else None,
+            "alreadyInstalled": bool(installed_dir),
+            "legacyInstall": bool(legacy_install_dir()),
             "uninstallMode": self.uninstall_mode,
+            "sizeMB": APPROX_SIZE_MB,
+            "freeMB": free_space_mb(installed_dir or d_dir),
         }
 
     def close_app(self):
+        if self._installing:
+            return False
         if self._win:
             self._win.destroy()
+        return True
 
     def minimize_app(self):
         if self._win:
@@ -371,54 +596,80 @@ class InstallerAPI:
     def browse_folder(self, current_dir):
         if not self._win:
             return None
-        res = self._win.create_file_dialog(webview.FOLDER_DIALOG, directory=current_dir or default_install_dir())
+        start = current_dir if current_dir and os.path.isdir(current_dir) else os.path.expanduser("~")
+        res = self._win.create_file_dialog(webview.FOLDER_DIALOG, directory=start)
         if res and len(res) > 0:
-            return res[0]
+            picked = res[0]
+            target = normalize_target_dir(picked)
+            return {"picked": picked, "target": target, "freeMB": free_space_mb(target)}
         return None
 
     def open_folder(self, path):
-        open_path_native(path)
+        if path and os.path.exists(path):
+            open_path_native(path)
+            return True
+        return False
 
-    def copy_path(self, path):
-        copy_to_clipboard(path)
+    def copy_text(self, text):
+        copy_to_clipboard(text or "")
         return True
 
-    def open_extensions(self, path):
-        ext_url = open_chromium_extensions()
-        copy_to_clipboard(ext_url)
-        return ext_url
+    def open_extensions(self):
+        url, name = open_chromium_extensions()
+        copy_to_clipboard(url)
+        return {"url": url, "browser": name}
+
+    def recheck_health(self):
+        return check_health()
 
     def start_install(self, opts):
+        if self._installing:
+            return False
+        self._installing = True
         threading.Thread(target=self._install_worker, args=(opts,), daemon=True).start()
+        return True
 
-    def _emit(self, js_code):
+    def _emit(self, fn, *args):
         if self._win:
             try:
-                self._win.evaluate_js(js_code)
+                self._win.evaluate_js(f"window.{fn}({', '.join(json.dumps(a) for a in args)})")
             except Exception:
                 pass
 
     def _install_worker(self, opts):
-        target_dir = (opts.get("installDir") or "").strip() or default_install_dir()
+        raw_dir = (opts.get("installDir") or "").strip()
+        target_dir = normalize_target_dir(raw_dir) if raw_dir and raw_dir != default_install_dir() else default_install_dir()
         autostart = bool(opts.get("autostart", True))
         shortcut = bool(opts.get("shortcut", True))
         reg_uninst = bool(opts.get("registerUninstall", True))
+        launch_now = bool(opts.get("launchNow", True))
 
         ext_dir = os.path.join(target_dir, "extension")
         helper_name = helper_binary_name()
         target_helper = os.path.join(target_dir, helper_name)
 
         try:
-            self._emit('window.onInstallProgress(15, "Stopping existing service...", "Cleaning up port 48123 and active processes...")')
+            self._emit("onInstallProgress", 8, "Stopping running KLIPS service…", "Freeing port 48123")
             stop_running_helper()
-            time.sleep(0.35)
+            if legacy_install_dir():
+                self._emit("onInstallProgress", 14, "Replacing previous CLIP install…", "Removing old CLIP service, startup entry and shortcut")
+            migrate_legacy_install()
+            time.sleep(0.4)
 
-            self._emit(f'window.onInstallProgress(35, "Preparing install folder...", {json.dumps("Destination: " + target_dir)})')
+            self._emit("onInstallProgress", 22, "Preparing install folder…", "Destination: " + target_dir)
             os.makedirs(target_dir, exist_ok=True)
+            probe = os.path.join(target_dir, ".clip_write_test")
+            with open(probe, "w") as f:
+                f.write("ok")
+            os.remove(probe)
+
+            free = free_space_mb(target_dir)
+            if free is not None and free < APPROX_SIZE_MB + 20:
+                raise RuntimeError(f"Not enough disk space ({free} MB free, ~{APPROX_SIZE_MB} MB needed).")
+
+            self._emit("onInstallProgress", 40, "Copying browser extension…", "manifest, background, content, popup, icons")
             if os.path.exists(ext_dir):
                 shutil.rmtree(ext_dir, ignore_errors=True)
-
-            self._emit('window.onInstallProgress(55, "Copying extension files...", "Writing manifest, background, content, popup, and icons...")')
             src_ext = os.path.join(PAYLOAD_DIR, "extension")
             if os.path.exists(src_ext):
                 shutil.copytree(src_ext, ext_dir)
@@ -431,74 +682,114 @@ class InstallerAPI:
                         shutil.copytree(s, d)
                     elif os.path.isfile(s):
                         shutil.copy2(s, d)
+            if not os.path.exists(os.path.join(ext_dir, "manifest.json")):
+                raise RuntimeError("Extension files are missing from this installer package.")
 
-            self._emit(f'window.onInstallProgress(72, "Installing desktop service...", {json.dumps("Placing " + helper_name + "...")})')
+            self._emit("onInstallProgress", 60, "Installing desktop service…", "Placing " + helper_name)
             src_helper = os.path.join(PAYLOAD_DIR, helper_name)
             if os.path.exists(src_helper):
-                shutil.copy2(src_helper, target_helper)
+                last_err = None
+                for _ in range(10):  # the old helper can keep the file locked for a moment
+                    try:
+                        shutil.copy2(src_helper, target_helper)
+                        last_err = None
+                        break
+                    except PermissionError as e:
+                        last_err = e
+                        stop_running_helper()
+                        time.sleep(0.5)
+                if last_err:
+                    raise RuntimeError("KLIPSHelper is still running and could not be replaced. Quit it from the tray and retry.")
                 if IS_MAC:
                     os.chmod(target_helper, 0o755)
+            elif IS_FROZEN:
+                raise RuntimeError("KLIPSHelper is missing from this installer package.")
+            else:
+                self._emit("onInstallProgress", 62, "Installing desktop service…", "Dev mode: no KLIPSHelper binary in payload (skipped)")
 
             if IS_FROZEN:
                 if IS_WINDOWS:
-                    uninst_exe = os.path.join(target_dir, "CLIP-Uninstaller.exe")
-                    shutil.copy2(sys.executable, uninst_exe)
+                    uninst_exe = os.path.join(target_dir, "KLIPS-Uninstaller.exe")
+                    same = os.path.exists(uninst_exe) and os.path.samefile(sys.executable, uninst_exe)
+                    if not same:
+                        shutil.copy2(sys.executable, uninst_exe)
                     if reg_uninst:
                         register_uninstaller_windows(target_dir, uninst_exe)
+                    else:
+                        remove_uninstaller_windows()
                 elif IS_MAC:
-                    uninst_cmd = os.path.join(target_dir, "Uninstall CLIP.command")
-                    with open(uninst_cmd, "w", encoding="utf-8") as f:
-                        f.write(f'#!/bin/bash\n"{sys.executable}" --uninstall\n')
-                    os.chmod(uninst_cmd, 0o755)
+                    write_mac_uninstaller(target_dir)
 
-            self._emit('window.onInstallProgress(86, "Configuring permissions...", "Setting up startup launch and desktop shortcut...")')
+            self._emit("onInstallProgress", 78, "Applying your options…",
+                       ("Start with your computer: on" if autostart else "Start with your computer: off") +
+                       (" · Desktop shortcut: on" if shortcut else " · Desktop shortcut: off"))
             configure_autostart(target_helper, enable=autostart)
             configure_desktop_shortcut(target_dir, target_helper, enable=shortcut)
+            save_install_state(target_dir)
 
-            self._emit('window.onInstallProgress(95, "Starting CLIP service...", "Launching background service (127.0.0.1:48123)...")')
-            if os.path.exists(target_helper):
+            healthy = False
+            if launch_now and os.path.exists(target_helper):
+                self._emit("onInstallProgress", 90, "Starting KLIPS service…", f"127.0.0.1:{HELPER_PORT}")
                 if IS_WINDOWS:
                     subprocess.Popen([target_helper], cwd=target_dir, **_SUBPROCESS_FLAGS)
                 elif IS_MAC and not autostart:
                     subprocess.Popen([target_helper], cwd=target_dir, start_new_session=True)
-
-            healthy = False
-            for _ in range(16):
-                if check_health():
-                    healthy = True
-                    break
-                time.sleep(0.3)
+                for _ in range(25):
+                    if check_health():
+                        healthy = True
+                        break
+                    time.sleep(0.3)
 
             copy_to_clipboard(ext_dir)
-            self._emit('window.onInstallProgress(100, "Installation complete!", "CLIP service is ready.")')
-            time.sleep(0.35)
-            self._emit(f'window.onInstallDone({json.dumps(ext_dir)}, {"true" if healthy else "false"})')
-
+            self._emit("onInstallProgress", 100, "Installation complete", "Extension folder path copied to clipboard")
+            time.sleep(0.3)
+            self._emit("onInstallDone", ext_dir, healthy, launch_now)
         except Exception as e:
-            self._emit(f'window.onInstallError({json.dumps(str(e))})')
+            msg = str(e) or e.__class__.__name__
+            if isinstance(e, PermissionError):
+                msg = "Permission denied — choose a folder you can write to (e.g. inside your user folder)."
+            self._emit("onInstallError", msg)
+        finally:
+            self._installing = False
 
     def perform_uninstall(self):
-        target_dir = default_install_dir()
-        if IS_FROZEN and os.path.exists(os.path.join(os.path.dirname(sys.executable), helper_binary_name())):
-            target_dir = os.path.dirname(sys.executable)
-
+        target_dir = find_installed_dir()
         stop_running_helper()
         try:
             configure_autostart("", enable=False)
         except Exception:
             pass
         try:
-            configure_desktop_shortcut(target_dir, "", enable=False)
+            configure_desktop_shortcut(target_dir or "", "", enable=False)
         except Exception:
             pass
         remove_uninstaller_windows()
+        remove_install_state()
+        migrate_legacy_install()
 
-        if os.path.exists(target_dir):
+        if target_dir and looks_like_clip_dir(target_dir) and os.path.basename(os.path.normpath(target_dir)).lower() not in ("klips", "clip"):
+            # Legacy installs (≤2.1.5) could live directly in a user folder such as Downloads.
+            # Never wipe such a folder — remove only the files KLIPS put there.
+            for name in [helper_binary_name(), "extension", "KLIPS-Uninstaller.exe", "clip_helper.log", "Uninstall KLIPS.command"]:
+                p = os.path.join(target_dir, name)
+                try:
+                    if os.path.isdir(p):
+                        shutil.rmtree(p, ignore_errors=True)
+                    elif os.path.exists(p):
+                        os.remove(p)
+                except Exception:
+                    pass
+            target_dir = None
+
+        if target_dir and looks_like_clip_dir(target_dir):
             if IS_WINDOWS:
-                subprocess.Popen(
-                    ["cmd", "/c", f'ping 127.0.0.1 -n 2 >nul & rmdir /s /q "{target_dir}"'],
-                    **_SUBPROCESS_FLAGS
+                # The uninstaller may itself live in target_dir and stays locked until this process
+                # exits, so delete from a detached cmd after a short delay (with retries).
+                cmd = (
+                    f'ping 127.0.0.1 -n 4 >nul & rmdir /s /q "{target_dir}" & '
+                    f'if exist "{target_dir}" (ping 127.0.0.1 -n 4 >nul & rmdir /s /q "{target_dir}")'
                 )
+                subprocess.Popen(["cmd", "/c", cmd], **_SUBPROCESS_FLAGS)
             else:
                 shutil.rmtree(target_dir, ignore_errors=True)
 
@@ -506,21 +797,26 @@ class InstallerAPI:
             webbrowser.open(f"https://eumennn.github.io/Klips/?uninstalled=1&v={APP_VERSION}")
         except Exception:
             pass
-
         return True
 
 
+# ---------------------------------------------------------------------------
+# UI
+# ---------------------------------------------------------------------------
+
 INSTALLER_HTML = r"""<!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root {
     --bg: #0c0b10;
-    --bar: #13111a;
     --panel: #121018;
     --panel2: #17141f;
+    --panel3: #1d1927;
     --border: #262232;
+    --border-strong: #342d44;
     --accent: #9c3f82;
     --accent-hover: #b04b94;
     --accent-dark: #3b1046;
@@ -530,597 +826,660 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     --dim: #6d677a;
     --mint: #36d399;
     --mint-bg: rgba(54, 211, 153, 0.12);
+    --amber: #fbbf24;
     --danger: #ef4444;
+    --focus: 0 0 0 3px rgba(232, 184, 216, 0.45);
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: 100%; height: 100%;
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+    font-size: 13px;
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
+    user-select: none;
   }
+  button { font: inherit; color: inherit; }
+  button:focus-visible, [tabindex]:focus-visible { outline: none; box-shadow: var(--focus); }
+  .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; }
+  .hidden { display: none !important; }
+
   .window {
-    display: flex;
-    flex-direction: column;
+    display: flex; flex-direction: column;
     width: 100%; height: 100%;
-    border: 1px solid rgba(156, 63, 130, 0.28);
+    border: 1px solid rgba(156, 63, 130, 0.30);
     background:
-      radial-gradient(circle at 88% 10%, rgba(156, 63, 130, 0.13), transparent 46%),
-      radial-gradient(circle at 10% 90%, rgba(59, 16, 70, 0.18), transparent 44%),
+      radial-gradient(900px 420px at 100% 0%, rgba(156, 63, 130, 0.13), transparent 60%),
+      radial-gradient(700px 380px at 0% 100%, rgba(59, 16, 70, 0.22), transparent 60%),
       var(--bg);
   }
-  /* Titlebar */
+
+  /* ---------- Titlebar (native-feeling per OS) ---------- */
   .titlebar {
-    height: 46px;
-    background: rgba(19, 17, 26, 0.88);
+    height: 44px; flex-shrink: 0;
+    display: flex; align-items: center;
     border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 18px;
-    flex-shrink: 0;
+    background: rgba(19, 17, 26, 0.85);
+    position: relative;
   }
-  .traffic { display: flex; align-items: center; gap: 8px; z-index: 3; padding: 6px 4px; }
-  .dot {
-    width: 12px; height: 12px; border-radius: 50%;
-    cursor: pointer;
-    display: flex; align-items: center; justify-content: center;
+  .drag { position: absolute; inset: 0; }
+  .title {
+    position: relative; z-index: 1; pointer-events: none;
+    display: flex; align-items: center; gap: 9px;
+    font-size: 12.5px; font-weight: 600; color: var(--text);
   }
-  .dot svg { opacity: 0; transition: opacity .12s ease; pointer-events: none; }
-  .traffic:hover .dot svg, .dot:hover svg { opacity: 1; }
-  .dot.red { background: #ff5f57; }
-  .dot.yellow { background: #febc2e; }
-  .dot.green { background: #28c840; cursor: default; }
-  .title-center {
-    flex: 1; height: 100%;
-    display: flex; align-items: center; justify-content: center; gap: 9px;
-    font-size: 13px; font-weight: 600; color: var(--text);
-  }
-  .logo-badge {
+  .logo {
     width: 22px; height: 22px; border-radius: 7px;
     background: linear-gradient(135deg, var(--accent-dark), var(--accent));
-    box-shadow: 0 2px 8px rgba(156, 63, 130, 0.35);
     display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(156, 63, 130, 0.35);
   }
-  .ver-badge {
-    font-size: 10.5px; color: var(--rose); font-weight: 600;
-    background: rgba(156, 63, 130, 0.14);
-    border: 1px solid rgba(156, 63, 130, 0.28);
-    padding: 2px 9px; border-radius: 999px;
-  }
+  .ver { font-size: 10.5px; color: var(--rose); font-weight: 600; background: rgba(156,63,130,.14); border: 1px solid rgba(156,63,130,.28); padding: 1px 8px; border-radius: 999px; }
 
-  /* Main 2-Col Wizard */
-  .main {
-    flex: 1;
-    display: flex;
-    padding: 28px 34px 26px;
-    gap: 28px;
-    overflow: hidden;
-  }
+  /* Windows: title left, controls right */
+  .os-win .titlebar { padding-left: 16px; }
+  .os-win .wincontrols { margin-left: auto; display: flex; height: 100%; position: relative; z-index: 2; }
+  .wbtn { width: 46px; height: 100%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--soft); }
+  .wbtn:hover { background: rgba(255,255,255,.07); color: var(--text); }
+  .wbtn.close:hover { background: #c42b1c; color: #fff; }
+  .wbtn:disabled { opacity: .35; cursor: default; background: transparent; }
+  /* macOS: traffic lights left, title centred */
+  .os-mac .titlebar { justify-content: center; }
+  .traffic { position: absolute; left: 14px; top: 0; bottom: 0; display: flex; align-items: center; gap: 8px; z-index: 2; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+  .dot svg { opacity: 0; transition: opacity .12s; }
+  .traffic:hover .dot svg { opacity: 1; }
+  .dot.red { background: #ff5f57; } .dot.yellow { background: #febc2e; } .dot.gray { background: #3a3446; cursor: default; }
+  .os-win .traffic, .os-mac .wincontrols { display: none; }
+
+  /* ---------- Layout ---------- */
+  .main { flex: 1; min-height: 0; display: flex; }
   .sidebar {
-    width: 174px;
-    flex-shrink: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding-top: 6px;
+    width: 196px; flex-shrink: 0;
+    padding: 22px 18px 18px 22px;
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 6px;
+    background: rgba(18, 16, 24, 0.55);
   }
-  .step-list { display: flex; flex-direction: column; gap: 16px; }
-  .step-item {
-    display: flex; align-items: center; gap: 11px;
-    font-size: 13px; color: var(--dim); font-weight: 500;
-    transition: color .15s;
+  .steps { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .step {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: 9px;
+    color: var(--dim); font-weight: 500;
   }
-  .step-bullet {
-    width: 9px; height: 9px; border-radius: 50%;
-    background: #2c273b; flex-shrink: 0; transition: background .15s, box-shadow .15s;
+  .num {
+    width: 22px; height: 22px; border-radius: 50%;
+    border: 1.5px solid #3a3446; color: var(--dim);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; flex-shrink: 0;
   }
-  .step-item.active { color: var(--text); font-weight: 600; }
-  .step-item.active .step-bullet { background: var(--accent); box-shadow: 0 0 10px rgba(156, 63, 130, 0.7); }
-  .step-item.done { color: var(--soft); }
-  .step-item.done .step-bullet { background: var(--mint); }
+  .step.active { background: rgba(156, 63, 130, 0.14); color: var(--text); font-weight: 600; }
+  .step.active .num { border-color: var(--accent); background: var(--accent); color: #fff; box-shadow: 0 0 12px rgba(156,63,130,.55); }
+  .step.done { color: var(--soft); }
+  .step.done .num { border-color: var(--mint); background: var(--mint); color: #062b1d; }
+  .sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; font-size: 11.5px; color: var(--dim); }
+  .link { background: none; border: none; cursor: pointer; text-align: left; padding: 2px 0; color: var(--soft); font-size: 11.5px; }
+  .link:hover { color: var(--text); text-decoration: underline; }
+  .link.danger { color: #f87171; }
 
-  .uninstall-link {
-    font-size: 11.5px; color: #f87171; cursor: pointer;
-    opacity: 0.85; padding: 4px 0;
-  }
-  .uninstall-link:hover { opacity: 1; text-decoration: underline; }
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .page { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 28px 8px; }
+  .page::-webkit-scrollbar { width: 8px; } .page::-webkit-scrollbar-thumb { background: #2a2536; border-radius: 8px; }
+  h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; margin-bottom: 6px; }
+  .lead { color: var(--soft); line-height: 1.55; margin-bottom: 18px; max-width: 560px; }
 
-  /* Right Column */
-  .right {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .step-heading {
-    font-size: 16.5px; font-weight: 700; color: var(--text);
-    margin-bottom: 14px; letter-spacing: -0.01em;
-  }
-  .box {
-    flex: 1;
-    background: rgba(18, 16, 24, 0.92);
-    border: 1px solid rgba(156, 63, 130, 0.24);
-    border-radius: 12px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .box-pad { padding: 20px 24px; flex: 1; display: flex; flex-direction: column; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+  .features { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .feature { padding: 13px 14px; display: flex; gap: 11px; align-items: flex-start; }
+  .ficon { width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0; background: rgba(156,63,130,.16); color: var(--rose); display: flex; align-items: center; justify-content: center; }
+  .ftitle { font-weight: 600; margin-bottom: 2px; }
+  .fdesc { color: var(--soft); font-size: 12px; line-height: 1.45; }
+  .notice { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border-radius: 10px; font-size: 12px; line-height: 1.5; background: rgba(156,63,130,.10); border: 1px solid rgba(156,63,130,.28); color: var(--rose); }
+  .notice.warn { background: rgba(251,191,36,.09); border-color: rgba(251,191,36,.3); color: #fcd34d; }
+  .notice.err { background: rgba(239,68,68,.10); border-color: rgba(239,68,68,.35); color: #fca5a5; user-select: text; }
+  .meta { margin-top: 14px; color: var(--dim); font-size: 11.5px; }
 
-  .lead { font-size: 15.5px; font-weight: 700; margin-bottom: 9px; }
-  .desc { font-size: 13px; line-height: 1.6; color: var(--soft); margin-bottom: 18px; }
-  .info-card {
-    background: var(--panel2);
-    border: 1px solid rgba(156, 63, 130, 0.22);
-    border-radius: 10px;
-    padding: 16px 18px;
-    display: flex; flex-direction: column; gap: 8px;
-    font-size: 12.5px; color: var(--text);
+  /* Destination */
+  .choices { display: flex; flex-direction: column; gap: 10px; }
+  .choice {
+    display: flex; align-items: center; gap: 14px; width: 100%;
+    padding: 14px 16px; text-align: left; cursor: pointer;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    transition: border-color .15s, background .15s;
   }
-  .footnote { margin-top: auto; font-size: 11.5px; color: var(--dim); padding-top: 10px; }
+  .choice:hover { border-color: var(--border-strong); background: var(--panel2); }
+  .choice.selected { border-color: var(--accent); background: linear-gradient(135deg, rgba(59,16,70,.55), rgba(156,63,130,.25)); }
+  .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #4a4258; flex-shrink: 0; position: relative; }
+  .choice.selected .radio { border-color: var(--rose); }
+  .choice.selected .radio::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--rose); }
+  .ctitle { font-weight: 600; font-size: 13.5px; }
+  .csub { color: var(--soft); font-size: 11.5px; margin-top: 3px; word-break: break-all; }
+  .badge { margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--mint); background: var(--mint-bg); padding: 3px 8px; border-radius: 999px; flex-shrink: 0; }
+  .summary { margin-top: 14px; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12px; }
+  .summary dt { color: var(--dim); } .summary dd { color: var(--text); word-break: break-all; user-select: text; }
 
-  /* Destination Select Rows (macOS style) */
-  .dest-header { padding: 16px 24px; font-size: 13px; color: var(--soft); border-bottom: 1px solid var(--border); }
-  .dest-row {
-    padding: 15px 24px;
-    border-bottom: 1px solid var(--border);
-    cursor: pointer;
-    display: flex; align-items: center; gap: 14px;
-    transition: background .14s;
-  }
-  .dest-row:hover { background: var(--panel2); }
-  .dest-row.selected { background: linear-gradient(135deg, rgba(59, 16, 70, 0.92), rgba(156, 63, 130, 0.88)); }
-  .dest-row.selected .dest-sub { color: var(--rose); }
-  .dest-icon { font-size: 19px; width: 26px; text-align: center; }
-  .dest-title { font-size: 13.5px; font-weight: 600; color: #fff; }
-  .dest-sub { font-size: 11.5px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; margin-top: 3px; word-break: break-all; }
-  .dest-footer { padding: 18px 24px; font-size: 12.5px; color: var(--soft); line-height: 1.55; margin-top: auto; }
-
-  /* Permission Toggle Rows */
-  .perm-row {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 13px 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .perm-row:last-child { border-bottom: none; }
-  .perm-title { font-size: 13.5px; font-weight: 600; color: var(--text); }
-  .perm-desc { font-size: 12px; color: var(--soft); margin-top: 3px; }
-  .switch {
-    position: relative; width: 42px; height: 24px;
-    background: #262132; border-radius: 999px;
-    border: 1px solid var(--border); cursor: pointer;
-    flex-shrink: 0; margin-left: 16px; transition: background .18s;
-  }
-  .switch.on { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 10px rgba(156, 63, 130, 0.4); }
-  .switch::after {
-    content: ""; position: absolute; top: 3px; left: 3px;
-    width: 16px; height: 16px; border-radius: 50%;
-    background: #fff; transition: transform .18s;
-  }
-  .switch.on::after { transform: translateX(18px); }
+  /* Options */
+  .opt { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .opt:last-child { border-bottom: none; }
+  .opt-text { flex: 1; min-width: 0; }
+  .otitle { font-weight: 600; font-size: 13.5px; }
+  .odesc { color: var(--soft); font-size: 12px; margin-top: 3px; line-height: 1.45; }
+  .switch { width: 40px; height: 22px; border-radius: 999px; border: 1px solid var(--border-strong); background: #262132; position: relative; flex-shrink: 0; cursor: pointer; transition: background .18s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .18s; }
+  .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+  .switch[aria-checked="true"]::after { transform: translateX(18px); }
 
   /* Progress */
-  .prog-status { font-size: 14px; font-weight: 600; margin-bottom: 14px; }
-  .prog-track {
-    width: 100%; height: 9px; border-radius: 999px;
-    background: var(--panel2); border: 1px solid var(--border);
-    overflow: hidden; margin-bottom: 16px;
-  }
-  .prog-fill {
-    height: 100%; width: 0%;
-    background: linear-gradient(90deg, var(--accent-dark), var(--accent));
-    transition: width .25s ease;
-  }
-  .log-box {
-    flex: 1; background: var(--bg); border: 1px solid var(--border);
-    border-radius: 9px; padding: 14px 16px;
-    font-family: ui-monospace, Consolas, monospace;
-    font-size: 11.5px; color: var(--soft); line-height: 1.6;
-    overflow-y: auto;
-  }
+  .prog-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .prog-title { font-size: 14px; font-weight: 600; }
+  .prog-pct { color: var(--rose); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .track { height: 8px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--border); overflow: hidden; margin-bottom: 14px; }
+  .fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent-dark), var(--accent), var(--rose)); transition: width .3s ease; }
+  .log { height: 190px; overflow-y: auto; padding: 12px 14px; font-size: 11.5px; color: var(--soft); line-height: 1.7; background: var(--bg); user-select: text; }
+  .log .ok { color: var(--mint); }
 
-  /* Summary */
-  .summary-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-  .ok-title { font-size: 14px; font-weight: 700; color: var(--mint); }
-  .health-pill {
-    font-size: 11px; font-weight: 600; padding: 4px 11px; border-radius: 999px;
-    background: var(--mint-bg); color: var(--mint);
-  }
-  .health-pill.warn { background: rgba(251,191,36,0.12); color: #fbbf24; }
-  .guide-card {
-    background: var(--panel2); border: 1px solid rgba(156, 63, 130, 0.28);
-    border-radius: 10px; padding: 16px 18px;
-  }
-  .guide-label { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--rose); margin-bottom: 9px; }
-  .guide-step { font-size: 12.5px; color: var(--text); line-height: 1.55; margin-bottom: 3px; }
-  .path-pill {
-    margin: 10px 0 12px; padding: 8px 12px;
-    background: var(--bg); border: 1px solid var(--border);
-    border-radius: 7px; font-family: ui-monospace, Consolas, monospace;
-    font-size: 11.5px; color: var(--rose); word-break: break-all; user-select: text;
-  }
-  .guide-btns { display: flex; gap: 10px; flex-wrap: nowrap; }
-  .btn.sm { height: 32px; padding: 0 14px; font-size: 12px; border-radius: 8px; white-space: nowrap; }
+  /* Finish */
+  .done-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .done-icon { width: 38px; height: 38px; border-radius: 50%; background: var(--mint-bg); border: 1px solid rgba(54,211,153,.35); color: var(--mint); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .pill { margin-left: auto; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--mint-bg); color: var(--mint); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .pill.warn { background: rgba(251,191,36,.12); color: var(--amber); }
+  .pill .pdot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .guide { display: flex; flex-direction: column; gap: 10px; }
+  .gstep { display: flex; gap: 12px; padding: 13px 14px; align-items: flex-start; }
+  .gnum { width: 24px; height: 24px; border-radius: 50%; background: rgba(156,63,130,.2); color: var(--rose); font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .gbody { flex: 1; min-width: 0; }
+  .gtitle { font-weight: 600; margin-bottom: 3px; }
+  .gdesc { color: var(--soft); font-size: 12px; line-height: 1.5; }
+  .gdesc b { color: var(--text); font-weight: 600; }
+  .gactions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .path { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); color: var(--rose); font-size: 11.5px; word-break: break-all; user-select: text; }
+  .hint { min-height: 16px; margin-top: 8px; font-size: 11.5px; color: var(--mint); }
 
-  /* Buttons */
-  .nav {
-    display: flex; justify-content: flex-end; gap: 12px;
-    margin-top: 18px; flex-shrink: 0;
+  /* ---------- Footer (buttons in standard wizard positions) ---------- */
+  .footer {
+    flex-shrink: 0; display: flex; align-items: center; gap: 10px;
+    padding: 14px 28px 16px; border-top: 1px solid var(--border);
+    background: rgba(18, 16, 24, 0.6);
   }
+  .footer .spacer { flex: 1; }
   .btn {
-    height: 35px; padding: 0 20px; border-radius: 9px;
+    height: 34px; min-width: 92px; padding: 0 18px; border-radius: 9px;
     font-size: 12.5px; font-weight: 600; cursor: pointer;
-    border: 1px solid var(--border); background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border-strong); background: var(--panel2); color: var(--text);
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
     transition: background .15s, border-color .15s, box-shadow .15s;
   }
-  .btn:hover:not(:disabled) { background: #231f30; border-color: #3a334d; }
-  .btn:disabled { opacity: 0.4; cursor: default; }
-  .btn.primary {
-    background: linear-gradient(135deg, #5b186a, var(--accent));
-    border-color: rgba(232, 184, 216, 0.25); color: #fff;
-    box-shadow: 0 4px 14px rgba(156, 63, 130, 0.35);
+  .btn:hover:not(:disabled) { background: var(--panel3); border-color: #463d59; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.primary { background: linear-gradient(135deg, #5b186a, var(--accent)); border-color: rgba(232,184,216,.25); color: #fff; box-shadow: 0 4px 14px rgba(156,63,130,.32); }
+  .btn.primary:hover:not(:disabled) { background: linear-gradient(135deg, #6d1f7e, var(--accent-hover)); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--soft); min-width: 0; padding: 0 10px; }
+  .btn.ghost:hover:not(:disabled) { background: rgba(255,255,255,.05); color: var(--text); border-color: transparent; }
+  .btn.danger { background: #b91c1c; border-color: #dc2626; color: #fff; }
+  .btn.danger:hover:not(:disabled) { background: #dc2626; }
+  .btn.sm { height: 30px; min-width: 0; padding: 0 12px; font-size: 12px; border-radius: 8px; }
+  .spin { width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.25); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Uninstall view */
+  .uview { flex: 1; display: flex; flex-direction: column; }
+  .uview .page { padding-top: 26px; }
+  .ulist { margin: 4px 0 0 18px; color: var(--soft); line-height: 1.8; font-size: 12.5px; }
+
+  /* Small windows (e.g. 1366×768 at 150% scaling) */
+  @media (max-width: 700px) {
+    .sidebar { width: 64px; padding: 18px 10px; }
+    .step span.label, .sidebar-foot { display: none; }
+    .step { justify-content: center; padding: 8px 0; }
+    .features { grid-template-columns: 1fr; }
+    .page { padding: 18px 18px 8px; }
+    .footer { padding: 12px 18px 14px; }
   }
-  .btn.primary:hover:not(:disabled) {
-    background: linear-gradient(135deg, #6d1f7e, var(--accent-hover));
-    box-shadow: 0 6px 18px rgba(156, 63, 130, 0.45);
+  @media (max-height: 540px) {
+    .log { height: 120px; }
+    .features .feature:nth-child(n+3) { display: none; }
   }
-  .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
-  .btn.sm { height: 30px; padding: 0 14px; font-size: 11.5px; border-radius: 8px; }
-  .hidden { display: none !important; }
 </style>
 </head>
 <body>
-<div class="window">
-  <!-- Titlebar -->
+<div class="window" id="win">
   <div class="titlebar">
+    <div class="drag pywebview-drag-region"></div>
     <div class="traffic">
-      <div class="dot red" title="Close" onclick="pywebview.api.close_app()">
-        <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="#4d0000" stroke-width="2.1" stroke-linecap="round">
-          <line x1="3" y1="3" x2="9" y2="9"></line>
-          <line x1="9" y1="3" x2="3" y2="9"></line>
-        </svg>
-      </div>
-      <div class="dot yellow" title="Minimize" onclick="pywebview.api.minimize_app()">
-        <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="#784100" stroke-width="2.1" stroke-linecap="round">
-          <line x1="2.5" y1="6" x2="9.5" y2="6"></line>
-        </svg>
-      </div>
-      <div class="dot green">
-        <svg width="8" height="8" viewBox="0 0 12 12" fill="#004d00">
-          <polygon points="2.2,2.2 7.2,2.2 2.2,7.2"></polygon>
-          <polygon points="9.8,9.8 4.8,9.8 9.8,4.8"></polygon>
-        </svg>
-      </div>
+      <button class="dot red" id="mac-close" title="Close" aria-label="Close">
+        <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="#4d0000" stroke-width="2.1" stroke-linecap="round"><line x1="3" y1="3" x2="9" y2="9"/><line x1="9" y1="3" x2="3" y2="9"/></svg>
+      </button>
+      <button class="dot yellow" id="mac-min" title="Minimize" aria-label="Minimize">
+        <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="#784100" stroke-width="2.1" stroke-linecap="round"><line x1="2.5" y1="6" x2="9.5" y2="6"/></svg>
+      </button>
+      <span class="dot gray" aria-hidden="true"></span>
     </div>
-    <div class="title-center pywebview-drag-region">
-      <div class="logo-badge">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle>
-          <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
-          <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
-          <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
-        </svg>
-      </div>
-      <span id="win-title">CLIP Setup</span>
+    <div class="title">
+      <div class="logo"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg></div>
+      <span id="win-title">KLIPS Setup</span>
+      <span class="ver" id="ver-badge">v</span>
     </div>
-    <span class="ver-badge" id="ver-badge">v2.1.5</span>
+    <div class="wincontrols">
+      <button class="wbtn" id="win-min" title="Minimize" aria-label="Minimize"><svg width="10" height="10" viewBox="0 0 10 10"><line x1="0" y1="5" x2="10" y2="5" stroke="currentColor" stroke-width="1"/></svg></button>
+      <button class="wbtn close" id="win-close" title="Close" aria-label="Close"><svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.1"><line x1="0" y1="0" x2="10" y2="10"/><line x1="10" y1="0" x2="0" y2="10"/></svg></button>
+    </div>
   </div>
 
-  <!-- Installer Body -->
+  <!-- ============ INSTALL WIZARD ============ -->
   <div class="main" id="installer-view">
     <aside class="sidebar">
-      <div class="step-list">
-        <div class="step-item active" data-step="1"><span class="step-bullet"></span><span>Introduction</span></div>
-        <div class="step-item" data-step="2"><span class="step-bullet"></span><span>Destination</span></div>
-        <div class="step-item" data-step="3"><span class="step-bullet"></span><span>Permissions</span></div>
-        <div class="step-item" data-step="4"><span class="step-bullet"></span><span>Installation</span></div>
-        <div class="step-item" data-step="5"><span class="step-bullet"></span><span>Summary</span></div>
+      <ol class="steps" id="steps">
+        <li class="step" data-step="1"><span class="num">1</span><span class="label">Welcome</span></li>
+        <li class="step" data-step="2"><span class="num">2</span><span class="label">Location</span></li>
+        <li class="step" data-step="3"><span class="num">3</span><span class="label">Options</span></li>
+        <li class="step" data-step="4"><span class="num">4</span><span class="label">Install</span></li>
+        <li class="step" data-step="5"><span class="num">5</span><span class="label">Browser setup</span></li>
+      </ol>
+      <div class="sidebar-foot">
+        <span>Free &amp; open source</span>
+        <button class="link danger hidden" id="uninstall-link">Uninstall KLIPS…</button>
       </div>
-      <div class="uninstall-link hidden" id="uninstall-link" onclick="showUninstall()">Uninstall CLIP...</div>
     </aside>
 
-    <section class="right">
-      <div class="step-heading" id="step-heading">Welcome to the CLIP Setup Wizard</div>
-
-      <div class="box">
-        <!-- Step 1 -->
-        <div class="box-pad" id="step-1">
-          <div class="lead">Copy videos, not links.</div>
-          <div class="desc">This wizard installs the CLIP desktop service and browser extension so you can copy YouTube Shorts, TikTok, Instagram Reels, and X videos straight to your clipboard as ready-to-paste files.</div>
-          <div class="info-card">
-            <div>• Installs the background media service (CLIPHelper)</div>
-            <div>• Configures automatic startup on login</div>
-            <div>• Guides you through loading the browser extension</div>
-          </div>
-          <div class="footnote">Required space: ~75 MB · No Python or extra packages needed.</div>
+    <section class="content">
+      <!-- Step 1 -->
+      <div class="page" id="step-1">
+        <h1 id="welcome-title">Welcome to KLIPS</h1>
+        <p class="lead">KLIPS copies YouTube Shorts, TikTok, Instagram Reels and X videos straight to your clipboard as real files — paste them into Discord, WhatsApp or Telegram with <b id="paste-key">Ctrl+V</b>.</p>
+        <div class="features">
+          <div class="card feature"><div class="ficon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></div><div><div class="ftitle">Desktop service</div><div class="fdesc">Downloads &amp; converts clips in the background.</div></div></div>
+          <div class="card feature"><div class="ficon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg></div><div><div class="ftitle">Browser extension</div><div class="fdesc">Adds the KLIPS button next to every video.</div></div></div>
+          <div class="card feature"><div class="ficon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v6M12 22v-6M4.9 4.9l4.2 4.2M19.1 19.1l-4.2-4.2M2 12h6M22 12h-6"/></svg></div><div><div class="ftitle">Starts automatically</div><div class="fdesc">Ready whenever you log in. Optional.</div></div></div>
+          <div class="card feature"><div class="ficon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="ftitle">No extra installs</div><div class="fdesc">No Python, FFmpeg or admin rights needed.</div></div></div>
         </div>
+        <div class="notice hidden" id="update-notice"></div>
+        <div class="meta" id="space-meta"></div>
+      </div>
 
-        <!-- Step 2 -->
-        <div id="step-2" class="hidden" style="display:flex; flex-direction:column; flex:1;">
-          <div class="dest-header">Where would you like to install CLIP?</div>
-          <div class="dest-row selected" id="dest-default" onclick="selectDest('default')">
-            <div class="dest-icon">💻</div>
-            <div>
-              <div class="dest-title">Install for this user (Recommended)</div>
-              <div class="dest-sub" id="dest-default-path"></div>
-            </div>
-          </div>
-          <div class="dest-row" id="dest-custom" onclick="selectDest('custom')">
-            <div class="dest-icon">📁</div>
-            <div>
-              <div class="dest-title">Choose a custom folder...</div>
-              <div class="dest-sub" id="dest-custom-path">Pick a different location</div>
-            </div>
-          </div>
-          <div class="dest-footer" id="dest-summary"></div>
+      <!-- Step 2 -->
+      <div class="page hidden" id="step-2">
+        <h1>Where should KLIPS be installed?</h1>
+        <p class="lead">The default location needs no administrator rights. A custom location always gets its own <b>KLIPS</b> folder.</p>
+        <div class="choices" role="radiogroup" aria-label="Install location">
+          <button class="choice selected" id="dest-default" role="radio" aria-checked="true">
+            <span class="radio"></span>
+            <span><div class="ctitle">Just for me</div><div class="csub mono" id="dest-default-path"></div></span>
+            <span class="badge">Recommended</span>
+          </button>
+          <button class="choice" id="dest-custom" role="radio" aria-checked="false">
+            <span class="radio"></span>
+            <span><div class="ctitle">Choose a folder…</div><div class="csub" id="dest-custom-path">Pick another location</div></span>
+          </button>
         </div>
+        <dl class="card summary">
+          <dt>Install to</dt><dd class="mono" id="sum-dir"></dd>
+          <dt>Space</dt><dd id="sum-space"></dd>
+        </dl>
+      </div>
 
-        <!-- Step 3 -->
-        <div class="box-pad hidden" id="step-3">
-          <div class="desc" style="margin-bottom:8px;">Configure permissions and installation options:</div>
-          <div class="perm-row">
-            <div>
-              <div class="perm-title">Launch Automatically on Startup</div>
-              <div class="perm-desc">Keeps CLIP active in the background at login until uninstalled.</div>
-            </div>
-            <div class="switch on" id="sw-autostart" onclick="toggleSwitch(this)"></div>
+      <!-- Step 3 -->
+      <div class="page hidden" id="step-3">
+        <h1>Options</h1>
+        <p class="lead">You can change these later from the KLIPS tray menu or by running setup again.</p>
+        <div class="card">
+          <div class="opt" data-switch="sw-autostart">
+            <div class="opt-text"><div class="otitle">Start KLIPS when I sign in</div><div class="odesc">Keeps the clip service ready in the background. Recommended — otherwise you must open KLIPS before clipping.</div></div>
+            <button class="switch" id="sw-autostart" role="switch" aria-checked="true" aria-label="Start KLIPS when I sign in"></button>
           </div>
-          <div class="perm-row">
-            <div>
-              <div class="perm-title">Create Desktop Shortcut</div>
-              <div class="perm-desc">Adds a CLIP shortcut to your Desktop for quick access.</div>
-            </div>
-            <div class="switch on" id="sw-shortcut" onclick="toggleSwitch(this)"></div>
+          <div class="opt" data-switch="sw-shortcut">
+            <div class="opt-text"><div class="otitle">Desktop shortcut</div><div class="odesc">Quickly restart the service if you closed it.</div></div>
+            <button class="switch" id="sw-shortcut" role="switch" aria-checked="true" aria-label="Desktop shortcut"></button>
           </div>
-          <div class="perm-row" id="row-reg-uninstall">
-            <div>
-              <div class="perm-title">Register in Windows Apps &amp; Features</div>
-              <div class="perm-desc">Enables one-click uninstall from Windows Settings &gt; Apps.</div>
-            </div>
-            <div class="switch on" id="sw-reg" onclick="toggleSwitch(this)"></div>
+          <div class="opt" data-switch="sw-reg" id="row-reg">
+            <div class="opt-text"><div class="otitle">Show in Windows “Installed apps”</div><div class="odesc">Lets you uninstall KLIPS from Settings › Apps.</div></div>
+            <button class="switch" id="sw-reg" role="switch" aria-checked="true" aria-label="Show in installed apps"></button>
           </div>
-        </div>
-
-        <!-- Step 4 -->
-        <div class="box-pad hidden" id="step-4">
-          <div class="prog-status" id="prog-status">Preparing files...</div>
-          <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
-          <div class="log-box" id="log-box"></div>
-        </div>
-
-        <!-- Step 5 -->
-        <div class="box-pad hidden" id="step-5">
-          <div class="summary-top">
-            <div class="ok-title">✓ Installation completed successfully</div>
-            <div class="health-pill" id="health-pill">● Service Active</div>
+          <div class="opt" data-switch="sw-launch">
+            <div class="opt-text"><div class="otitle">Start KLIPS now</div><div class="odesc">Launch the service as soon as installation finishes.</div></div>
+            <button class="switch" id="sw-launch" role="switch" aria-checked="true" aria-label="Start KLIPS now"></button>
           </div>
-          <div class="guide-card">
-            <div class="guide-label">FINAL STEP: LOAD THE BROWSER EXTENSION</div>
-            <div class="guide-step">1. Open <b>chrome://extensions</b> (or <b>brave://extensions</b>) in your browser.</div>
-            <div class="guide-step">2. Enable <b>Developer Mode</b> in the top-right corner.</div>
-            <div class="guide-step">3. Click <b>Load unpacked</b> and select the folder below:</div>
-            <div class="path-pill" id="ext-path-box"></div>
-            <div class="guide-btns">
-              <button class="btn primary sm" id="open-ext-btn" onclick="openExt()">Open Browser</button>
-              <button class="btn sm" id="copy-btn" onclick="copyPath()">Copy Path</button>
-              <button class="btn sm" onclick="openFolder()">Open Folder</button>
-            </div>
-            <div id="ext-hint" style="margin-top:10px; font-size:11.5px; color:var(--rose); min-height:16px;"></div>
-          </div>
-          <div class="footnote" id="tray-note"></div>
         </div>
       </div>
 
-      <div class="nav">
-        <button class="btn" id="btn-back" disabled onclick="goBack()">Back</button>
-        <button class="btn primary" id="btn-next" onclick="goNext()">Continue</button>
+      <!-- Step 4 -->
+      <div class="page hidden" id="step-4">
+        <h1 id="install-title">Installing KLIPS…</h1>
+        <p class="lead">This usually takes a few seconds.</p>
+        <div class="prog-head"><span class="prog-title" id="prog-status">Preparing…</span><span class="prog-pct" id="prog-pct">0%</span></div>
+        <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="prog-bar"><div class="fill" id="prog-fill"></div></div>
+        <div class="card log mono" id="log-box" aria-live="polite"></div>
+        <div class="notice err hidden" id="install-error" style="margin-top:12px;"></div>
+      </div>
+
+      <!-- Step 5 -->
+      <div class="page hidden" id="step-5">
+        <div class="done-head">
+          <div class="done-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+          <div><h1 style="margin:0;">KLIPS is installed</h1><div class="gdesc">One last step: add the extension to your browser.</div></div>
+          <span class="pill" id="health-pill"><span class="pdot"></span><span id="health-text">Service running</span></span>
+        </div>
+        <div class="guide">
+          <div class="card gstep">
+            <span class="gnum">1</span>
+            <div class="gbody">
+              <div class="gtitle">Open your browser’s extensions page</div>
+              <div class="gdesc">Works with Chrome, Brave, Edge, Opera, Vivaldi and Arc. If it doesn’t open by itself, paste <b class="mono">chrome://extensions</b> into the address bar.</div>
+              <div class="gactions"><button class="btn primary sm" id="open-ext-btn">Open extensions page</button></div>
+              <div class="hint" id="ext-hint"></div>
+            </div>
+          </div>
+          <div class="card gstep">
+            <span class="gnum">2</span>
+            <div class="gbody">
+              <div class="gtitle">Turn on <b>Developer mode</b></div>
+              <div class="gdesc">Toggle in the top-right corner of the extensions page (bottom-left in Edge).</div>
+            </div>
+          </div>
+          <div class="card gstep">
+            <span class="gnum">3</span>
+            <div class="gbody">
+              <div class="gtitle">Click <b>Load unpacked</b> and choose this folder</div>
+              <div class="gdesc" id="reload-hint">Already added KLIPS before? Just press <b>Reload</b> (↻) on the KLIPS card instead.</div>
+              <div class="path mono" id="ext-path-box"></div>
+              <div class="gactions">
+                <button class="btn sm" id="copy-btn">Copy path</button>
+                <button class="btn sm" id="open-folder-btn">Show folder</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer">
+        <button class="btn ghost" id="btn-cancel">Cancel</button>
+        <span class="spacer"></span>
+        <button class="btn" id="btn-back">Back</button>
+        <button class="btn primary" id="btn-next">Continue</button>
       </div>
     </section>
   </div>
 
-  <!-- Uninstall View -->
-  <div class="main hidden" id="uninstall-view" style="flex-direction:column; justify-content:space-between; padding:26px 30px 24px;">
-    <div>
-      <div class="step-heading" style="margin-bottom:10px;">Uninstall CLIP</div>
-      <div class="desc" style="margin-bottom:12px;">The background service will be stopped, startup permissions removed, and the installation folder completely deleted from your computer.</div>
-      <div class="desc" id="uninst-status" style="color:var(--rose); min-height:20px; margin-bottom:0;"></div>
-    </div>
-    <div class="nav" style="margin-top:auto;">
-      <button class="btn" id="uninst-cancel" onclick="pywebview.api.close_app()">Cancel</button>
-      <button class="btn danger" id="uninst-confirm" onclick="runUninstall()">Yes, Uninstall</button>
-    </div>
+  <!-- ============ UNINSTALL ============ -->
+  <div class="main hidden" id="uninstall-view">
+    <section class="content uview">
+      <div class="page">
+        <h1>Uninstall KLIPS?</h1>
+        <p class="lead" style="margin-bottom:10px;">This will:</p>
+        <ul class="ulist">
+          <li>stop the KLIPS background service</li>
+          <li>remove it from startup and delete the desktop shortcut</li>
+          <li>delete the install folder <span class="mono" id="uninst-dir"></span></li>
+        </ul>
+        <div class="notice" style="margin-top:16px;">Also remove the extension from your browser’s extensions page (Remove on the KLIPS card).</div>
+        <div class="notice err hidden" id="uninst-error" style="margin-top:10px;"></div>
+      </div>
+      <div class="footer">
+        <span class="spacer"></span>
+        <button class="btn" id="uninst-cancel">Cancel</button>
+        <button class="btn danger" id="uninst-confirm">Uninstall</button>
+      </div>
+    </section>
   </div>
 </div>
 
 <script>
-  let state = {
-    step: 1,
-    defaultDir: "",
-    installDir: "",
-    destChoice: "default",
-    extDir: "",
-    isMac: false,
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    step: 1, defaultDir: "", installDir: "", destChoice: "default",
+    extDir: "", isMac: false, isWindows: true, sizeMB: 75, freeMB: null,
+    installing: false, failed: false,
   };
+  const api = () => window.pywebview && window.pywebview.api;
+
+  function fmtMB(mb) { return mb == null ? "unknown" : (mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : mb + " MB"); }
 
   window.addEventListener("pywebviewready", async () => {
-    const info = await pywebview.api.get_init_state();
+    const info = await api().get_init_state();
     state.defaultDir = info.defaultDir;
-    state.installDir = info.defaultDir;
-    state.isMac = info.isMac;
-    document.getElementById("ver-badge").textContent = "v" + info.version;
-    document.getElementById("dest-default-path").textContent = info.defaultDir;
-    document.getElementById("tray-note").textContent = info.isMac
-      ? "CLIP will start automatically at login. Manage it anytime from the menu bar."
-      : "CLIP will start automatically at login. Manage it anytime from the system tray.";
-    if (!info.isWindows) {
-      document.getElementById("row-reg-uninstall").classList.add("hidden");
+    state.installDir = info.installedDir || info.defaultDir;
+    state.isMac = info.isMac; state.isWindows = info.isWindows;
+    state.sizeMB = info.sizeMB; state.freeMB = info.freeMB;
+    document.body.classList.add(info.isMac ? "os-mac" : "os-win");
+    $("ver-badge").textContent = "v" + info.version;
+    $("paste-key").textContent = info.isMac ? "⌘V" : "Ctrl+V";
+    $("dest-default-path").textContent = info.defaultDir;
+    if (!info.isWindows) $("row-reg").classList.add("hidden");
+    if (info.installedDir && info.installedDir !== info.defaultDir) {
+      state.destChoice = "custom";
+      $("dest-custom-path").textContent = info.installedDir;
     }
     if (info.alreadyInstalled) {
-      document.getElementById("uninstall-link").classList.remove("hidden");
+      $("uninstall-link").classList.remove("hidden");
+      $("welcome-title").textContent = "Update KLIPS";
+      const n = $("update-notice");
+      n.textContent = "KLIPS " + (info.installedVersion ? "v" + info.installedVersion + " " : "") +
+        "is already installed in " + info.installedDir + ". Continuing will update it to v" + info.version + " and keep your settings.";
+      n.classList.remove("hidden");
+    } else if (info.legacyInstall) {
+      $("reload-hint").innerHTML = "Had the old <b>CLIP</b> extension? Click <b>Remove</b> on its card first — its folder was replaced — then load this folder.";
+      const n = $("update-notice");
+      n.textContent = "An older version of this app (named CLIP) was found. Installing KLIPS v" + info.version + " replaces it automatically.";
+      n.classList.remove("hidden");
     }
-    if (info.uninstallMode) {
-      showUninstall();
-    } else {
-      updateDestSummary();
-    }
+    $("space-meta").textContent = "Requires about " + info.sizeMB + " MB · " + fmtMB(info.freeMB) + " free";
+    $("uninst-dir").textContent = info.installedDir || info.defaultDir;
+    renderDest();
+    if (info.uninstallMode) showUninstall(); else setStep(1);
   });
 
-  function toggleSwitch(el) { el.classList.toggle("on"); }
-
-  async function selectDest(choice) {
-    if (choice === "custom") {
-      const picked = await pywebview.api.browse_folder(state.installDir);
-      if (!picked) return;
-      state.installDir = picked;
-      state.destChoice = "custom";
-      document.getElementById("dest-custom-path").textContent = picked;
-    } else {
-      state.installDir = state.defaultDir;
-      state.destChoice = "default";
-    }
-    document.getElementById("dest-default").classList.toggle("selected", state.destChoice === "default");
-    document.getElementById("dest-custom").classList.toggle("selected", state.destChoice === "custom");
-    updateDestSummary();
+  /* ---------- window controls ---------- */
+  function requestClose() {
+    if (state.installing) return;
+    api().close_app();
   }
+  $("win-close").onclick = requestClose; $("mac-close").onclick = requestClose;
+  $("win-min").onclick = () => api().minimize_app(); $("mac-min").onclick = () => api().minimize_app();
 
-  function updateDestSummary() {
-    document.getElementById("dest-summary").innerHTML =
-      "This software requires ~75 MB of disk space.<br><br>Selected destination: <b>" + state.installDir + "</b>";
+  /* ---------- step 2: destination ---------- */
+  function renderDest() {
+    const isDefault = state.destChoice === "default";
+    $("dest-default").classList.toggle("selected", isDefault);
+    $("dest-default").setAttribute("aria-checked", String(isDefault));
+    $("dest-custom").classList.toggle("selected", !isDefault);
+    $("dest-custom").setAttribute("aria-checked", String(!isDefault));
+    $("sum-dir").textContent = state.installDir;
+    const low = state.freeMB != null && state.freeMB < state.sizeMB + 20;
+    $("sum-space").textContent = "~" + state.sizeMB + " MB needed · " + fmtMB(state.freeMB) + " free" + (low ? " — not enough space" : "");
+    $("sum-space").style.color = low ? "#fca5a5" : "";
   }
-
-  const headings = {
-    1: "Welcome to the CLIP Setup Wizard",
-    2: "Select Destination",
-    3: "Permissions & Options",
-    4: "Installing CLIP",
-    5: "Summary — Installation Complete",
+  $("dest-default").onclick = () => {
+    state.destChoice = "default"; state.installDir = state.defaultDir; renderDest();
+  };
+  $("dest-custom").onclick = async () => {
+    const res = await api().browse_folder(state.destChoice === "custom" ? state.installDir : "");
+    if (!res) return;
+    state.destChoice = "custom"; state.installDir = res.target; state.freeMB = res.freeMB;
+    $("dest-custom-path").textContent = res.target;
+    renderDest();
   };
 
+  /* ---------- step 3: switches ---------- */
+  document.querySelectorAll(".opt").forEach((row) => {
+    const sw = $(row.dataset.switch);
+    const toggle = () => sw.setAttribute("aria-checked", String(sw.getAttribute("aria-checked") !== "true"));
+    row.addEventListener("click", (e) => { if (e.target !== sw) toggle(); });
+    sw.addEventListener("click", (e) => { e.stopPropagation(); toggle(); });
+  });
+  const isOn = (id) => $(id).getAttribute("aria-checked") === "true";
+
+  /* ---------- navigation ---------- */
   function setStep(n) {
     state.step = n;
-    document.getElementById("step-heading").textContent = headings[n];
-    document.querySelectorAll(".step-item").forEach(el => {
+    document.querySelectorAll(".step").forEach((el) => {
       const s = Number(el.dataset.step);
       el.classList.toggle("active", s === n);
       el.classList.toggle("done", s < n);
+      el.querySelector(".num").textContent = s < n ? "✓" : String(s);
     });
-    for (let i = 1; i <= 5; i++) {
-      document.getElementById("step-" + i).classList.toggle("hidden", i !== n);
-    }
-    const back = document.getElementById("btn-back");
-    const next = document.getElementById("btn-next");
-    back.disabled = (n === 1 || n === 4 || n === 5);
-    next.disabled = (n === 4);
-    if (n === 3) next.textContent = "Install";
-    else if (n === 5) next.textContent = "Close";
-    else next.textContent = "Continue";
+    for (let i = 1; i <= 5; i++) $("step-" + i).classList.toggle("hidden", i !== n);
+
+    const back = $("btn-back"), next = $("btn-next"), cancel = $("btn-cancel");
+    back.classList.toggle("hidden", n === 1 || n >= 4);
+    cancel.classList.toggle("hidden", n === 5 || (n === 4 && !state.failed));
+    cancel.textContent = (n === 4 && state.failed) ? "Back" : "Cancel";
+    next.disabled = (n === 4 && !state.failed);
+    next.innerHTML = { 1: "Continue", 2: "Continue", 3: "Install", 4: state.failed ? "Try again" : "Installing…", 5: "Finish" }[n];
+    if (n === 4 && !state.failed) next.innerHTML = '<span class="spin"></span>Installing…';
+    $("win-close").disabled = state.installing;
+    if (n !== 4) setTimeout(() => next.focus(), 0);
   }
 
-  function goBack() {
-    if (state.step > 1 && state.step < 4) setStep(state.step - 1);
+  function startInstall() {
+    state.failed = false; state.installing = true;
+    $("log-box").innerHTML = ""; $("install-error").classList.add("hidden");
+    $("install-title").textContent = "Installing KLIPS…";
+    setProgress(0, "Preparing…");
+    setStep(4);
+    api().start_install({
+      installDir: state.installDir,
+      autostart: isOn("sw-autostart"),
+      shortcut: isOn("sw-shortcut"),
+      registerUninstall: isOn("sw-reg"),
+      launchNow: isOn("sw-launch"),
+    });
   }
 
-  function goNext() {
+  $("btn-back").onclick = () => { if (state.step > 1 && state.step < 4) setStep(state.step - 1); };
+  $("btn-next").onclick = () => {
     if (state.step < 3) setStep(state.step + 1);
-    else if (state.step === 3) {
-      setStep(4);
-      document.getElementById("log-box").innerHTML = "";
-      pywebview.api.start_install({
-        installDir: state.installDir,
-        autostart: document.getElementById("sw-autostart").classList.contains("on"),
-        shortcut: document.getElementById("sw-shortcut").classList.contains("on"),
-        registerUninstall: document.getElementById("sw-reg").classList.contains("on"),
-      });
-    } else if (state.step === 5) {
-      pywebview.api.close_app();
-    }
-  }
+    else if (state.step === 3 || (state.step === 4 && state.failed)) startInstall();
+    else if (state.step === 5) api().close_app();
+  };
+  $("btn-cancel").onclick = () => {
+    if (state.step === 4 && state.failed) { state.failed = false; setStep(3); return; }
+    requestClose();
+  };
 
-  window.onInstallProgress = function(pct, title, line) {
-    document.getElementById("prog-status").textContent = title;
-    document.getElementById("prog-fill").style.width = pct + "%";
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !$("installer-view").classList.contains("hidden")) {
+      const tag = (document.activeElement && document.activeElement.tagName) || "";
+      if (tag === "BUTTON" && document.activeElement !== $("btn-next")) return; // let focused buttons act
+      if (!$("btn-next").disabled) { e.preventDefault(); $("btn-next").click(); }
+    } else if (e.key === "Escape" && state.step < 4 && !$("installer-view").classList.contains("hidden")) {
+      if (state.step > 1) setStep(state.step - 1);
+    }
+  });
+
+  /* ---------- install callbacks (called from Python) ---------- */
+  function setProgress(pct, title) {
+    $("prog-status").textContent = title;
+    $("prog-pct").textContent = pct + "%";
+    $("prog-fill").style.width = pct + "%";
+    $("prog-bar").setAttribute("aria-valuenow", String(pct));
+  }
+  window.onInstallProgress = function (pct, title, line) {
+    setProgress(pct, title);
     if (line) {
-      const box = document.getElementById("log-box");
-      const div = document.createElement("div");
-      div.textContent = "• " + line;
-      box.appendChild(div);
-      box.scrollTop = box.scrollHeight;
+      const box = $("log-box"), row = document.createElement("div");
+      row.textContent = "› " + line;
+      if (pct >= 100) row.className = "ok";
+      box.appendChild(row); box.scrollTop = box.scrollHeight;
     }
   };
-
-  window.onInstallDone = function(extDir, healthy) {
+  window.onInstallDone = function (extDir, healthy, launched) {
+    state.installing = false;
     state.extDir = extDir;
-    document.getElementById("ext-path-box").textContent = extDir;
-    const pill = document.getElementById("health-pill");
-    if (healthy) {
-      pill.textContent = "● Service Active";
-      pill.classList.remove("warn");
-    } else {
-      pill.textContent = "● Starting Up";
-      pill.classList.add("warn");
-    }
+    $("ext-path-box").textContent = extDir;
+    setHealth(healthy, launched);
+    $("uninstall-link").classList.remove("hidden");
     setStep(5);
+    if (!healthy && launched) pollHealth(8);
+  };
+  window.onInstallError = function (msg) {
+    state.installing = false; state.failed = true;
+    $("install-title").textContent = "Installation failed";
+    const box = $("install-error");
+    box.textContent = msg;
+    box.classList.remove("hidden");
+    setStep(4);
   };
 
-  window.onInstallError = function(msg) {
-    alert("Installation Error: " + msg);
-    setStep(3);
-  };
-
-  async function openExt() {
-    const extUrl = await pywebview.api.open_extensions(state.extDir);
-    const hint = document.getElementById("ext-hint");
-    if (hint && extUrl) {
-      hint.textContent = "Copied " + extUrl + " — paste into the address bar (Ctrl+V + Enter).";
-      hint.style.display = "block";
+  function setHealth(healthy, launched) {
+    const pill = $("health-pill");
+    pill.classList.toggle("warn", !healthy);
+    $("health-text").textContent = healthy ? "Service running" : (launched ? "Service starting…" : "Service not started");
+  }
+  async function pollHealth(tries) {
+    for (let i = 0; i < tries; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      if (await api().recheck_health()) { setHealth(true, true); return; }
     }
-  }
-  function openFolder() { pywebview.api.open_folder(state.extDir); }
-  async function copyPath() {
-    await pywebview.api.copy_path(state.extDir);
-    const b = document.getElementById("copy-btn");
-    b.textContent = "Copied ✓";
-    setTimeout(() => { b.textContent = "Copy Path"; }, 1800);
+    $("health-text").textContent = "Service not responding";
   }
 
+  /* ---------- finish page actions ---------- */
+  $("open-ext-btn").onclick = async () => {
+    const res = await api().open_extensions();
+    $("ext-hint").textContent = res.browser
+      ? "Opened " + res.browser + ". If the page didn’t open, paste " + res.url + " (copied) into the address bar."
+      : "No Chromium browser found automatically — open your browser and paste " + res.url + " (copied).";
+  };
+  $("copy-btn").onclick = async () => {
+    await api().copy_text(state.extDir);
+    const b = $("copy-btn"); b.textContent = "Copied ✓";
+    setTimeout(() => { b.textContent = "Copy path"; }, 1800);
+  };
+  $("open-folder-btn").onclick = () => api().open_folder(state.extDir);
+
+  /* ---------- uninstall ---------- */
   function showUninstall() {
-    document.getElementById("win-title").textContent = "Uninstall CLIP";
-    document.getElementById("installer-view").classList.add("hidden");
-    document.getElementById("uninstall-view").classList.remove("hidden");
+    $("win-title").textContent = "Uninstall KLIPS";
+    $("installer-view").classList.add("hidden");
+    $("uninstall-view").classList.remove("hidden");
+    setTimeout(() => $("uninst-cancel").focus(), 0);
   }
-
-  async function runUninstall() {
-    document.getElementById("uninst-cancel").disabled = true;
-    document.getElementById("uninst-confirm").disabled = true;
-    document.getElementById("uninst-status").textContent = "Stopping service and cleaning up files...";
-    await pywebview.api.perform_uninstall();
-    pywebview.api.close_app();
-  }
+  $("uninstall-link").onclick = showUninstall;
+  $("uninst-cancel").onclick = () => {
+    // Opened via --uninstall → just close. Opened from the wizard → go back to it.
+    if (document.body.dataset.uninstallOnly === "1") api().close_app();
+    else { $("uninstall-view").classList.add("hidden"); $("installer-view").classList.remove("hidden"); $("win-title").textContent = "KLIPS Setup"; }
+  };
+  $("uninst-confirm").onclick = async () => {
+    $("uninst-cancel").disabled = true;
+    const btn = $("uninst-confirm");
+    btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Removing…';
+    try {
+      await api().perform_uninstall();
+      api().close_app();
+    } catch (err) {
+      $("uninst-error").textContent = "Uninstall failed: " + err;
+      $("uninst-error").classList.remove("hidden");
+      $("uninst-cancel").disabled = false; btn.disabled = false; btn.textContent = "Uninstall";
+    }
+  };
 </script>
 </body>
 </html>
 """
 
 
-if __name__ == "__main__":
+def main():
     uninstall = "--uninstall" in sys.argv
     api = InstallerAPI(None, uninstall_mode=uninstall)
-    w, h = (520, 330) if uninstall else (780, 580)
+    w, h = (560, 400) if uninstall else (820, 600)
     win_x, win_y = None, None
     try:
         if webview.screens:
             scr = webview.screens[0]
+            # Fit small / heavily scaled screens (e.g. 1366×768 at 150% ≈ 910×512 logical px)
+            w = min(w, max(480, scr.width - 40))
+            h = min(h, max(380, scr.height - 80))
             win_x = max(0, int((scr.width - w) / 2))
             win_y = max(0, int((scr.height - h) / 2))
     except Exception:
         pass
+    html = INSTALLER_HTML
+    if uninstall:
+        html = html.replace('<body>', '<body data-uninstall-only="1">', 1)
     win = webview.create_window(
-        "Uninstall CLIP" if uninstall else "CLIP Setup",
-        html=INSTALLER_HTML,
+        "Uninstall KLIPS" if uninstall else "KLIPS Setup",
+        html=html,
         js_api=api,
         width=w,
         height=h,
@@ -1128,7 +1487,12 @@ if __name__ == "__main__":
         y=win_y,
         resizable=False,
         frameless=True,
+        easy_drag=False,
         background_color="#0c0b10",
     )
     api.set_window(win)
     webview.start()
+
+
+if __name__ == "__main__":
+    main()

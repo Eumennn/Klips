@@ -1,8 +1,8 @@
 """
-CLIP Installer Builder (Windows & macOS)
-1. Compiles clip_helper.py into standalone CLIPHelper binary (with yt-dlp + FFmpeg + Pillow + pystray)
-2. Stages extension files + CLIPHelper into build_stage/payload/
-3. Compiles installer.py into standalone CLIP-Setup-Windows-<ver>.exe or CLIP-Setup-macOS-<ver>.app/.dmg
+KLIPS Installer Builder (Windows & macOS)
+1. Compiles clip_helper.py into standalone KLIPSHelper binary (with yt-dlp + FFmpeg + Pillow + pystray)
+2. Stages extension files + KLIPSHelper into build_stage/payload/
+3. Compiles installer.py into standalone KLIPS-Setup-Windows-<ver>.exe or KLIPS-Setup-macOS-<ver>.app/.dmg
 """
 
 import os
@@ -50,7 +50,7 @@ def build_helper():
         "--clean",
         "--onefile",
         "--windowed",
-        "--name", "CLIPHelper",
+        "--name", "KLIPSHelper",
         "--distpath", PAYLOAD_DIR,
         "--workpath", os.path.join(BUILD_STAGE, "work_helper"),
         "--specpath", BUILD_STAGE,
@@ -81,7 +81,7 @@ def stage_extension():
 
 def build_setup():
     if IS_WINDOWS:
-        name = f"CLIP-Setup-Windows-v{VERSION}"
+        name = f"KLIPS-Setup-Windows-v{VERSION}"
         icon_flag = ["--icon", os.path.join(ROOT_DIR, "icons", "icon.ico")] if os.path.exists(os.path.join(ROOT_DIR, "icons", "icon.ico")) else []
         cmd = [
             sys.executable, "-m", "PyInstaller",
@@ -102,7 +102,7 @@ def build_setup():
         print(f"Built Windows Installer: {os.path.join(DIST_DIR, name + '.exe')}")
 
     elif IS_MAC:
-        app_name = "CLIP Kurulum"
+        app_name = "KLIPS Kurulum"
         icon_flag = ["--icon", os.path.join(ROOT_DIR, "icons", "icon128.png")] if os.path.exists(os.path.join(ROOT_DIR, "icons", "icon128.png")) else []
         cmd = [
             sys.executable, "-m", "PyInstaller",
@@ -122,8 +122,8 @@ def build_setup():
         run(cmd)
 
         app_bundle = os.path.join(DIST_DIR, f"{app_name}.app")
-        dmg_path = os.path.join(DIST_DIR, f"CLIP-Setup-macOS-v{VERSION}.dmg")
-        zip_base = os.path.join(DIST_DIR, f"CLIP-Setup-macOS-v{VERSION}")
+        dmg_path = os.path.join(DIST_DIR, f"KLIPS-Setup-macOS-v{VERSION}.dmg")
+        zip_base = os.path.join(DIST_DIR, f"KLIPS-Setup-macOS-v{VERSION}")
         if os.path.exists(app_bundle):
             # Ad-hoc sign the app bundle
             subprocess.run(["codesign", "--force", "--deep", "--sign", "-", app_bundle], check=False)
@@ -133,7 +133,7 @@ def build_setup():
             shutil.copytree(app_bundle, os.path.join(dmg_stage, f"{app_name}.app"), symlinks=True)
             run([
                 "hdiutil", "create",
-                "-volname", f"CLIP v{VERSION}",
+                "-volname", f"KLIPS v{VERSION}",
                 "-srcfolder", dmg_stage,
                 "-ov", "-format", "UDZO",
                 dmg_path

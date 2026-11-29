@@ -1,5 +1,5 @@
 #!/bin/bash
 DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
-chmod +x "$0" CLIP.command KURULUM.command start_clip.command CLIP.app/Contents/MacOS/CLIP 2>/dev/null
-exec /bin/bash "$DIR/CLIP.command"
+chmod +x "$0" KLIPS.command KURULUM.command start_klips.command KLIPS.app/Contents/MacOS/KLIPS 2>/dev/null
+exec /bin/bash "$DIR/KLIPS.command"

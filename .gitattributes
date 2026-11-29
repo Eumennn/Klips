@@ -1,3 +1,3 @@
 *.command text eol=lf
 *.sh text eol=lf
-CLIP.app/Contents/MacOS/CLIP text eol=lf
+KLIPS.app/Contents/MacOS/KLIPS text eol=lf

@@ -1,10 +1,15 @@
 /**
- * CLIP — Modern Minimalist Popup Controller
+ * KLIPS — Modern Minimalist Popup Controller
  */
 
 document.addEventListener("DOMContentLoaded", async () => {
   const IS_MAC = navigator.platform.toUpperCase().indexOf("MAC") >= 0 || navigator.userAgent.includes("Mac");
   const PASTE_KEY = IS_MAC ? "⌘V" : "Ctrl+V";
+
+  try {
+    const versionTag = document.getElementById("brand-version");
+    if (versionTag) versionTag.textContent = "v" + chrome.runtime.getManifest().version;
+  } catch (_) {}
 
   const pasteKbd = document.getElementById("paste-kbd");
   if (pasteKbd) pasteKbd.textContent = PASTE_KEY;
@@ -94,7 +99,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     if (statusText) statusText.textContent = "Kapalı";
     document.getElementById("service-status-pill")?.setAttribute(
-      "title", IS_MAC ? "CLIP.command dosyasını çalıştırın." : "CLIP.bat dosyasını çalıştırın."
+      "title", IS_MAC
+        ? "Masaüstü servisi kapalı: Uygulamalar › KLIPS › KLIPSHelper'ı açın."
+        : "Masaüstü servisi kapalı: masaüstündeki KLIPS kısayolunu açın."
     );
     if (statusDot) {
       statusDot.className = "status-pulse offline";
@@ -203,7 +210,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     dragZone.ondragstart = (e) => {
       dragZone.classList.add("dragging");
-      const filename = data.filename || `CLIP_${data.platform || (isAudio ? "audio" : "video")}_${Date.now()}.${isAudio ? "mp3" : "mp4"}`;
+      const filename = data.filename || `KLIPS_${data.platform || (isAudio ? "audio" : "video")}_${Date.now()}.${isAudio ? "mp3" : "mp4"}`;
       const downloadPayload = `${mime}:${filename}:${data.videoUrl}`;
       e.dataTransfer.setData("DownloadURL", downloadPayload);
       e.dataTransfer.setData("text/uri-list", data.videoUrl);
@@ -255,7 +262,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       try {
         response = await fetch(`http://127.0.0.1:48123/copy?path=${encodeURIComponent(item.filePath)}`);
       } catch (_) {
-        throw new Error(IS_MAC ? "Önce CLIP.command dosyasını çalıştırın." : "Önce CLIP.bat dosyasını çalıştırın.");
+        throw new Error(IS_MAC
+          ? "KLIPS masaüstü servisi kapalı. Uygulamalar › KLIPS › KLIPSHelper'ı açıp tekrar deneyin."
+          : "KLIPS masaüstü servisi kapalı. Masaüstündeki KLIPS kısayolunu açıp tekrar deneyin.");
       }
       if (response.ok && (await response.json()).success) {
         return { ...item, clipboardCopied: true };

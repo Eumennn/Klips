@@ -1,5 +1,5 @@
 /**
- * CLIP — Universal Video Clipboard
+ * KLIPS — Universal Video Clipboard
  * Ultra-Clean Minimalist Pure Icon Aesthetic
  * Apple Dynamic Island · Zero Collision · Instant WhatsApp/Discord Paste
  */
@@ -7,11 +7,24 @@
 (function () {
   "use strict";
 
-  if (window.__CLIP_INTERVAL__) clearInterval(window.__CLIP_INTERVAL__);
-  if (window.__CLIP_OBSERVER__) window.__CLIP_OBSERVER__.disconnect();
-  if (window.__CLIP_HEALTH_INTERVAL__) clearInterval(window.__CLIP_HEALTH_INTERVAL__);
+  // A previous copy of this script (older extension build or re-injection) must fully shut down first,
+  // otherwise listeners/intervals pile up and buttons get injected twice.
+  if (typeof window.__KLIPS_TEARDOWN__ === "function") {
+    try { window.__KLIPS_TEARDOWN__(); } catch (_) {}
+  }
+  if (window.__KLIPS_INTERVAL__) clearInterval(window.__KLIPS_INTERVAL__);
+  if (window.__KLIPS_OBSERVER__) window.__KLIPS_OBSERVER__.disconnect();
+  if (window.__KLIPS_HEALTH_INTERVAL__) clearInterval(window.__KLIPS_HEALTH_INTERVAL__);
 
-  console.log("⚡ [CLIP] Universal Video Clipboard active.");
+  const KLIPS_LISTENERS = [];
+  function on(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    KLIPS_LISTENERS.push([target, type, fn, opts]);
+  }
+
+  const ALL_KLIPS_SELECTORS = ".clip-tiktok-action-wrapper, .clip-tiktok-bar-btn, .clip-reels-action-wrapper, .clip-shorts-action-wrapper, .clip-x-action-wrapper, .clip-yt-watch-btn-wrapper, .clip-dm-video-wrapper, .clip-yt-flyout-panel, .clip-portal-capsule";
+
+  console.log("⚡ [KLIPS] Universal Video Clipboard active.");
 
   // SVG Icons (Ultra-sleek modern icons, pure icon design)
   const ICONS = {
@@ -30,9 +43,36 @@
   const IS_MAC = navigator.platform.toUpperCase().indexOf("MAC") >= 0 || navigator.userAgent.includes("Mac");
   const PASTE_KEY = IS_MAC ? "⌘V" : "Ctrl+V";
   const FILE_EXPLORER_NAME = IS_MAC ? "Finder" : "Dosya Gezgini";
+  const PAUSED_HINT = IS_MAC
+    ? "KLIPS — Duraklatıldı (KLIPS servisini yeniden başlatın)"
+    : "KLIPS — Duraklatıldı (açmak için sistem tepsisindeki KLIPS simgesine tıklayın)";
+  const ACTIVE_HINT = "KLIPS — Videoyu panoya kopyala (WhatsApp / Discord)";
 
   // System Companion State (Defaults to true at top level)
   let isCompanionActive = true;
+
+  /**
+   * Page-world bridge: React fiber data (video IDs, shortcodes) is only visible in the page's
+   * MAIN world. main-world.js listens for this event and writes the IDs onto the <video> /
+   * card elements as data attributes, which this isolated content script can read.
+   */
+  function annotateFromPageWorld() {
+    try { document.dispatchEvent(new CustomEvent("clip:annotate")); } catch (_) {}
+  }
+
+  /** Returns the element among `els` whose vertical center is closest to the viewport center. */
+  function closestToViewportCenter(els) {
+    const centerY = window.innerHeight / 2;
+    let best = null;
+    let bestDiff = Infinity;
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      if (r.height < 40 || r.bottom < 0 || r.top > window.innerHeight) continue;
+      const diff = Math.abs(r.top + r.height / 2 - centerY);
+      if (diff < bestDiff) { bestDiff = diff; best = el; }
+    }
+    return best;
+  }
 
 
 
@@ -69,12 +109,37 @@
    * Helper: Extract exact TikTok video URL or 19-digit ID from container or active video
    */
   function findTikTokVideoUrl(targetEl) {
-    // 1. Direct standalone video URL in address bar (clean canonical URL without query string)
-    if (window.location.href.includes("/video/")) {
-      const m = window.location.href.match(/https?:\/\/(?:www\.)?tiktok\.com\/@[^/?#]+\/video\/\d+/);
-      if (m) return m[0];
-      return window.location.href;
+    const pageVideoMatch = window.location.href.match(/https?:\/\/(?:www\.)?tiktok\.com\/@[^/?#]+\/video\/(\d+)/);
+
+    // 1. Card-specific ID: TikTok tags each card's player as "xgwrapper-<n>-<videoId>".
+    //    Checked BEFORE the address bar, because a /video/ page keeps listing more videos below.
+    if (targetEl && targetEl.querySelector && targetEl !== document.body && !/^(MAIN|HTML)$/.test(targetEl.tagName)) {
+      let xgMatch = null;
+      try { xgMatch = (targetEl.outerHTML || "").match(/xgwrapper-\d+-(\d{18,20})/); } catch (_) {}
+      if (xgMatch) {
+        if (pageVideoMatch && pageVideoMatch[1] === xgMatch[1]) return pageVideoMatch[0];
+        const userA = targetEl.querySelector("a[href*='/@']");
+        const uMatch = userA ? userA.href.match(/@([^/?#]+)/) : null;
+        return `https://www.tiktok.com/${uMatch ? "@" + uMatch[1] : "@tiktok"}/video/${xgMatch[1]}`;
+      }
     }
+
+    // 1a. ID annotated by the page-world bridge (React props of the card or its video)
+    if (targetEl && targetEl.querySelector && targetEl !== document.body && !/^(MAIN|HTML)$/.test(targetEl.tagName)) {
+      annotateFromPageWorld();
+      const tagged = (targetEl.getAttribute && targetEl.getAttribute("data-clip-id")) ? targetEl
+        : targetEl.querySelector("[data-clip-id]");
+      const id = tagged ? tagged.getAttribute("data-clip-id") : null;
+      if (id && /^\d{18,20}$/.test(id)) {
+        if (pageVideoMatch && pageVideoMatch[1] === id) return pageVideoMatch[0];
+        const userA = targetEl.querySelector("a[href*='/@']");
+        const uMatch = userA ? userA.href.match(/@([^/?#]+)/) : null;
+        return `https://www.tiktok.com/${uMatch ? "@" + uMatch[1] : "@tiktok"}/video/${id}`;
+      }
+    }
+
+    // 1b. Direct standalone video URL in address bar (clean canonical URL without query string)
+    if (pageVideoMatch) return pageVideoMatch[0];
 
     // 2. Check all inputs/textareas on page (e.g. TikTok share/copy link input in right sidebar)
     const allInputs = document.querySelectorAll("input, textarea");
@@ -200,6 +265,85 @@
   function isCommentElement(el) {
     if (!el) return false;
     return !!el.closest("[data-e2e*='comment-item'], [data-e2e*='comment-level'], [class*='DivCommentItem'], [class*='CommentItem'], [class*='comment-item'], [class*='comment-level'], [class*='ReplyItem'], [data-e2e*='reply-item'], [class*='CommentList'], [data-e2e*='comment-list']");
+  }
+
+  /**
+   * Create the round KLIPS button used in TikTok's native action column.
+   */
+  function createTikTokBarButton(onActivate) {
+    const btnWrapper = document.createElement("div");
+    btnWrapper.className = "clip-tiktok-bar-btn";
+    if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
+    btnWrapper.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+    btnWrapper.setAttribute("role", "button");
+    btnWrapper.setAttribute("tabindex", "0");
+    btnWrapper.setAttribute("aria-label", "KLIPS — Panoya kopyala");
+    btnWrapper.innerHTML = `<div class="clip-tiktok-action-circle">${ICONS.scissors}</div><span class="clip-bar-label">KLIPS</span>`;
+    const stop = (e) => { e.stopPropagation(); };
+    btnWrapper.addEventListener("pointerdown", stop, { capture: true });
+    btnWrapper.addEventListener("mousedown", stop, { capture: true });
+    btnWrapper.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onActivate(btnWrapper);
+    }, { capture: true });
+    btnWrapper.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        onActivate(btnWrapper);
+      }
+    });
+    return btnWrapper;
+  }
+
+  /**
+   * 2. TikTok Action-Bar Adapter (current TikTok web layout, 2025+)
+   * TikTok renders the like/comment/save/share column as a <section class="...SectionActionBarContainer">.
+   *  - On /video/ pages and in some feeds the section lives INSIDE each <article> card.
+   *  - In the "anchoring" For You layout there is ONE shared section that floats next to whichever
+   *    card is active.
+   * We insert the KLIPS button as the first action (directly above the Like button, below the avatar),
+   * so it always sits in the same native column as TikTok's own buttons.
+   * Returns the number of action bars handled (0 → caller falls back to the legacy adapters).
+   */
+  function handleTikTokActionBars() {
+    const likeItems = Array.from(document.querySelectorAll("[data-e2e='like-icon'], [data-e2e='browse-like-icon']"));
+    const bars = new Set();
+    for (const like of likeItems) {
+      if (isCommentElement(like)) continue;
+      const bar = like.closest("section[class*='ActionBar'], [data-e2e='anchoring-engagement-vertical'] > section");
+      if (bar && !bar.closest(".clip-tiktok-bar-btn")) bars.add(bar);
+    }
+    if (bars.size === 0) return 0;
+
+    // Legacy overlay buttons must never coexist with the native-column button
+    document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-arrow-nav-btn").forEach(el => el.remove());
+
+    bars.forEach(bar => {
+      if (bar.querySelector(":scope > .clip-tiktok-bar-btn")) return;
+
+      // The item holding the like icon is a direct child of the bar
+      let likeUnit = bar.querySelector("[data-e2e='like-icon'], [data-e2e='browse-like-icon']");
+      while (likeUnit && likeUnit.parentElement !== bar) likeUnit = likeUnit.parentElement;
+
+      const ownCard = bar.closest("article, [data-e2e='recommend-list-item-container']");
+      const btn = createTikTokBarButton((wrapper) => {
+        // Shared (anchoring) bar → resolve the card that is currently centered in the viewport
+        const card = ownCard || closestToViewportCenter(
+          document.querySelectorAll("article[data-e2e='recommend-list-item-container'], article")
+        );
+        annotateFromPageWorld();
+        const video = (card && card.querySelector("video")) || getActiveTikTokVideoElement();
+        const exactUrl = findTikTokVideoUrl(card || video);
+        console.log("⚡ [KLIPS] TikTok captured URL:", exactUrl);
+        triggerCapture(wrapper, video, "tiktok", exactUrl);
+      });
+
+      if (likeUnit) bar.insertBefore(btn, likeUnit);
+      else bar.insertBefore(btn, bar.firstChild);
+    });
+    return bars.size;
   }
 
   /**
@@ -338,8 +482,8 @@
       btnWrapper.className = "clip-tiktok-action-wrapper";
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
       btnWrapper.title = isCompanionActive 
-        ? "CLIP — TikTok'u Panoya Kopyala (WhatsApp / Discord)" 
-        : "CLIP — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
+        ? "KLIPS — TikTok'u Panoya Kopyala (WhatsApp / Discord)" 
+        : "KLIPS — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
       btnWrapper.innerHTML = `<div class="clip-tiktok-action-circle" title="Panoya Kopyala">${ICONS.scissors}</div>`;
 
       btnWrapper.style.position = "absolute";
@@ -355,7 +499,7 @@
         e.preventDefault();
         e.stopPropagation();
         const exactUrl = findTikTokVideoUrl(card);
-        console.log("⚡ [CLIP] TikTok Feed captured URL:", exactUrl);
+        console.log("⚡ [KLIPS] TikTok Feed captured URL:", exactUrl);
         triggerCapture(btnWrapper, video, "tiktok", exactUrl);
       }, { capture: true });
 
@@ -370,6 +514,11 @@
    */
   function findTikTokModalUpArrow() {
     // 1. Direct query with known selectors (strictly in the right-of-video zone)
+    // Only the browse/modal player counts. The For You feed also has prev/next arrows
+    // (data-e2e="feed-navigation-*"), which previously made the feed look like a modal and
+    // moved the KLIPS button onto the feed's scroll arrows.
+    const inModal = !!document.querySelector("[data-e2e='browse-video'], [data-e2e='browse-video-container'], [class*='browse-video-container'], [role='dialog'] video");
+    if (!inModal) return null;
     const exactSelectors = [
       "button[data-e2e='browse-arrow-up']",
       "button[data-e2e='arrow-up']",
@@ -383,6 +532,7 @@
       const matches = document.querySelectorAll(sel);
       for (const el of matches) {
         if (el.closest(".clip-tiktok-action-wrapper, .clip-portal-capsule, .clip-dm-video-wrapper, .clip-tiktok-arrow-nav-btn")) continue;
+        if ((el.getAttribute("data-e2e") || "").startsWith("feed-navigation")) continue;
         const r = el.getBoundingClientRect();
         // Strict boundary: must be right of center (40% - 92% of viewport width) and in middle vertical zone
         if (r.left > window.innerWidth * 0.40 && r.left < window.innerWidth * 0.92 &&
@@ -417,7 +567,7 @@
       const aria = (el.getAttribute("aria-label") || "").toLowerCase();
       const e2e = (el.getAttribute("data-e2e") || "").toLowerCase();
       if (aria.includes("close") || aria.includes("kapat") || aria.includes("more") || aria.includes("daha")) return false;
-      if (e2e.includes("close") || e2e.includes("more")) return false;
+      if (e2e.includes("close") || e2e.includes("more") || e2e.startsWith("feed-navigation")) return false;
 
       return true;
     });
@@ -475,8 +625,8 @@
     btnWrapper.className = "clip-tiktok-action-wrapper clip-tiktok-arrow-nav-btn";
     if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
     btnWrapper.title = isCompanionActive 
-      ? "CLIP — TikTok'u Panoya Kopyala (WhatsApp / Discord)" 
-      : "CLIP — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
+      ? "KLIPS — TikTok'u Panoya Kopyala (WhatsApp / Discord)" 
+      : "KLIPS — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
     btnWrapper.innerHTML = `
       <div class="clip-tiktok-action-circle" title="Panoya Kopyala" style="width: 40px !important; height: 40px !important;">
         ${ICONS.scissors}
@@ -491,7 +641,7 @@
 
       const curVideo = getActiveTikTokVideoElement() || document.querySelector("video");
       const exactUrl = findTikTokVideoUrl(upArrow.closest("article, section, main") || document.body);
-      console.log("⚡ [CLIP] TikTok Arrow Nav captured URL:", exactUrl);
+      console.log("⚡ [KLIPS] TikTok Arrow Nav captured URL:", exactUrl);
       triggerCapture(btnWrapper, curVideo, "tiktok", exactUrl);
     }, { capture: true });
 
@@ -523,6 +673,23 @@
    * Helper: Resolve exact Instagram Reel/Post URL even from generic feed / profile URLs
    */
   function findInstagramVideoUrl(likeBtn, videoEl, postCard) {
+    // 0. Shortcode annotated by the page-world bridge for THIS card (most precise on /reels/ feeds)
+    annotateFromPageWorld();
+    const tagged = (videoEl && videoEl.getAttribute("data-clip-id")) ? videoEl
+      : (postCard ? postCard.querySelector("[data-clip-id]") : null);
+    const taggedCode = tagged ? tagged.getAttribute("data-clip-id") : null;
+    if (taggedCode && /^[A-Za-z0-9_-]{9,15}$/.test(taggedCode)) {
+      return `https://www.instagram.com/reel/${taggedCode}/`;
+    }
+
+    // 0b. Anchors inside this card that point to a specific post
+    if (postCard) {
+      for (const a of postCard.querySelectorAll("a[href*='/reel/'], a[href*='/p/']")) {
+        const m = (a.getAttribute("href") || "").match(/\/(?:reel|p)\/([A-Za-z0-9_-]{9,15})\/?/);
+        if (m) return `https://www.instagram.com/reel/${m[1]}/`;
+      }
+    }
+
     // 1. Direct shortcode in window.location (e.g. /reel/Deq97_KI_CW/ or /p/Deq97_KI_CW/)
     const pathMatch = window.location.pathname.match(/\/(?:reel|reels|p)\/([A-Za-z0-9_-]{9,15})\/?/);
     if (pathMatch && pathMatch[1] && pathMatch[1] !== "reels") {
@@ -607,22 +774,21 @@
       if (!likeBtn) return;
       if (likeBtn.closest("ul, [role='list'], [class*='Comment'], [class*='comment'], [data-testid*='comment']")) return;
 
-      // Ensure this like button belongs to a container with a VIDEO
-      let postCard = likeBtn.closest("article, div[role='dialog'], section, main, [data-blade-container]");
-      let videoEl = postCard ? postCard.querySelector("video") : null;
-
-      // If not found in immediate postCard, search upward levels for video
-      if (!videoEl) {
-        let parent = likeBtn.parentElement;
-        for (let i = 0; i < 7; i++) {
-          if (!parent || parent === document.body) break;
-          videoEl = parent.querySelector("video");
-          if (videoEl) {
-            postCard = parent;
-            break;
-          }
-          parent = parent.parentElement;
+      // Resolve THIS post's own card: the largest ancestor that contains exactly one <video>.
+      // (On /reels/ every reel lives in one big <section>, so "closest section" used to return
+      //  the first reel's video for every button.)
+      let postCard = null;
+      let videoEl = null;
+      let parent = likeBtn.parentElement;
+      for (let i = 0; i < 16 && parent && parent !== document.body; i++) {
+        const vids = parent.querySelectorAll("video");
+        if (vids.length === 1) {
+          postCard = parent;
+          videoEl = vids[0];
+        } else if (vids.length > 1) {
+          break;
         }
+        parent = parent.parentElement;
       }
 
       // Strictly ignore photo posts or non-video containers
@@ -648,7 +814,8 @@
 
       const btnWrapper = document.createElement("div");
       btnWrapper.className = "clip-reels-action-wrapper";
-      btnWrapper.title = "CLIP — Videoyu Panoya Kopyala (WhatsApp / Discord)";
+      if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
+      btnWrapper.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
       btnWrapper.innerHTML = `
         <div class="clip-action-circle" title="Panoya Kopyala">${ICONS.scissors}</div>
       `;
@@ -676,12 +843,16 @@
         }
 
         const exactUrl = findInstagramVideoUrl(likeBtn, videoEl, postCard);
-        console.log("⚡ [CLIP] Instagram resolved URL:", exactUrl);
+        console.log("⚡ [KLIPS] Instagram resolved URL:", exactUrl);
 
         triggerCapture(btnWrapper, videoEl, "instagram", exactUrl);
       }, { capture: true });
 
-      // Insert directly ABOVE the Like button
+      // Insert directly ABOVE the Like button (Reels column) or LEFT of it (horizontal feed action row)
+      try {
+        const dir = window.getComputedStyle(targetUnit.parentElement).flexDirection;
+        if (dir === "row" || dir === "row-reverse") btnWrapper.classList.add("clip-inline");
+      } catch (_) {}
       targetUnit.insertAdjacentElement("beforebegin", btnWrapper);
     });
   }
@@ -709,36 +880,18 @@
       return direct.closest("button, [role='button']") || direct;
     }
 
-    // 2. SVG path heuristics for Grok icon
-    const allSvgs = tweet.querySelectorAll("svg");
-    for (const svg of allSvgs) {
-      const html = svg.innerHTML;
-      if (
-        html.includes("8.858") || html.includes("21.402") || 
-        html.includes("9.67") || html.includes("5.08") ||
-        (svg.getAttribute("aria-label") && /grok|açıkla|acikla|explain/i.test(svg.getAttribute("aria-label")))
-      ) {
+    // 2. SVG labelled as Grok.
+    // NOTE: the old numeric SVG-path heuristics ("9.67", "5.08"…) and the "first non-caret header
+    // button" fallback matched Follow/Subscribe buttons and random icons, which is why the KLIPS
+    // pill frequently landed in the wrong place. Only explicit Grok labels are trusted now;
+    // otherwise the button goes into the action bar (see handleTwitter).
+    for (const svg of tweet.querySelectorAll("svg[aria-label]")) {
+      if (/grok|açıkla|acikla|explain/i.test(svg.getAttribute("aria-label"))) {
         return svg.closest("button, [role='button']") || svg;
       }
     }
 
-    // 3. Tweet header button (top right area near username / timestamp)
-    // The top-right header contains Grok and/or Caret. We identify Grok by excluding Caret.
-    const userName = tweet.querySelector("[data-testid='User-Name']");
-    const timeEl = tweet.querySelector("time");
-    const headerRow = userName?.closest("div.css-175oi2r")?.parentElement || timeEl?.closest("div.css-175oi2r")?.parentElement;
-    if (headerRow) {
-      const btns = Array.from(headerRow.querySelectorAll("button, [role='button']"));
-      const grokBtn = btns.find(b => {
-        const testId = b.getAttribute("data-testid") || "";
-        const label = (b.getAttribute("aria-label") || "").toLowerCase();
-        if (testId === "caret" || label.includes("more") || label.includes("daha fazla")) return false;
-        return true;
-      });
-      if (grokBtn) return grokBtn;
-    }
-
-    // 4. Action bar (div[role='group']) search for any Grok button
+    // 3. Action bar (div[role='group']) search for any Grok button
     const group = tweet.querySelector("div[role='group']");
     if (group) {
       const groupGrok = group.querySelector("[data-testid*='grok' i], [aria-label*='grok' i], [aria-label*='açıkla' i], [aria-label*='explain' i]");
@@ -773,7 +926,15 @@
       }
     }
 
-    // 3. Inspect React Fiber on tweetEl for tweet id
+    // 3. Tweet id annotated by the page-world bridge
+    annotateFromPageWorld();
+    const taggedTweet = tweetEl.getAttribute("data-clip-id") ? tweetEl : tweetEl.querySelector("[data-clip-id]");
+    const taggedId = taggedTweet ? taggedTweet.getAttribute("data-clip-id") : null;
+    if (taggedId && /^\d{15,22}$/.test(taggedId)) {
+      return `https://x.com/i/status/${taggedId}`;
+    }
+
+    // 3b. Inspect React Fiber on tweetEl for tweet id (only works when running in the page world)
     try {
       let cur = tweetEl;
       for (let step = 0; step < 6 && cur; step++) {
@@ -814,6 +975,8 @@
     const tweets = document.querySelectorAll("article[data-testid='tweet'], article[role='article'], article");
     tweets.forEach(tweet => {
       if (tweet.querySelector(".clip-x-action-wrapper")) return;
+      // A tweet nested inside another tweet article is handled by the outer one
+      if (tweet.parentElement && tweet.parentElement.closest("article")) return;
 
       // Only add to tweets with video!
       const videoEl = tweet.querySelector("video");
@@ -822,12 +985,12 @@
       const btnWrapper = document.createElement("div");
       btnWrapper.className = "clip-x-action-wrapper";
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
-      btnWrapper.title = isCompanionActive
-        ? "CLIP — Videoyu Panoya Kopyala (WhatsApp / Discord)"
-        : "CLIP — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
+      btnWrapper.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+      btnWrapper.setAttribute("role", "button");
+      btnWrapper.setAttribute("aria-label", "KLIPS — Panoya kopyala");
       btnWrapper.innerHTML = `
-        <div class="clip-x-action-circle" title="Panoya Kopyala">
-          <span>Klip</span>
+        <div class="clip-x-action-circle">
+          <span class="clip-x-icon">${ICONS.scissors}</span><span>Klip</span>
         </div>
       `;
 
@@ -866,8 +1029,13 @@
           "[data-testid='bookmark'], [data-testid='removeBookmark'], [aria-label*='Share' i], [aria-label*='Paylaş' i], [data-testid='share']"
         );
         if (shareOrBookmark) {
-          const itemWrapper = shareOrBookmark.closest("div.css-175oi2r") || shareOrBookmark;
-          itemWrapper.insertAdjacentElement("beforebegin", btnWrapper);
+          // Walk up to the toolbar's direct child so the pill becomes its own toolbar item
+          let itemWrapper = shareOrBookmark;
+          while (itemWrapper.parentElement && itemWrapper.parentElement !== group) {
+            itemWrapper = itemWrapper.parentElement;
+          }
+          if (itemWrapper.parentElement === group) group.insertBefore(btnWrapper, itemWrapper);
+          else group.appendChild(btnWrapper);
         } else if (group.lastElementChild) {
           group.insertBefore(btnWrapper, group.lastElementChild);
         } else {
@@ -988,6 +1156,9 @@
 
     // Strategy 1: Target Like button inside Shorts action bar (Primary & most reliable)
     const likeButtons = document.querySelectorAll(
+      // 2025+ Shorts layout: action column is <reel-action-bar-view-model> (no #actions id)
+      "ytd-reel-video-renderer reel-action-bar-view-model > like-button-view-model, " +
+      "ytd-shorts reel-action-bar-view-model > like-button-view-model, " +
       "ytd-shorts #actions like-button-view-model, " +
       "ytd-shorts #actions ytd-like-button-renderer, " +
       "ytd-shorts #actions #like-button, " +
@@ -1002,6 +1173,8 @@
 
     likeButtons.forEach(likeBtn => {
       if (isCommentSection(likeBtn)) return;
+      // The player itself also contains a like-button-view-model (overlay); never attach there
+      if (likeBtn.closest("#movie_player, .html5-video-player")) return;
       const parent = likeBtn.parentElement;
       if (!parent || parent.querySelector(".clip-shorts-action-wrapper")) return;
 
@@ -1012,8 +1185,8 @@
       btnWrapper.className = "clip-shorts-action-wrapper";
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
       btnWrapper.title = isCompanionActive
-        ? "CLIP — Shorts'u Panoya Kopyala (WhatsApp / Discord)"
-        : "CLIP — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
+        ? "KLIPS — Shorts'u Panoya Kopyala (WhatsApp / Discord)"
+        : "KLIPS — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
       btnWrapper.innerHTML = `
         <div class="clip-shorts-action-circle" title="Panoya Kopyala">${ICONS.scissors}</div>
       `;
@@ -1026,7 +1199,7 @@
 
         const curVideo = (reel.querySelector ? reel.querySelector("video") : null) || videoEl || document.querySelector("video");
         const exactUrl = findYouTubeShortsUrl(reel, curVideo);
-        console.log("⚡ [CLIP] YouTube Shorts captured URL:", exactUrl);
+        console.log("⚡ [KLIPS] YouTube Shorts captured URL:", exactUrl);
 
         triggerCapture(btnWrapper, curVideo, "shorts", exactUrl);
       });
@@ -1046,6 +1219,9 @@
     actionContainers.forEach(container => {
       if (isCommentSection(container)) return;
       if (container.querySelector(".clip-shorts-action-wrapper")) return;
+      // Strategy 1 already placed a button for this reel (new layout has no #actions wrapper around it)
+      const reelHost = container.closest("ytd-reel-video-renderer");
+      if (reelHost && reelHost.querySelector(".clip-shorts-action-wrapper")) return;
 
       const reel = container.closest("ytd-reel-video-renderer, ytd-shorts") || document;
       const videoEl = reel.querySelector ? reel.querySelector("video") : document.querySelector("video");
@@ -1054,8 +1230,8 @@
       btnWrapper.className = "clip-shorts-action-wrapper";
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
       btnWrapper.title = isCompanionActive
-        ? "CLIP — Shorts'u Panoya Kopyala (WhatsApp / Discord)"
-        : "CLIP — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
+        ? "KLIPS — Shorts'u Panoya Kopyala (WhatsApp / Discord)"
+        : "KLIPS — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
       btnWrapper.innerHTML = `
         <div class="clip-shorts-action-circle" title="Panoya Kopyala">${ICONS.scissors}</div>
       `;
@@ -1068,7 +1244,7 @@
 
         const curVideo = (reel.querySelector ? reel.querySelector("video") : null) || videoEl || document.querySelector("video");
         const exactUrl = findYouTubeShortsUrl(reel, curVideo);
-        console.log("⚡ [CLIP] YouTube Shorts captured URL:", exactUrl);
+        console.log("⚡ [KLIPS] YouTube Shorts captured URL:", exactUrl);
 
         triggerCapture(btnWrapper, curVideo, "shorts", exactUrl);
       });
@@ -1098,7 +1274,7 @@
     // Clean up any stray Shorts buttons that shouldn't be here
     document.querySelectorAll(".clip-shorts-action-wrapper").forEach(el => el.remove());
 
-    // Also remove any CLIP buttons that ended up inside the comments section (failsafe)
+    // Also remove any KLIPS buttons that ended up inside the comments section (failsafe)
     document.querySelectorAll("#comments .clip-yt-watch-btn-wrapper, ytd-comments .clip-yt-watch-btn-wrapper, ytd-comment-thread-renderer .clip-yt-watch-btn-wrapper, ytd-comment-renderer .clip-yt-watch-btn-wrapper").forEach(el => el.remove());
 
     // STRICT: Only target the video-level action bar — NEVER comment section buttons
@@ -1136,8 +1312,8 @@
     watchBtn.className = "clip-yt-watch-btn";
     if (!isCompanionActive) watchBtn.classList.add("clip-paused");
     watchBtn.setAttribute("type", "button");
-    watchBtn.setAttribute("aria-label", "Klip Al (CLIP)");
-    watchBtn.title = "CLIP — Videodan klip kırpıp panoya kopyala";
+    watchBtn.setAttribute("aria-label", "Klip Al (KLIPS)");
+    watchBtn.title = "KLIPS — Videodan klip kırpıp panoya kopyala";
     watchBtn.style.cssText = "height: 36px !important; min-height: 36px !important; max-height: 36px !important; padding: 0 16px !important; border-radius: 18px !important; background: #350842 !important; background-color: #350842 !important; color: #ffffff !important; fill: #ffffff !important; border: none !important; border-width: 0 !important; outline: none !important; box-shadow: 0 1px 4px rgba(53, 8, 66, 0.4) !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 6px !important; font-family: 'Inter', -apple-system, BlinkMacSystemFont, Roboto, sans-serif !important; font-size: 14px !important; font-weight: 500 !important; cursor: pointer !important; user-select: none !important; box-sizing: border-box !important; vertical-align: middle !important; transition: all 0.18s ease !important;";
     watchBtn.innerHTML = `
       <span class="clip-yt-watch-icon" style="color:#f3e8ff !important;">${ICONS.scissors}</span>
@@ -1403,7 +1579,12 @@
       const e = parseTimeToSeconds(endInp.value);
 
       if (e <= s) {
-        alert("Bitiş süresi başlangıç süresinden büyük olmalıdır!");
+        showDynamicIslandMessage("⚠️ Bitiş süresi başlangıç süresinden büyük olmalı.");
+        endInp.focus();
+        return;
+      }
+      if (e - s > 600) {
+        showDynamicIslandMessage("⚠️ Klip en fazla 10 dakika olabilir.");
         return;
       }
 
@@ -1415,8 +1596,14 @@
       submitBtn.querySelector(".clip-submit-icon").innerHTML = ICONS.spinner;
       submitBtn.querySelector(".clip-submit-text").textContent = isMp3 ? "MP3 Hazırlanıyor..." : "Klip Hazırlanıyor...";
 
-      const cleanUrl = window.location.href.split("&")[0];
-      console.log(`⚡ [CLIP] Trimming YouTube ${chosenFormat.toUpperCase()} clip:`, cleanUrl, s, e);
+      // Keep ONLY the video id. The old split("&")[0] dropped v= when the URL started with
+      // ?list=… or ?app=… (playlists, mixes), so the wrong video was clipped.
+      let cleanUrl = window.location.href;
+      try {
+        const vid = new URL(window.location.href).searchParams.get("v");
+        if (vid) cleanUrl = `https://www.youtube.com/watch?v=${vid}`;
+      } catch (_) {}
+      console.log(`⚡ [KLIPS] Trimming YouTube ${chosenFormat.toUpperCase()} clip:`, cleanUrl, s, e);
 
       triggerCapture(btnWrapper, videoEl, "youtube", cleanUrl, s, e, chosenFormat);
 
@@ -1586,17 +1773,21 @@
 
   /**
    * Adapter for Instagram DM / Direct Messages format
-   * Injects sleek floating CLIP button onto video messages and shared Reel cards in DMs
+   * Injects sleek floating KLIPS button onto video messages and shared Reel cards in DMs
    */
   function handleInstagramDM() {
     if (!window.location.hostname.includes("instagram.com")) return;
 
-    // A. Handle <video> elements in DMs or non-feed views
+    // Only on Direct Messages. Elsewhere (Reels, feed, profile) the native Like-column button is used —
+    // running this everywhere used to add a SECOND overlay button on top of every reel.
+    if (!window.location.pathname.startsWith("/direct/")) {
+      document.querySelectorAll(".clip-dm-video-wrapper").forEach(el => el.remove());
+      return;
+    }
+
+    // A. Handle <video> elements in DMs
     const allVideos = document.querySelectorAll("video");
     allVideos.forEach(videoEl => {
-      // If already handled by Reels/Feed adapter with like button, skip
-      const feedPost = videoEl.closest("article, [data-blade-container]");
-      if (feedPost && feedPost.querySelector(".clip-reels-action-wrapper")) return;
 
       const rect = videoEl.getBoundingClientRect();
       if (rect.width < 40 || rect.height < 40) return;
@@ -1625,7 +1816,7 @@
 
       const btnWrapper = document.createElement("div");
       btnWrapper.className = "clip-dm-video-wrapper";
-      btnWrapper.title = "CLIP — Videoyu Panoya Kopyala (WhatsApp / Discord)";
+      btnWrapper.title = "KLIPS — Videoyu Panoya Kopyala (WhatsApp / Discord)";
       btnWrapper.innerHTML = `
         <div class="clip-dm-action-circle" title="Panoya Kopyala">
           ${ICONS.scissors}
@@ -1664,7 +1855,7 @@
         }
 
         const exactUrl = findInstagramDirectUrl(videoEl);
-        console.log("⚡ [CLIP] Instagram DM video resolved URL:", exactUrl);
+        console.log("⚡ [KLIPS] Instagram DM video resolved URL:", exactUrl);
 
         triggerCapture(btnWrapper, videoEl, "instagram", exactUrl);
       };
@@ -1691,7 +1882,7 @@
 
         const btnWrapper = document.createElement("div");
         btnWrapper.className = "clip-dm-video-wrapper";
-        btnWrapper.title = "CLIP — Videoyu Panoya Kopyala (WhatsApp / Discord)";
+        btnWrapper.title = "KLIPS — Videoyu Panoya Kopyala (WhatsApp / Discord)";
         btnWrapper.innerHTML = `
           <div class="clip-dm-action-circle" title="Panoya Kopyala">
             ${ICONS.scissors}
@@ -1719,7 +1910,7 @@
           lastTriggerTime = now;
 
           const exactUrl = cardAnchor.href;
-          console.log("⚡ [CLIP] Instagram DM card resolved URL:", exactUrl);
+          console.log("⚡ [KLIPS] Instagram DM card resolved URL:", exactUrl);
           triggerCapture(btnWrapper, null, "instagram", exactUrl);
         };
 
@@ -1737,10 +1928,12 @@
    */
   async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4") {
     if (!isCompanionActive) {
-      showDynamicIslandMessage("⏸️ CLIP sistem tepsisinden kapalı. Açmak için sağ alttaki simgeye bir kez tıklayın.");
+      showDynamicIslandMessage(IS_MAC
+        ? "⏸️ KLIPS duraklatıldı. KLIPS servisini yeniden başlatın."
+        : "⏸️ KLIPS duraklatıldı. Açmak için sistem tepsisindeki KLIPS simgesine tıklayın.");
       return;
     }
-    console.log("⚡ [CLIP] Capturing video...", platform, exactUrl, startTime, endTime, mediaFormat);
+    console.log("⚡ [KLIPS] Capturing video...", platform, exactUrl, startTime, endTime, mediaFormat);
 
     const hasTimeRange = startTime !== undefined && startTime !== null && endTime !== undefined && endTime !== null;
 
@@ -1751,7 +1944,10 @@
     const boltIcon = targetWrapper.querySelector(".clip-ext-icon-bolt");
     const watchIcon = targetWrapper.querySelector(".clip-yt-watch-icon");
 
-    if (circle) circle.innerHTML = ICONS.spinner;
+    if (circle) {
+      if (circle.__clipOrig === undefined) circle.__clipOrig = circle.innerHTML;
+      circle.innerHTML = ICONS.spinner;
+    }
     if (boltIcon) boltIcon.innerHTML = ICONS.spinner;
     if (watchIcon) watchIcon.innerHTML = ICONS.spinner;
 
@@ -1773,13 +1969,15 @@
     }
     const title = document.title || "Video";
 
+    // Long YouTube ranges and MP3 conversion legitimately take longer than short-form clips
+    const timeoutMs = hasTimeRange ? 180000 : (isTargetMp3 ? 90000 : 60000);
     const safetyTimeout = setTimeout(() => {
       if (targetWrapper.getAttribute("data-loading") === "true") {
         targetWrapper.removeAttribute("data-loading");
         resetButtonState(targetWrapper);
         showDynamicIslandMessage("⚠️ İşlem zaman aşımına uğradı. Sayfayı yenileyip tekrar deneyin.");
       }
-    }, 28000);
+    }, timeoutMs);
 
     try {
       chrome.runtime.sendMessage(
@@ -1837,7 +2035,7 @@
               .then(r => r.blob())
               .then(raw => {
                 const blob = new Blob([raw], { type: mimeType });
-                preloadedFile = new File([blob], response.filename || `CLIP_${platform}_${Date.now()}.${isAudio ? "mp3" : "mp4"}`, { type: mimeType });
+                preloadedFile = new File([blob], response.filename || `KLIPS_${platform}_${Date.now()}.${isAudio ? "mp3" : "mp4"}`, { type: mimeType });
               })
               .catch(() => { /* CORS engellediyse preloadedFile null kalır */ });
           }
@@ -1860,7 +2058,7 @@
     const boltIcon = targetWrapper.querySelector(".clip-ext-icon-bolt");
     const watchIcon = targetWrapper.querySelector(".clip-yt-watch-icon");
 
-    if (circle) circle.innerHTML = ICONS.scissors;
+    if (circle) circle.innerHTML = circle.__clipOrig !== undefined ? circle.__clipOrig : ICONS.scissors;
     if (boltIcon) boltIcon.innerHTML = ICONS.scissors;
     if (watchIcon) watchIcon.innerHTML = ICONS.scissors;
   }
@@ -1884,7 +2082,7 @@
     capsule.addEventListener("click", (e) => e.stopPropagation());
 
     const isAudio = (customFilename && customFilename.endsWith(".mp3")) || mediaFormat === "mp3";
-    const filename = customFilename || `CLIP_${platform || (isAudio ? "audio" : "video")}_${Date.now()}.${isAudio ? "mp3" : "mp4"}`;
+    const filename = customFilename || `KLIPS_${platform || (isAudio ? "audio" : "video")}_${Date.now()}.${isAudio ? "mp3" : "mp4"}`;
 
     // 1. Status Indicator
     const statusSpan = document.createElement("span");
@@ -1909,7 +2107,7 @@
     folderBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
       try {
-        const result = await chrome.runtime.sendMessage({ action: "OPEN_CLIP_FOLDER", filePath });
+        const result = await chrome.runtime.sendMessage({ action: "OPEN_KLIPS_FOLDER", filePath });
         statusSpan.textContent = result?.success ? "Klasör açıldı" : "Klasör açılamadı";
       } catch (_) {
         statusSpan.textContent = "Klasör açılamadı";
@@ -2014,13 +2212,15 @@
 
     const capsule = document.createElement("div");
     capsule.className = "clip-portal-capsule";
+    capsule.classList.add("clip-capsule-error");
+    capsule.setAttribute("role", "alert");
     capsule.innerHTML = `
-      <span class="clip-island-status" style="color: #f87171;">
-        <span>${message}</span>
-      </span>
+      <span class="clip-island-status clip-island-error"><span class="clip-island-msg"></span></span>
       <span class="clip-island-divider"></span>
-      <button class="clip-portal-icon-btn clip-portal-close-btn" title="Kapat">${ICONS.close}</button>
+      <button class="clip-portal-icon-btn clip-portal-close-btn" title="Kapat" aria-label="Kapat">${ICONS.close}</button>
     `;
+    // textContent: error strings can come from the helper/network and must never be parsed as HTML
+    capsule.querySelector(".clip-island-msg").textContent = String(message);
 
     capsule.querySelector(".clip-portal-close-btn").addEventListener("click", () => capsule.remove());
     document.body.appendChild(capsule);
@@ -2047,14 +2247,16 @@
   }
 
   // Detect any user scrolling or paging (wheel, scroll, touch, or arrow keys)
-  window.addEventListener("wheel", onUserScrollActivity, { passive: true });
-  window.addEventListener("scroll", onUserScrollActivity, { passive: true });
-  window.addEventListener("touchmove", onUserScrollActivity, { passive: true });
-  window.addEventListener("keydown", (e) => {
+  on(window, "wheel", onUserScrollActivity, { passive: true });
+  on(window, "scroll", onUserScrollActivity, { passive: true });
+  on(window, "touchmove", onUserScrollActivity, { passive: true });
+  on(window, "keydown", (e) => {
     if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Space"].includes(e.code)) {
       onUserScrollActivity();
     }
   }, { passive: true });
+  // Fixed-position buttons (TikTok modal) must follow the layout on resize / zoom
+  on(window, "resize", () => scheduleScan(120), { passive: true });
 
   function scheduleScan(delay = 180) {
     if (isUserScrolling) return; // Strictly freeze all DOM modifications during active scroll
@@ -2067,98 +2269,114 @@
     }, delay);
   }
 
+  // SPA navigation detection. (Patching history.pushState from a content script does nothing:
+  // content scripts live in an isolated world and never see the page's own pushState calls.)
+  let lastHref = window.location.href;
+  function handleUrlChange() {
+    if (window.location.href === lastHref) return;
+    lastHref = window.location.href;
+    if (window.location.hostname.includes("tiktok.com")) {
+      document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-arrow-nav-btn, .clip-dm-video-wrapper").forEach(el => el.remove());
+    }
+    // A trimmer opened for the previous YouTube video must not clip the next one
+    const flyout = document.querySelector(".clip-yt-flyout-panel");
+    if (flyout) {
+      if (flyout.__clip_cleanup) flyout.__clip_cleanup();
+      else flyout.remove();
+    }
+  }
+
   function scanAll() {
-    if (isUserScrolling) return;
+    if (!isExtensionAlive()) { teardown(); return; }
+    handleUrlChange();
+    if (isUserScrolling || document.hidden) return;
 
     // TikTok: route mutually exclusively based on modal vs feed
     if (window.location.hostname.includes("tiktok.com")) {
-      const upArrow = findTikTokModalUpArrow();
-      const isModal = !!upArrow ||
-        !!document.querySelector("[data-e2e='browse-video-container'], [data-e2e='browse-video'], [data-e2e='modal-close-icon'], [class*='browse-video-container']") ||
-        window.location.pathname.includes("/video/");
+      let handledBars = 0;
+      try { handledBars = handleTikTokActionBars(); } catch (e) { console.warn("[KLIPS] TikTok bar err:", e); }
+      const isModal = !handledBars && (
+        !!findTikTokModalUpArrow() ||
+        !!document.querySelector("[data-e2e='browse-video-container'], [data-e2e='browse-video'], [class*='browse-video-container']")
+      );
 
-      if (isModal) {
-        try { handleTikTokModal(); } catch (e) { console.warn("[CLIP] TikTok Modal err:", e); }
+      if (handledBars) {
+        // native action column handled everything
+      } else if (isModal) {
+        try { handleTikTokModal(); } catch (e) { console.warn("[KLIPS] TikTok Modal err:", e); }
       } else {
         document.querySelectorAll(".clip-tiktok-arrow-nav-btn").forEach(el => el.remove());
-        try { handleTikTokFeed(); } catch (e) { console.warn("[CLIP] TikTok Feed err:", e); }
+        try { handleTikTokFeed(); } catch (e) { console.warn("[KLIPS] TikTok Feed err:", e); }
       }
     }
 
-    try { handleInstagram(); } catch (e) { console.warn("[CLIP] Instagram err:", e); }
-    try { handleTwitter(); } catch (e) { console.warn("[CLIP] Twitter err:", e); }
-    try { handleYouTubeShorts(); } catch (e) { console.warn("[CLIP] YouTube Shorts err:", e); }
-    try { handleYouTubeWatch(); } catch (e) { console.warn("[CLIP] YouTube Watch err:", e); }
-    try { handleInstagramDM(); } catch (e) { console.warn("[CLIP] Instagram DM err:", e); }
+    try { handleInstagram(); } catch (e) { console.warn("[KLIPS] Instagram err:", e); }
+    try { handleTwitter(); } catch (e) { console.warn("[KLIPS] Twitter err:", e); }
+    try { handleYouTubeShorts(); } catch (e) { console.warn("[KLIPS] YouTube Shorts err:", e); }
+    try { handleYouTubeWatch(); } catch (e) { console.warn("[KLIPS] YouTube Watch err:", e); }
+    try { handleInstagramDM(); } catch (e) { console.warn("[KLIPS] Instagram DM err:", e); }
   }
 
   // Initial delayed scan
   scheduleScan(150);
 
-  // Background interval: once every 1.5s, strictly paused during scroll
-  window.__CLIP_INTERVAL__ = setInterval(() => {
+  // Background interval: strictly paused during scroll and while the tab is hidden
+  window.__KLIPS_INTERVAL__ = setInterval(() => {
     if (!isUserScrolling) scanAll();
   }, 1500);
 
   // Sync state with System Tray Companion (active vs paused/colorless)
   async function syncCompanionState() {
+    if (!isExtensionAlive()) { teardown(); return; }
+    if (document.hidden) return;
     try {
       const data = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" });
       if (data) {
         const active = data.active !== false;
         if (isCompanionActive !== active) {
           isCompanionActive = active;
-          document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-reels-action-wrapper, .clip-shorts-action-wrapper, .clip-x-action-wrapper, .clip-yt-watch-btn, .clip-dm-video-wrapper").forEach(el => {
+          document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-bar-btn, .clip-reels-action-wrapper, .clip-shorts-action-wrapper, .clip-x-action-wrapper, .clip-yt-watch-btn, .clip-dm-video-wrapper").forEach(el => {
             el.classList.toggle("clip-paused", !isCompanionActive);
-            el.title = isCompanionActive 
-              ? "CLIP — Videoyu Panoya Kopyala (WhatsApp / Discord)" 
-              : "CLIP — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
+            el.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
           });
         }
       }
     } catch (e) {}
   }
-  window.__CLIP_HEALTH_INTERVAL__ = setInterval(syncCompanionState, 3000);
+  window.__KLIPS_HEALTH_INTERVAL__ = setInterval(syncCompanionState, 5000);
   syncCompanionState();
 
   // Debounced MutationObserver: NEVER fires synchronously during scroll!
-  window.__CLIP_OBSERVER__ = new MutationObserver(() => {
+  window.__KLIPS_OBSERVER__ = new MutationObserver(() => {
     scheduleScan(250);
   });
-  window.__CLIP_OBSERVER__.observe(document.body || document.documentElement, { childList: true, subtree: true });
+  window.__KLIPS_OBSERVER__.observe(document.body || document.documentElement, { childList: true, subtree: true });
 
   // YouTube SPA & Playback hooks for instant button appearance
-  window.addEventListener("yt-navigate-finish", () => scheduleScan(50));
-  window.addEventListener("yt-page-data-updated", () => scheduleScan(80));
-  window.addEventListener("yt-action", () => scheduleScan(80));
-  document.addEventListener("play", () => scheduleScan(50), true);
-  document.addEventListener("playing", () => scheduleScan(50), true);
-  document.addEventListener("canplay", () => scheduleScan(50), true);
+  on(window, "yt-navigate-finish", () => scheduleScan(50));
+  on(window, "yt-page-data-updated", () => scheduleScan(80));
+  on(document, "play", () => scheduleScan(50), true);
+  on(document, "playing", () => scheduleScan(50), true);
+  on(window, "popstate", () => { handleUrlChange(); scheduleScan(50); });
+  on(document, "visibilitychange", () => { if (!document.hidden) scheduleScan(50); });
 
-  // SPA Navigation hooks (TikTok search -> video modal -> feed)
-  const cleanTikTokButtons = () => {
-    if (window.location.hostname.includes("tiktok.com")) {
-      document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-arrow-nav-btn, .clip-tiktok-overlay-btn, .clip-tiktok-fixed-btn, .clip-dm-video-wrapper").forEach(el => el.remove());
-    }
-  };
+  /** After the extension is reloaded/updated, this old copy loses chrome.runtime and must stop. */
+  function isExtensionAlive() {
+    try { return !!(chrome.runtime && chrome.runtime.id); } catch (_) { return false; }
+  }
 
-  const origPushState = history.pushState;
-  history.pushState = function() {
-    origPushState.apply(this, arguments);
-    cleanTikTokButtons();
-    scheduleScan(60);
-  };
-
-  const origReplaceState = history.replaceState;
-  history.replaceState = function() {
-    origReplaceState.apply(this, arguments);
-    cleanTikTokButtons();
-    scheduleScan(60);
-  };
-
-  window.addEventListener("popstate", () => {
-    cleanTikTokButtons();
-    scheduleScan(50);
-  });
+  function teardown() {
+    clearInterval(window.__KLIPS_INTERVAL__);
+    clearInterval(window.__KLIPS_HEALTH_INTERVAL__);
+    if (window.__KLIPS_OBSERVER__) window.__KLIPS_OBSERVER__.disconnect();
+    if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
+    if (scrollDebounceTimer) clearTimeout(scrollDebounceTimer);
+    KLIPS_LISTENERS.splice(0).forEach(([t, type, fn, opts]) => {
+      try { t.removeEventListener(type, fn, opts); } catch (_) {}
+    });
+    document.querySelectorAll(ALL_KLIPS_SELECTORS).forEach(el => el.remove());
+    if (window.__KLIPS_TEARDOWN__ === teardown) window.__KLIPS_TEARDOWN__ = null;
+  }
+  window.__KLIPS_TEARDOWN__ = teardown;
 
 })();

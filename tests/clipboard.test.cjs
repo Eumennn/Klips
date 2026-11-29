@@ -5,7 +5,7 @@ const { test } = require("node:test");
 const vm = require("node:vm");
 
 const background = fs.readFileSync(
-  process.env.CLIP_BACKGROUND || path.join(__dirname, "../background/background.js"), "utf8"
+  process.env.KLIPS_BACKGROUND || path.join(__dirname, "../background/background.js"), "utf8"
 );
 
 function loadWorker(fetch) {
@@ -40,7 +40,7 @@ test("an offline Mac helper does not turn an X stream into a download", async ()
   const resolve = loadWorker(async (url) => { requests.push(url); throw new Error("offline"); });
   const result = await resolve(xPost, 1, xAudioInit);
   assert.equal(result.success, false);
-  assert.match(result.error, /CLIP\.command/);
+  assert.match(result.error, /KLIPSHelper/);
   assert.deepEqual(requests, ["http://127.0.0.1:48123/health"]);
 });
 
@@ -50,8 +50,8 @@ test("an X post omits the DOM stream and reports the helper's actual clipboard r
     const resolve = loadWorker(async (url) => {
       requests.push(new URL(url));
       const response = requests.length === 1
-        ? { service: "CLIP Helper", active: true }
-        : { success: true, filePath: "/tmp/CLIP/video.mp4", clipboardCopied: copied };
+        ? { service: "KLIPS Helper", active: true }
+        : { success: true, filePath: "/tmp/KLIPS/video.mp4", clipboardCopied: copied };
       return { ok: true, json: async () => response };
     });
     const result = await resolve(xPost, 1, xAudioInit);

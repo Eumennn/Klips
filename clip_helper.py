@@ -1,6 +1,6 @@
 """
-CLIP — Local Media & Windows Clipboard Helper
-Acts as a silent companion service for the CLIP Chrome Extension.
+KLIPS — Local Media & Windows Clipboard Helper
+Acts as a silent companion service for the KLIPS Chrome Extension.
 Provides real yt-dlp downloading with FFmpeg HD merge and direct CF_HDROP clipboard injection.
 Always produces H.264/AAC with +faststart for instant WhatsApp, Discord & Telegram pasting.
 """
@@ -107,8 +107,8 @@ if sys.stderr and hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
 PORT = 48123
-CLIP_DIR = os.path.join(tempfile.gettempdir(), "CLIP")
-os.makedirs(CLIP_DIR, exist_ok=True)
+KLIPS_DIR = os.path.join(tempfile.gettempdir(), "KLIPS")
+os.makedirs(KLIPS_DIR, exist_ok=True)
 
 def cleanup_temp_files(max_age_seconds=600, max_files=5, max_total_bytes=120 * 1024 * 1024):
     """
@@ -118,14 +118,14 @@ def cleanup_temp_files(max_age_seconds=600, max_files=5, max_total_bytes=120 * 1
     - Limits total cached clips to max 5 files and 120 MB.
     - Automatically purges anything older than 10 minutes.
     """
-    if not os.path.exists(CLIP_DIR):
+    if not os.path.exists(KLIPS_DIR):
         return
 
     now = time.time()
     try:
         files = []
-        for f in os.listdir(CLIP_DIR):
-            fpath = os.path.join(CLIP_DIR, f)
+        for f in os.listdir(KLIPS_DIR):
+            fpath = os.path.join(KLIPS_DIR, f)
             if os.path.isfile(fpath) and f.endswith((".mp4", ".mkv", ".webm", ".mp3", ".m4a", ".part", ".tmp")):
                 try:
                     mtime = os.path.getmtime(fpath)
@@ -152,13 +152,13 @@ def cleanup_temp_files(max_age_seconds=600, max_files=5, max_total_bytes=120 * 1
             if should_delete:
                 try:
                     os.remove(fpath)
-                    print(f"🧹 [CLIP Auto-Clean] Removed expired temp file: {os.path.basename(fpath)}")
+                    print(f"🧹 [KLIPS Auto-Clean] Removed expired temp file: {os.path.basename(fpath)}")
                 except Exception:
                     pass
             else:
                 total_size += size
     except Exception as e:
-        print(f"⚠️ [CLIP Auto-Clean] Error: {e}")
+        print(f"⚠️ [KLIPS Auto-Clean] Error: {e}")
 
 def periodic_cleanup_loop():
     """Silent daemon thread running every 30 seconds to keep Temp clean"""
@@ -171,7 +171,7 @@ FFMPEG_PATH = None
 try:
     import imageio_ffmpeg
     FFMPEG_PATH = imageio_ffmpeg.get_ffmpeg_exe()
-    print(f"🎬 [CLIP] FFmpeg detected: {FFMPEG_PATH}")
+    print(f"🎬 [KLIPS] FFmpeg detected: {FFMPEG_PATH}")
 except Exception:
     FFMPEG_PATH = None
 
@@ -179,7 +179,7 @@ if not FFMPEG_PATH:
     which_ffmpeg = shutil.which("ffmpeg")
     if which_ffmpeg:
         FFMPEG_PATH = which_ffmpeg
-        print(f"🎬 [CLIP] FFmpeg detected (PATH): {FFMPEG_PATH}")
+        print(f"🎬 [KLIPS] FFmpeg detected (PATH): {FFMPEG_PATH}")
 
 if not FFMPEG_PATH:
     fallback_paths = [
@@ -195,7 +195,7 @@ if not FFMPEG_PATH:
     for p in fallback_paths:
         if os.path.exists(p):
             FFMPEG_PATH = p
-            print(f"🎬 [CLIP] FFmpeg detected (fallback): {FFMPEG_PATH}")
+            print(f"🎬 [KLIPS] FFmpeg detected (fallback): {FFMPEG_PATH}")
             break
 
 if not FFMPEG_PATH:
@@ -213,7 +213,7 @@ if not FFMPEG_PATH:
                         cand = os.path.join(bin_dir, f)
                         if os.path.isfile(cand) and (cand.endswith(".exe") or os.access(cand, os.X_OK)):
                             FFMPEG_PATH = cand
-                            print(f"🎬 [CLIP] FFmpeg detected (site-packages scan): {FFMPEG_PATH}")
+                            print(f"🎬 [KLIPS] FFmpeg detected (site-packages scan): {FFMPEG_PATH}")
                             break
             if FFMPEG_PATH:
                 break
@@ -221,7 +221,7 @@ if not FFMPEG_PATH:
         pass
 
 if not FFMPEG_PATH:
-    print("⚠️ [CLIP] FFmpeg not found, falling back to progressive streams.")
+    print("⚠️ [KLIPS] FFmpeg not found, falling back to progressive streams.")
 
 # Win32 Clipboard Definitions
 CF_HDROP = 15
@@ -274,13 +274,13 @@ def toggle_active_state(icon=None, item=None):
         if IS_ACTIVE:
             if act_img:
                 target.icon = act_img
-            target.title = "CLIP — Aktif (Açık)"
-            notify_user("CLIP: Aktif ⚡", "Servis açıldı (Mor mod), videolar kopyalanabilir.")
+            target.title = "KLIPS — Aktif (Açık)"
+            notify_user("KLIPS: Aktif ⚡", "Servis açıldı (Mor mod), videolar kopyalanabilir.")
         else:
             if inact_img:
                 target.icon = inact_img
-            target.title = "CLIP — Kapalı (Duraklatıldı)"
-            notify_user("CLIP: Kapalı ⏸️", "Servis duraklatıldı (Renksiz mod). Açmak için tekrar tıklayın.")
+            target.title = "KLIPS — Kapalı (Duraklatıldı)"
+            notify_user("KLIPS: Kapalı ⏸️", "Servis duraklatıldı (Renksiz mod). Açmak için tekrar tıklayın.")
         try:
             target.update_menu()
         except Exception:
@@ -302,8 +302,8 @@ def notify_user(title, message):
             pass
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-APP_NAME = "CLIP_Companion"
-LAUNCH_AGENT_LABEL = "com.clip.helper"
+APP_NAME = "KLIPS_Companion"
+LAUNCH_AGENT_LABEL = "com.klips.helper"
 LAUNCH_AGENT_DIR = os.path.expanduser("~/Library/LaunchAgents")
 LAUNCH_AGENT_PLIST = os.path.join(LAUNCH_AGENT_DIR, LAUNCH_AGENT_LABEL + ".plist")
 
@@ -395,7 +395,7 @@ def copy_file_to_windows_clipboard(file_path):
 
     abs_path = os.path.abspath(file_path)
     if not os.path.exists(abs_path):
-        print(f"⚠️ [CLIP] Cannot copy to clipboard, file does not exist: {abs_path}")
+        print(f"⚠️ [KLIPS] Cannot copy to clipboard, file does not exist: {abs_path}")
         return False
 
     try:
@@ -430,9 +430,9 @@ def copy_file_to_windows_clipboard(file_path):
         user32.EmptyClipboard()
         user32.SetClipboardData(CF_HDROP, h_global)
         user32.CloseClipboard()
-        print(f"📋 [CLIP] Copied to Windows Clipboard (CF_HDROP): {abs_path}")
+        print(f"📋 [KLIPS] Copied to Windows Clipboard (CF_HDROP): {abs_path}")
         is_audio = abs_path.lower().endswith((".mp3", ".m4a", ".wav", ".aac"))
-        title = "CLIP — Ses Panoda! 🎵" if is_audio else "CLIP — Video Panoda! 📋"
+        title = "KLIPS — Ses Panoda! 🎵" if is_audio else "KLIPS — Video Panoda! 📋"
         notify_user(title, "WhatsApp veya Discord'a doğrudan Ctrl+V yapabilirsiniz.")
         try:
             cleanup_temp_files()
@@ -440,7 +440,7 @@ def copy_file_to_windows_clipboard(file_path):
             pass
         return True
     except Exception as e:
-        print(f"⚠️ [CLIP] Windows clipboard copy failed: {e}")
+        print(f"⚠️ [KLIPS] Windows clipboard copy failed: {e}")
         return False
 
 def copy_file_to_macos_clipboard(file_path):
@@ -459,7 +459,7 @@ def copy_file_to_macos_clipboard(file_path):
             if (!pasteboard.writeObjects($.NSArray.arrayWithObject(url)) ||
                 ObjC.unwrap(pasteboard.stringForType("public.file-url")) !==
                 ObjC.unwrap(url.absoluteString)) {
-                throw new Error("CLIP could not write the file URL to the pasteboard");
+                throw new Error("KLIPS could not write the file URL to the pasteboard");
             }
             pasteboard.setPropertyListForType(
                 $.NSArray.arrayWithObject(path), "NSFilenamesPboardType"
@@ -472,11 +472,11 @@ def copy_file_to_macos_clipboard(file_path):
             check=True, capture_output=True, text=True, timeout=5,
         )
     except (OSError, subprocess.SubprocessError) as e:
-        print(f"⚠️ [CLIP] macOS clipboard copy failed: {getattr(e, 'stderr', None) or e}")
+        print(f"⚠️ [KLIPS] macOS clipboard copy failed: {getattr(e, 'stderr', None) or e}")
         return False
 
     is_audio = abs_path.lower().endswith((".mp3", ".m4a", ".wav", ".aac"))
-    title = "CLIP — Ses Panoda! 🎵" if is_audio else "CLIP — Video Panoda! 📋"
+    title = "KLIPS — Ses Panoda! 🎵" if is_audio else "KLIPS — Video Panoda! 📋"
     notify_user(title, "WhatsApp veya Discord'a doğrudan ⌘V yapabilirsiniz.")
     return True
 
@@ -560,7 +560,7 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False):
 
         has_video = "Video:" in stderr
         if not has_video:
-            print("⚠️ [CLIP] File does not contain a video stream! Rejecting.")
+            print("⚠️ [KLIPS] File does not contain a video stream! Rejecting.")
             try:
                 os.remove(file_path)
             except Exception:
@@ -610,7 +610,7 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False):
             ]
         else:
             # Video only (e.g. muted Instagram Reel)! Add silent AAC audio so WhatsApp doesn't reject it
-            print("⚡ [CLIP] Video has no audio track, generating silent stereo AAC for WhatsApp...")
+            print("⚡ [KLIPS] Video has no audio track, generating silent stereo AAC for WhatsApp...")
             cmd = [
                 FFMPEG_PATH, "-y", "-i", file_path,
                 "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
@@ -630,7 +630,7 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False):
                 pass
             return out_path
     except Exception as e:
-        print(f"⚠️ [CLIP] FFmpeg faststart/remux pass failed: {e}")
+        print(f"⚠️ [KLIPS] FFmpeg faststart/remux pass failed: {e}")
         return file_path
 
     return file_path
@@ -659,7 +659,7 @@ def download_direct_stream(video_url, filename_prefix="clip"):
             headers["Referer"] = "https://www.tiktok.com/"
 
         clean_name = f"{filename_prefix}_{uuid.uuid4().hex}.mp4"
-        target_file = os.path.join(CLIP_DIR, clean_name)
+        target_file = os.path.join(KLIPS_DIR, clean_name)
 
         req = urllib.request.Request(clean_url, headers=headers)
         with urllib.request.urlopen(req, timeout=25) as resp, open(target_file, "wb") as out:
@@ -669,12 +669,12 @@ def download_direct_stream(video_url, filename_prefix="clip"):
         if os.path.exists(target_file) and os.path.getsize(target_file) > 15000:
             final_file = ensure_whatsapp_compatible(target_file)
             if final_file and os.path.exists(final_file) and os.path.getsize(final_file) > 15000:
-                print(f"⚡ [CLIP] Direct stream downloaded: {final_file} ({os.path.getsize(final_file)} bytes)")
+                print(f"⚡ [KLIPS] Direct stream downloaded: {final_file} ({os.path.getsize(final_file)} bytes)")
                 return {"path": final_file}
             else:
-                print("⚠️ [CLIP] Direct stream validation failed (corrupt or audio-only).")
+                print("⚠️ [KLIPS] Direct stream validation failed (corrupt or audio-only).")
     except Exception as e:
-        print(f"⚠️ [CLIP] Direct stream download failed: {e}")
+        print(f"⚠️ [KLIPS] Direct stream download failed: {e}")
     return None
 
 def download_twitter_fallback(url):
@@ -717,12 +717,12 @@ def download_twitter_fallback(url):
                         mp4s.append(v_url)
                 if mp4s:
                     best_url = max(mp4s, key=get_resolution)
-                    print(f"⚡ [CLIP] Twitter Syndication API resolved MP4: {best_url[:60]}...")
+                    print(f"⚡ [KLIPS] Twitter Syndication API resolved MP4: {best_url[:60]}...")
                     res = download_direct_stream(best_url, "twitter")
                     if res:
                         return res
         except Exception as e:
-            print(f"⚠️ [CLIP] Twitter Syndication attempt: {e}")
+            print(f"⚠️ [KLIPS] Twitter Syndication attempt: {e}")
 
         # 2. Secondary: FxTwitter API
         try:
@@ -745,15 +745,15 @@ def download_twitter_fallback(url):
                         mp4s.append(v["url"])
                 if mp4s:
                     best_url = max(mp4s, key=get_resolution)
-                    print(f"⚡ [CLIP] FxTwitter API resolved MP4: {best_url[:60]}...")
+                    print(f"⚡ [KLIPS] FxTwitter API resolved MP4: {best_url[:60]}...")
                     res = download_direct_stream(best_url, "twitter")
                     if res:
                         return res
         except Exception as e:
-            print(f"⚠️ [CLIP] FxTwitter attempt: {e}")
+            print(f"⚠️ [KLIPS] FxTwitter attempt: {e}")
 
     except Exception as e:
-        print(f"⚠️ [CLIP] Twitter fallback error: {e}")
+        print(f"⚠️ [KLIPS] Twitter fallback error: {e}")
     return None
 
 def download_tiktok_tikwm(url):
@@ -767,10 +767,10 @@ def download_tiktok_tikwm(url):
             data = json.loads(resp.read().decode())
             if data and data.get("code") == 0 and data.get("data") and data["data"].get("play"):
                 play_url = data["data"]["play"]
-                print(f"⚡ [CLIP] TikWM API resolved MP4: {play_url[:60]}...")
+                print(f"⚡ [KLIPS] TikWM API resolved MP4: {play_url[:60]}...")
                 return download_direct_stream(play_url, "tiktok")
     except Exception as e:
-        print(f"⚠️ [CLIP] TikWM attempt: {e}")
+        print(f"⚠️ [KLIPS] TikWM attempt: {e}")
     return None
 
 def parse_time_sec(val):
@@ -834,7 +834,7 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     is_mp3 = (str(media_format).lower() == "mp3")
     if is_mp3:
         dom_src = None  # Strictly ignore DOM video streams when MP3 audio is requested
-    print(f"⚡ [CLIP] Processing video: {clean_url} (format: {media_format}, dom_src: {bool(dom_src)}, range: {start_time}-{end_time})")
+    print(f"⚡ [KLIPS] Processing video: {clean_url} (format: {media_format}, dom_src: {bool(dom_src)}, range: {start_time}-{end_time})")
 
     start_sec = parse_time_sec(start_time)
     end_sec = parse_time_sec(end_time)
@@ -846,7 +846,7 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     # 1. Direct stream provided (ONLY for non-Twitter and valid progressive MP4s, and NOT when MP3 is requested)
     # Twitter streams in browser are always .m4s fragments and Instagram has audio-only streams
     if not is_mp3 and not is_twitter and not is_instagram and dom_src and is_valid_progressive_video_url(dom_src) and not has_time_range:
-        print("⚡ [CLIP] Direct progressive HTTP stream provided, downloading directly...")
+        print("⚡ [KLIPS] Direct progressive HTTP stream provided, downloading directly...")
         res = download_direct_stream(dom_src, "direct_video")
         if res:
             return res
@@ -855,13 +855,13 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     # In Instagram DM (/direct/) or when clean_url is a direct video/CDN stream
     has_ig_shortcode = bool(re.search(r'instagram\.com/(?:reel|reels|p|tv)/([A-Za-z0-9_-]{9,15})', clean_url))
     if not is_mp3 and any(k in clean_url.lower() for k in ["cdninstagram.com", "fbcdn.net"]) and is_valid_progressive_video_url(clean_url):
-        print("⚡ [CLIP] Instagram direct CDN URL detected, downloading directly...")
+        print("⚡ [KLIPS] Instagram direct CDN URL detected, downloading directly...")
         res = download_direct_stream(clean_url, "instagram_dm")
         if res:
             return res
 
     if not is_mp3 and is_instagram and not has_ig_shortcode and not has_time_range and dom_src and is_valid_progressive_video_url(dom_src):
-        print("⚡ [CLIP] Instagram DM/direct progressive CDN stream detected, downloading directly...")
+        print("⚡ [KLIPS] Instagram DM/direct progressive CDN stream detected, downloading directly...")
         res = download_direct_stream(dom_src, "instagram")
         if res:
             return res
@@ -887,12 +887,12 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     if is_generic_feed and (not dom_src or dom_src.startswith("blob:")):
         return {"error": "feed_url", "message": "Tweet veya video bağlantısı tespit edilemedi. Lütfen tweet'i açıp tekrar deneyin."}
 
-    out_template = os.path.join(CLIP_DIR, f"%(id)s_{uuid.uuid4().hex}.%(ext)s")
+    out_template = os.path.join(KLIPS_DIR, f"%(id)s_{uuid.uuid4().hex}.%(ext)s")
 
     if is_mp3:
         cmd = get_ytdlp_cmd() + [
-            "--paths", CLIP_DIR,
-            "--paths", f"temp:{CLIP_DIR}",
+            "--paths", KLIPS_DIR,
+            "--paths", f"temp:{KLIPS_DIR}",
             "--no-playlist",
             "--force-overwrites",
             "--extractor-args", "youtube:player_client=android,web",
@@ -906,8 +906,8 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
         # Format: prefer AVC H.264 + AAC 1080p, with fast fallback to 1080p best
         video_format = "bestvideo[vcodec^=avc][height<=1080]+bestaudio[acodec^=mp4a]/bestvideo[height<=1080]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[ext=mp4][height<=1080]/best"
         cmd = get_ytdlp_cmd() + [
-            "--paths", CLIP_DIR,
-            "--paths", f"temp:{CLIP_DIR}",
+            "--paths", KLIPS_DIR,
+            "--paths", f"temp:{KLIPS_DIR}",
             "--no-playlist",
             "--force-overwrites",
             "--extractor-args", "youtube:player_client=android,web",
@@ -951,7 +951,7 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
                 return {"path": final_file}
     except Exception as e:
         err_msg = getattr(e, "stderr", "") or str(e)
-        print(f"⚠️ [CLIP] Error during yt-dlp execution:\n{err_msg}")
+        print(f"⚠️ [KLIPS] Error during yt-dlp execution:\n{err_msg}")
 
         # Fallback for Twitter (X): Syndication & FxTwitter APIs
         if is_twitter and not is_mp3:
@@ -967,14 +967,14 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
 
         # Fallback for Instagram (e.g. DM / private reel): try direct stream if available
         if not is_mp3 and is_instagram and dom_src and is_valid_progressive_video_url(dom_src):
-            print("⚡ [CLIP] yt-dlp failed on Instagram, attempting direct stream fallback...")
+            print("⚡ [KLIPS] yt-dlp failed on Instagram, attempting direct stream fallback...")
             direct_res = download_direct_stream(dom_src, "instagram_dm")
             if direct_res:
                 return direct_res
 
         # Fallback for TikTok DM direct stream if yt-dlp and TikWM fail
         if not is_mp3 and "tiktok.com" in clean_url and dom_src and is_valid_progressive_video_url(dom_src):
-            print("⚡ [CLIP] TikTok direct stream fallback...")
+            print("⚡ [KLIPS] TikTok direct stream fallback...")
             direct_res = download_direct_stream(dom_src, "tiktok_dm")
             if direct_res:
                 return direct_res
@@ -986,6 +986,57 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
             return tw_res
 
     return None
+
+def launch_setup_wizard():
+    """Open the setup wizard (repair / options / uninstall).
+
+    Installed builds ship a copy of the setup app next to KLIPSHelper (KLIPS-Uninstaller.exe on
+    Windows); started WITHOUT --uninstall it shows the normal wizard. Previously this menu item
+    only opened the extension folder."""
+    if IS_FROZEN:
+        candidates = [os.path.join(current_dir, "KLIPS-Uninstaller.exe")] if IS_WINDOWS else []
+        for exe in candidates:
+            if os.path.exists(exe):
+                subprocess.Popen([exe], cwd=current_dir, **_SUBPROCESS_FLAGS)
+                return
+        ext_dir = os.path.join(current_dir, "extension")
+        open_folder_native(ext_dir if os.path.exists(ext_dir) else current_dir)
+    else:
+        script = os.path.join(current_dir, "installer.py")
+        if not os.path.exists(script):
+            script = os.path.join(current_dir, "setup_wizard.py")
+        if os.path.exists(script):
+            subprocess.Popen([sys.executable, script])
+
+
+def resolve_clip_path(path):
+    """Return the real path if it is a file inside KLIPS_DIR, else None.
+
+    /copy, /open_file and /video used to accept ANY path. Because the server sends
+    Access-Control-Allow-Origin: *, any website could read arbitrary local files
+    (/video/../../secret) or launch programs (/open_file?path=...exe)."""
+    if not path:
+        return None
+    try:
+        base = os.path.realpath(KLIPS_DIR)
+        real = os.path.realpath(path)
+        if os.path.commonpath([base, real]) != base or not os.path.isfile(real):
+            return None
+        return real
+    except (ValueError, OSError):
+        return None
+
+
+# Endpoints that change state or touch the desktop may only be called by the extension itself
+# (Origin chrome-extension://…) or by local tools that send no Origin (installer health check).
+PRIVILEGED_PATHS = {"/clip", "/copy", "/open_file", "/open_folder", "/open_wizard", "/clean"}
+
+
+def is_trusted_origin(origin):
+    if not origin:
+        return True
+    return origin.startswith(("chrome-extension://", "moz-extension://", "extension://"))
+
 
 class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format, *args):
@@ -1010,6 +1061,13 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
 
+        if parsed.path in PRIVILEGED_PATHS and not is_trusted_origin(self.headers.get("Origin")):
+            self.send_response(403)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"success": false, "error": "forbidden"}')
+            return
+
         if parsed.path == "/health":
             self.send_response(200)
             self.send_cors_headers()
@@ -1018,16 +1076,16 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(json.dumps({
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
-                "service": "CLIP Helper",
-                "version": "2.1.4",
+                "service": "KLIPS Helper",
+                "version": "2.1.6",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
-                "clip_dir": CLIP_DIR
+                "clip_dir": KLIPS_DIR
             }).encode())
             return
 
         if parsed.path == "/open_folder":
-            ok = open_folder_native(CLIP_DIR)
+            ok = open_folder_native(KLIPS_DIR)
             self.send_response(200 if ok else 500)
             self.send_cors_headers()
             self.send_header("Content-Type", "application/json")
@@ -1037,11 +1095,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
 
         if parsed.path == "/open_wizard":
             try:
-                if IS_FROZEN:
-                    ext_dir = os.path.join(current_dir, "extension")
-                    open_folder_native(ext_dir if os.path.exists(ext_dir) else current_dir)
-                else:
-                    subprocess.Popen([sys.executable, os.path.join(current_dir, "setup_wizard.py")])
+                launch_setup_wizard()
                 self.send_response(200)
                 self.send_cors_headers()
                 self.send_header("Content-Type", "application/json")
@@ -1056,8 +1110,8 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
 
         if parsed.path == "/open_file":
             query = urllib.parse.parse_qs(parsed.query)
-            path = query.get("path", [None])[0]
-            if path and os.path.exists(path):
+            path = resolve_clip_path(query.get("path", [None])[0])
+            if path:
                 ok = open_file_native(path)
                 self.send_response(200 if ok else 500)
                 self.send_cors_headers()
@@ -1072,8 +1126,8 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
 
         if parsed.path == "/copy":
             query = urllib.parse.parse_qs(parsed.query)
-            path = query.get("path", [None])[0]
-            if path and os.path.exists(path):
+            path = resolve_clip_path(query.get("path", [None])[0])
+            if path:
                 ok = copy_file_to_clipboard(path)
                 self.send_response(200 if ok else 500)
                 self.send_cors_headers()
@@ -1094,7 +1148,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(json.dumps({
                     "success": False,
-                    "error": "CLIP şu anda Sistem Tepsisinden kapatıldı (duraklatıldı). Açmak için sağ alttaki simgeye bir kez tıklayın."
+                    "error": "KLIPS şu anda Sistem Tepsisinden kapatıldı (duraklatıldı). Açmak için sağ alttaki simgeye bir kez tıklayın."
                 }).encode())
                 return
 
@@ -1148,9 +1202,9 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if parsed.path.startswith("/video/"):
-            fname = urllib.parse.unquote(parsed.path[7:])
-            fpath = os.path.join(CLIP_DIR, fname)
-            if os.path.exists(fpath):
+            fname = os.path.basename(urllib.parse.unquote(parsed.path[7:]))
+            fpath = resolve_clip_path(os.path.join(KLIPS_DIR, fname))
+            if fpath:
                 size = os.path.getsize(fpath)
                 self.send_response(200)
                 self.send_cors_headers()
@@ -1200,11 +1254,11 @@ def setup_tray(server):
         current_img = act_img if IS_ACTIVE else inact_img
 
         def on_open_folder(icon, item):
-            open_folder_native(CLIP_DIR)
+            open_folder_native(KLIPS_DIR)
 
         def on_clean(icon, item):
             cleanup_temp_files(max_age_seconds=0, max_files=0, max_total_bytes=0)
-            notify_user("CLIP", "Geçici video dosyaları temizlendi.")
+            notify_user("KLIPS", "Geçici video dosyaları temizlendi.")
 
         def on_toggle_autostart(icon, item):
             currently_enabled = is_autostart_enabled()
@@ -1214,19 +1268,13 @@ def setup_tray(server):
             except Exception:
                 pass
             if not currently_enabled:
-                notify_user("CLIP", "Bilgisayar açıldığında otomatik başlama aktif edildi.")
+                notify_user("KLIPS", "Bilgisayar açıldığında otomatik başlama aktif edildi.")
             else:
-                notify_user("CLIP", "Otomatik başlama kapatıldı.")
+                notify_user("KLIPS", "Otomatik başlama kapatıldı.")
 
         def on_open_setup(icon, item):
             try:
-                if IS_FROZEN:
-                    ext_dir = os.path.join(current_dir, "extension")
-                    open_folder_native(ext_dir if os.path.exists(ext_dir) else current_dir)
-                else:
-                    setup_script = os.path.join(current_dir, "setup_wizard.py")
-                    if os.path.exists(setup_script):
-                        subprocess.Popen([sys.executable, setup_script])
+                launch_setup_wizard()
             except Exception:
                 pass
 
@@ -1252,7 +1300,7 @@ def setup_tray(server):
             pystray.MenuItem("❌ Çıkış", on_exit)
         )
 
-        TRAY_ICON = pystray.Icon("CLIP", current_img, "CLIP — Aktif (Açık)" if IS_ACTIVE else "CLIP — Kapalı", menu)
+        TRAY_ICON = pystray.Icon("KLIPS", current_img, "KLIPS — Aktif (Açık)" if IS_ACTIVE else "KLIPS — Kapalı", menu)
         return TRAY_ICON
     except Exception as e:
         print(f"Tray setup notice: {e}")
@@ -1291,7 +1339,7 @@ def main():
     if IS_WINDOWS:
         free_port_if_needed(PORT)
     if is_port_in_use(PORT):
-        print(f"⚡ [CLIP] Port {PORT} kullanımda.")
+        print(f"⚡ [KLIPS] Port {PORT} kullanımda.")
         return
 
     cleanup_temp_files()
@@ -1308,10 +1356,10 @@ def main():
     server_thread.start()
 
     print("=" * 60)
-    print("⚡ CLIP Helper — HD Video & Panoya Kopyalama Servisi")
+    print("⚡ KLIPS Helper — HD Video & Panoya Kopyalama Servisi")
     print(f"💻 Sistem: {platform.system()} ({platform.release()})")
     print(f"🚀 Port: http://127.0.0.1:{PORT}")
-    print(f"📂 Dizin: {CLIP_DIR}")
+    print(f"📂 Dizin: {KLIPS_DIR}")
     print(f"🎞️ FFmpeg: {'Aktif (H.264 / AAC + faststart)' if FFMPEG_PATH else 'Pasif'}")
     print("🧹 Otomatik Temizleme: Aktif (Maks 5 klip / 120MB / 10 dk ömür)")
     print("=" * 60)
@@ -1319,7 +1367,7 @@ def main():
     def on_tray_ready(icon):
         icon.visible = True
         try:
-            icon.notify("CLIP Hazır! ⚡", "Sistem tepsisinde aktif. Videolar tek tıkla panoya kopyalanabilir.")
+            icon.notify("KLIPS Hazır! ⚡", "Sistem tepsisinde aktif. Videolar tek tıkla panoya kopyalanabilir.")
         except Exception:
             pass
 
