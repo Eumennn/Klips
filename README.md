@@ -1,27 +1,27 @@
-# CLIP
+# CLIP — Copy videos, not links
 
-🌐 **Web Sitesi & Hızlı İndirme:** [https://eumennn.github.io/Klips/](https://eumennn.github.io/Klips/)
+🌐 **Website & Download:** [https://eumennn.github.io/Klips/](https://eumennn.github.io/Klips/)
 
-## Kurulum
+CLIP turns any YouTube Short, TikTok, Instagram Reel, or X video into a ready-to-paste **MP4** or **MP3** file directly on your clipboard — paste it straight into Discord, WhatsApp, or Telegram with `Ctrl+V` (`⌘V` on Mac).
 
-1. GitHub Releases sayfasından sisteminize uygun hazır paketi (`CLIP-Windows.zip` veya `CLIP-macOS.zip`) indirin ve klasöre çıkartın.
-2. Başlatıcıyı tek tıkla çalıştırın (gerekli kütüphaneleri otomatik kurar ve servisi başlatır):
-   - Windows: `CLIP.bat`
-   - Mac: `CLIP.command` (veya `CLIP.app`)
-     *(Mac'te ilk çalıştırmada güvenlik uyarısı verirse dosyaya sağ tıklayıp "Aç"ı seçin.)*
-3. Tarayıcınızda (Chrome / Brave / Edge) eklentiler sayfasına gidin (`chrome://extensions` veya `brave://extensions`).
-4. Sağ üstten "Geliştirici Modu"nu açın, "Paketlenmemiş Öğe Yükle" butonuna tıklayıp bu klasörü seçin. Eklenti zaten yüklüyse "Yeniden Yükle" düğmesini kullanın.
+## Installation
 
-macOS'ta `CLIP.command`, yardımcı servisi kullanıcı oturumunda başlatır ve sonraki oturum açılışları için kaydeder. Eklentide **Hazır** görünmelidir. **Kapalı** görünüyorsa başlatıcıyı tekrar çalıştırın. Başlatma hataları `clip_helper.log` dosyasına yazılır.
+1. Download the latest installer for your OS from the [website](https://eumennn.github.io/Klips/) or [GitHub Releases](https://github.com/Eumennn/Klips/releases/latest):
+   - **Windows:** `CLIP-Setup-Windows-v*.exe`
+   - **macOS:** `CLIP-Setup-macOS-v*.dmg`
+2. Run the setup wizard — it installs the background media service (`CLIPHelper`) and stages the browser extension automatically (no Python or manual dependencies required).
+3. At the final step, open your Chromium browser's extensions page (`chrome://extensions`, `brave://extensions`, or `edge://extensions`), enable **Developer Mode**, click **Load unpacked**, and select the installed `extension` folder.
+   - If you already loaded the extension previously, click **Reload** on the extension card.
 
-## Nasıl Kullanılır?
+On Windows, you can pause, resume, or exit the service anytime from the system tray icon. On macOS, `CLIPHelper` runs silently in the background via LaunchAgent.
 
-Link kopyalamak yerine videoyu doğrudan panonuza dosya olarak kopyalar:
+## How to Use
 
-- YouTube Shorts, TikTok, Instagram Reels veya X'te videonun yanındaki CLIP simgesine tıklayın.
-- YouTube yatay videolarda Beğen butonunun yanındaki "Klip Al" butonuna tıklayıp süreyi belirleyin.
-- X'te panelden klip almak için videonun bulunduğu gönderinin bağlantısını kullanın. Akışta videonun yanındaki "Klip" düğmesi doğrudan ilgili gönderiyi kullanır.
-- **Panoya kopyalandı** mesajı göründüğünde dosya yapıştırmayı destekleyen hedefte Ctrl+V (Mac'te ⌘V) yapın. Paneldeki **İndir** düğmesi dosyayı ayrıca tarayıcı üzerinden kaydeder.
-- Klipler geçici klasörde tutulur. Konumunu paneldeki **Klasör** düğmesiyle açabilirsiniz.
+- Click the **CLIP** button next to any video on YouTube Shorts, TikTok, Instagram Reels, or X.
+- On standard horizontal YouTube videos, click **Clip** next to the Like button and pick your start/end range.
+- Once **Copied to clipboard** appears, press `Ctrl+V` (`⌘V` on Mac) in any app that accepts file pasting.
+- Use the **Download** button in the popup to save a copy directly, or **Folder** to view cached temporary clips.
 
-Windows'ta servisi sağ alttaki sistem tepsisinden duraklatabilir ve tekrar açabilirsiniz.
+## Disclaimer
+
+CLIP is open-source software intended for personal use only. Users are responsible for complying with applicable copyright laws and platform terms of service.

@@ -176,8 +176,8 @@ def copy_to_clipboard(text):
     try:
         if IS_WINDOWS:
             subprocess.run(
-                ["powershell", "-NoProfile", "-Command", f'Set-Clipboard -Value "{text}"'],
-                capture_output=True, **_SUBPROCESS_FLAGS
+                ["powershell", "-NoProfile", "-Command", "$input | Set-Clipboard"],
+                input=text, text=True, capture_output=True, **_SUBPROCESS_FLAGS
             )
         elif IS_MAC:
             subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=False)
@@ -403,16 +403,16 @@ class InstallerAPI:
         target_helper = os.path.join(target_dir, helper_name)
 
         try:
-            self._emit(f'window.onInstallProgress(15, "Eski servis durduruluyor...", "Port 48123 ve aktif süreçler temizleniyor...")')
+            self._emit('window.onInstallProgress(15, "Stopping existing service...", "Cleaning up port 48123 and active processes...")')
             stop_running_helper()
             time.sleep(0.35)
 
-            self._emit(f'window.onInstallProgress(35, "Kurulum klasörü hazırlanıyor...", {json.dumps("Hedef: " + target_dir)})')
+            self._emit(f'window.onInstallProgress(35, "Preparing install folder...", {json.dumps("Destination: " + target_dir)})')
             os.makedirs(target_dir, exist_ok=True)
             if os.path.exists(ext_dir):
                 shutil.rmtree(ext_dir, ignore_errors=True)
 
-            self._emit(f'window.onInstallProgress(55, "Eklenti dosyaları kopyalanıyor...", "manifest, background, content, popup ve ikonlar yazılıyor...")')
+            self._emit('window.onInstallProgress(55, "Copying extension files...", "Writing manifest, background, content, popup, and icons...")')
             src_ext = os.path.join(PAYLOAD_DIR, "extension")
             if os.path.exists(src_ext):
                 shutil.copytree(src_ext, ext_dir)
@@ -426,7 +426,7 @@ class InstallerAPI:
                     elif os.path.isfile(s):
                         shutil.copy2(s, d)
 
-            self._emit(f'window.onInstallProgress(72, "Masaüstü servisi kuruluyor...", {json.dumps(helper_name + " yerleştiriliyor...")})')
+            self._emit(f'window.onInstallProgress(72, "Installing desktop service...", {json.dumps("Placing " + helper_name + "...")})')
             src_helper = os.path.join(PAYLOAD_DIR, helper_name)
             if os.path.exists(src_helper):
                 shutil.copy2(src_helper, target_helper)
@@ -440,16 +440,16 @@ class InstallerAPI:
                     if reg_uninst:
                         register_uninstaller_windows(target_dir, uninst_exe)
                 elif IS_MAC:
-                    uninst_cmd = os.path.join(target_dir, "CLIP Kaldır.command")
+                    uninst_cmd = os.path.join(target_dir, "Uninstall CLIP.command")
                     with open(uninst_cmd, "w", encoding="utf-8") as f:
                         f.write(f'#!/bin/bash\n"{sys.executable}" --uninstall\n')
                     os.chmod(uninst_cmd, 0o755)
 
-            self._emit('window.onInstallProgress(86, "İzinler yapılandırılıyor...", "Otomatik başlatma ve kısayol ayarlanıyor...")')
+            self._emit('window.onInstallProgress(86, "Configuring permissions...", "Setting up startup launch and desktop shortcut...")')
             configure_autostart(target_helper, enable=autostart)
             configure_desktop_shortcut(target_dir, target_helper, enable=shortcut)
 
-            self._emit('window.onInstallProgress(95, "CLIP servisi başlatılıyor...", "Arka plan servisi başlatılıyor (127.0.0.1:48123)...")')
+            self._emit('window.onInstallProgress(95, "Starting CLIP service...", "Launching background service (127.0.0.1:48123)...")')
             if os.path.exists(target_helper):
                 if IS_WINDOWS:
                     subprocess.Popen([target_helper], cwd=target_dir, **_SUBPROCESS_FLAGS)
@@ -464,7 +464,7 @@ class InstallerAPI:
                 time.sleep(0.3)
 
             copy_to_clipboard(ext_dir)
-            self._emit('window.onInstallProgress(100, "Kurulum tamamlandı!", "CLIP servisi hazır.")')
+            self._emit('window.onInstallProgress(100, "Installation complete!", "CLIP service is ready.")')
             time.sleep(0.35)
             self._emit(f'window.onInstallDone({json.dumps(ext_dir)}, {"true" if healthy else "false"})')
 
@@ -772,13 +772,13 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   <!-- Titlebar -->
   <div class="titlebar">
     <div class="traffic">
-      <div class="dot red" title="Kapat" onclick="pywebview.api.close_app()">
+      <div class="dot red" title="Close" onclick="pywebview.api.close_app()">
         <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="#4d0000" stroke-width="2.1" stroke-linecap="round">
           <line x1="3" y1="3" x2="9" y2="9"></line>
           <line x1="9" y1="3" x2="3" y2="9"></line>
         </svg>
       </div>
-      <div class="dot yellow" title="Küçült" onclick="pywebview.api.minimize_app()">
+      <div class="dot yellow" title="Minimize" onclick="pywebview.api.minimize_app()">
         <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="#784100" stroke-width="2.1" stroke-linecap="round">
           <line x1="2.5" y1="6" x2="9.5" y2="6"></line>
         </svg>
@@ -799,7 +799,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
           <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
         </svg>
       </div>
-      <span id="win-title">CLIP Kurulumu</span>
+      <span id="win-title">CLIP Setup</span>
     </div>
     <span class="ver-badge" id="ver-badge">v2.1.5</span>
   </div>
@@ -808,46 +808,46 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   <div class="main" id="installer-view">
     <aside class="sidebar">
       <div class="step-list">
-        <div class="step-item active" data-step="1"><span class="step-bullet"></span><span>Giriş</span></div>
-        <div class="step-item" data-step="2"><span class="step-bullet"></span><span>Konum Seçimi</span></div>
-        <div class="step-item" data-step="3"><span class="step-bullet"></span><span>İzinler</span></div>
-        <div class="step-item" data-step="4"><span class="step-bullet"></span><span>Kurulum</span></div>
-        <div class="step-item" data-step="5"><span class="step-bullet"></span><span>Özet</span></div>
+        <div class="step-item active" data-step="1"><span class="step-bullet"></span><span>Introduction</span></div>
+        <div class="step-item" data-step="2"><span class="step-bullet"></span><span>Destination</span></div>
+        <div class="step-item" data-step="3"><span class="step-bullet"></span><span>Permissions</span></div>
+        <div class="step-item" data-step="4"><span class="step-bullet"></span><span>Installation</span></div>
+        <div class="step-item" data-step="5"><span class="step-bullet"></span><span>Summary</span></div>
       </div>
-      <div class="uninstall-link hidden" id="uninstall-link" onclick="showUninstall()">CLIP'i Kaldır...</div>
+      <div class="uninstall-link hidden" id="uninstall-link" onclick="showUninstall()">Uninstall CLIP...</div>
     </aside>
 
     <section class="right">
-      <div class="step-heading" id="step-heading">CLIP Kurulum Sihirbazına Hoş Geldiniz</div>
+      <div class="step-heading" id="step-heading">Welcome to the CLIP Setup Wizard</div>
 
       <div class="box">
         <!-- Step 1 -->
         <div class="box-pad" id="step-1">
-          <div class="lead">Link değil, doğrudan video kopyalayın.</div>
-          <div class="desc">Bu sihirbaz, YouTube Shorts, TikTok, Instagram Reels ve X videolarını tek tıkla panonuza dosya olarak kopyalayan CLIP masaüstü servisini ve tarayıcı eklentisini kuracaktır.</div>
+          <div class="lead">Copy videos, not links.</div>
+          <div class="desc">This wizard installs the CLIP desktop service and browser extension so you can copy YouTube Shorts, TikTok, Instagram Reels, and X videos straight to your clipboard as ready-to-paste files.</div>
           <div class="info-card">
-            <div>• Arka plan medya servisi (CLIPHelper) kurulur</div>
-            <div>• Bilgisayar açılışında otomatik çalışacak şekilde ayarlanır</div>
-            <div>• Kurulum sonunda tarayıcı eklentisi ekleme adımları gösterilir</div>
+            <div>• Installs the background media service (CLIPHelper)</div>
+            <div>• Configures automatic startup on login</div>
+            <div>• Guides you through loading the browser extension</div>
           </div>
-          <div class="footnote">Gereken alan: ~75 MB · Python veya ek kütüphane kurulumu gerekmez.</div>
+          <div class="footnote">Required space: ~75 MB · No Python or extra packages needed.</div>
         </div>
 
         <!-- Step 2 -->
         <div id="step-2" class="hidden" style="display:flex; flex-direction:column; flex:1;">
-          <div class="dest-header">CLIP'i nereye kurmak istiyorsunuz?</div>
+          <div class="dest-header">Where would you like to install CLIP?</div>
           <div class="dest-row selected" id="dest-default" onclick="selectDest('default')">
             <div class="dest-icon">💻</div>
             <div>
-              <div class="dest-title">Bu kullanıcı için kur (Önerilen)</div>
+              <div class="dest-title">Install for this user (Recommended)</div>
               <div class="dest-sub" id="dest-default-path"></div>
             </div>
           </div>
           <div class="dest-row" id="dest-custom" onclick="selectDest('custom')">
             <div class="dest-icon">📁</div>
             <div>
-              <div class="dest-title">Özel bir klasör seç...</div>
-              <div class="dest-sub" id="dest-custom-path">Farklı bir konum belirleyin</div>
+              <div class="dest-title">Choose a custom folder...</div>
+              <div class="dest-sub" id="dest-custom-path">Pick a different location</div>
             </div>
           </div>
           <div class="dest-footer" id="dest-summary"></div>
@@ -855,25 +855,25 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
 
         <!-- Step 3 -->
         <div class="box-pad hidden" id="step-3">
-          <div class="desc" style="margin-bottom:8px;">CLIP'in sorunsuz çalışması için gerekli izinleri onaylayın:</div>
+          <div class="desc" style="margin-bottom:8px;">Configure permissions and installation options:</div>
           <div class="perm-row">
             <div>
-              <div class="perm-title">Bilgisayar Açıldığında Otomatik Başlat</div>
-              <div class="perm-desc">Uygulamayı kaldırmadığınız sürece her açılışta arka planda aktif olur.</div>
+              <div class="perm-title">Launch Automatically on Startup</div>
+              <div class="perm-desc">Keeps CLIP active in the background at login until uninstalled.</div>
             </div>
             <div class="switch on" id="sw-autostart" onclick="toggleSwitch(this)"></div>
           </div>
           <div class="perm-row">
             <div>
-              <div class="perm-title">Masaüstü Kısayolu Oluştur</div>
-              <div class="perm-desc">Masaüstüne hızlı erişim için CLIP kısayolu ekler.</div>
+              <div class="perm-title">Create Desktop Shortcut</div>
+              <div class="perm-desc">Adds a CLIP shortcut to your Desktop for quick access.</div>
             </div>
             <div class="switch on" id="sw-shortcut" onclick="toggleSwitch(this)"></div>
           </div>
           <div class="perm-row" id="row-reg-uninstall">
             <div>
-              <div class="perm-title">Windows Uygulamalar Listesine Kaydet</div>
-              <div class="perm-desc">Ayarlar &gt; Uygulamalar üzerinden tek tıkla kaldırma desteği ekler.</div>
+              <div class="perm-title">Register in Windows Apps &amp; Features</div>
+              <div class="perm-desc">Enables one-click uninstall from Windows Settings &gt; Apps.</div>
             </div>
             <div class="switch on" id="sw-reg" onclick="toggleSwitch(this)"></div>
           </div>
@@ -881,7 +881,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
 
         <!-- Step 4 -->
         <div class="box-pad hidden" id="step-4">
-          <div class="prog-status" id="prog-status">Dosyalar hazırlanıyor...</div>
+          <div class="prog-status" id="prog-status">Preparing files...</div>
           <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
           <div class="log-box" id="log-box"></div>
         </div>
@@ -889,19 +889,19 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
         <!-- Step 5 -->
         <div class="box-pad hidden" id="step-5">
           <div class="summary-top">
-            <div class="ok-title">✓ Kurulum başarıyla tamamlandı</div>
-            <div class="health-pill" id="health-pill">● Servis Aktif</div>
+            <div class="ok-title">✓ Installation completed successfully</div>
+            <div class="health-pill" id="health-pill">● Service Active</div>
           </div>
           <div class="guide-card">
-            <div class="guide-label">SON ADIM: TARAYICI EKLENTİSİNİ EKLEYİN</div>
-            <div class="guide-step">1. Tarayıcıda <b>chrome://extensions</b> (veya brave://extensions) açın.</div>
-            <div class="guide-step">2. Sağ üstten <b>Geliştirici Modu</b> (Developer Mode) anahtarını açın.</div>
-            <div class="guide-step">3. <b>Paketlenmemiş Öğe Yükle</b>'ye basıp aşağıdaki klasörü seçin:</div>
+            <div class="guide-label">FINAL STEP: LOAD THE BROWSER EXTENSION</div>
+            <div class="guide-step">1. Open <b>chrome://extensions</b> (or <b>brave://extensions</b>) in your browser.</div>
+            <div class="guide-step">2. Enable <b>Developer Mode</b> in the top-right corner.</div>
+            <div class="guide-step">3. Click <b>Load unpacked</b> and select the folder below:</div>
             <div class="path-pill" id="ext-path-box"></div>
             <div class="guide-btns">
-              <button class="btn primary sm" id="open-ext-btn" onclick="openExt()">Tarayıcıyı Aç</button>
-              <button class="btn sm" id="copy-btn" onclick="copyPath()">Yolu Kopyala</button>
-              <button class="btn sm" onclick="openFolder()">Klasörü Aç</button>
+              <button class="btn primary sm" id="open-ext-btn" onclick="openExt()">Open Browser</button>
+              <button class="btn sm" id="copy-btn" onclick="copyPath()">Copy Path</button>
+              <button class="btn sm" onclick="openFolder()">Open Folder</button>
             </div>
             <div id="ext-hint" style="margin-top:10px; font-size:11.5px; color:var(--rose); min-height:16px;"></div>
           </div>
@@ -910,8 +910,8 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="nav">
-        <button class="btn" id="btn-back" disabled onclick="goBack()">Geri</button>
-        <button class="btn primary" id="btn-next" onclick="goNext()">Devam Et</button>
+        <button class="btn" id="btn-back" disabled onclick="goBack()">Back</button>
+        <button class="btn primary" id="btn-next" onclick="goNext()">Continue</button>
       </div>
     </section>
   </div>
@@ -919,13 +919,13 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   <!-- Uninstall View -->
   <div class="main hidden" id="uninstall-view" style="flex-direction:column; justify-content:space-between; padding:26px 30px 24px;">
     <div>
-      <div class="step-heading" style="margin-bottom:10px;">CLIP'i Kaldır</div>
-      <div class="desc" style="margin-bottom:12px;">Arka plan servisi durdurulacak, otomatik başlatma izni silinecek ve kurulum klasörü bilgisayarınızdan tamamen kaldırılacaktır.</div>
+      <div class="step-heading" style="margin-bottom:10px;">Uninstall CLIP</div>
+      <div class="desc" style="margin-bottom:12px;">The background service will be stopped, startup permissions removed, and the installation folder completely deleted from your computer.</div>
       <div class="desc" id="uninst-status" style="color:var(--rose); min-height:20px; margin-bottom:0;"></div>
     </div>
     <div class="nav" style="margin-top:auto;">
-      <button class="btn" id="uninst-cancel" onclick="pywebview.api.close_app()">İptal</button>
-      <button class="btn danger" id="uninst-confirm" onclick="runUninstall()">Evet, Kaldır</button>
+      <button class="btn" id="uninst-cancel" onclick="pywebview.api.close_app()">Cancel</button>
+      <button class="btn danger" id="uninst-confirm" onclick="runUninstall()">Yes, Uninstall</button>
     </div>
   </div>
 </div>
@@ -948,8 +948,8 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     document.getElementById("ver-badge").textContent = "v" + info.version;
     document.getElementById("dest-default-path").textContent = info.defaultDir;
     document.getElementById("tray-note").textContent = info.isMac
-      ? "CLIP her açılışta otomatik çalışacaktır. Üst menü çubuğundan kontrol edebilirsiniz."
-      : "CLIP her açılışta otomatik çalışacaktır. Sağ alt sistem tepsisinden tek tıkla açıp kapatabilirsiniz.";
+      ? "CLIP will start automatically at login. Manage it anytime from the menu bar."
+      : "CLIP will start automatically at login. Manage it anytime from the system tray.";
     if (!info.isWindows) {
       document.getElementById("row-reg-uninstall").classList.add("hidden");
     }
@@ -983,15 +983,15 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
 
   function updateDestSummary() {
     document.getElementById("dest-summary").innerHTML =
-      "Bu yazılımın kurulumu ~75 MB disk alanı gerektirir.<br><br>Seçilen hedef: <b>" + state.installDir + "</b>";
+      "This software requires ~75 MB of disk space.<br><br>Selected destination: <b>" + state.installDir + "</b>";
   }
 
   const headings = {
-    1: "CLIP Kurulum Sihirbazına Hoş Geldiniz",
-    2: "Konum Seçin",
-    3: "İzinler ve Kurulum Seçenekleri",
-    4: "CLIP Kuruluyor",
-    5: "Özet — Kurulum Tamamlandı",
+    1: "Welcome to the CLIP Setup Wizard",
+    2: "Select Destination",
+    3: "Permissions & Options",
+    4: "Installing CLIP",
+    5: "Summary — Installation Complete",
   };
 
   function setStep(n) {
@@ -1009,9 +1009,9 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     const next = document.getElementById("btn-next");
     back.disabled = (n === 1 || n === 4 || n === 5);
     next.disabled = (n === 4);
-    if (n === 3) next.textContent = "Kur";
-    else if (n === 5) next.textContent = "Kapat";
-    else next.textContent = "Devam Et";
+    if (n === 3) next.textContent = "Install";
+    else if (n === 5) next.textContent = "Close";
+    else next.textContent = "Continue";
   }
 
   function goBack() {
@@ -1051,17 +1051,17 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     document.getElementById("ext-path-box").textContent = extDir;
     const pill = document.getElementById("health-pill");
     if (healthy) {
-      pill.textContent = "● Servis Aktif";
+      pill.textContent = "● Service Active";
       pill.classList.remove("warn");
     } else {
-      pill.textContent = "● Hazırlanıyor";
+      pill.textContent = "● Starting Up";
       pill.classList.add("warn");
     }
     setStep(5);
   };
 
   window.onInstallError = function(msg) {
-    alert("Kurulum Hatası: " + msg);
+    alert("Installation Error: " + msg);
     setStep(3);
   };
 
@@ -1069,7 +1069,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     const extUrl = await pywebview.api.open_extensions(state.extDir);
     const hint = document.getElementById("ext-hint");
     if (hint && extUrl) {
-      hint.textContent = extUrl + " kopyalandı — adres çubuğuna Ctrl+V + Enter yapın.";
+      hint.textContent = "Copied " + extUrl + " — paste into the address bar (Ctrl+V + Enter).";
       hint.style.display = "block";
     }
   }
@@ -1077,12 +1077,12 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   async function copyPath() {
     await pywebview.api.copy_path(state.extDir);
     const b = document.getElementById("copy-btn");
-    b.textContent = "Kopyalandı ✓";
-    setTimeout(() => { b.textContent = "Yolu Kopyala"; }, 1800);
+    b.textContent = "Copied ✓";
+    setTimeout(() => { b.textContent = "Copy Path"; }, 1800);
   }
 
   function showUninstall() {
-    document.getElementById("win-title").textContent = "CLIP Kaldır";
+    document.getElementById("win-title").textContent = "Uninstall CLIP";
     document.getElementById("installer-view").classList.add("hidden");
     document.getElementById("uninstall-view").classList.remove("hidden");
   }
@@ -1090,7 +1090,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   async function runUninstall() {
     document.getElementById("uninst-cancel").disabled = true;
     document.getElementById("uninst-confirm").disabled = true;
-    document.getElementById("uninst-status").textContent = "Servis durduruluyor ve kayıtlar temizleniyor...";
+    document.getElementById("uninst-status").textContent = "Stopping service and cleaning up files...";
     await pywebview.api.perform_uninstall();
     pywebview.api.close_app();
   }
@@ -1113,7 +1113,7 @@ if __name__ == "__main__":
     except Exception:
         pass
     win = webview.create_window(
-        "CLIP Kaldır" if uninstall else "CLIP Kurulumu",
+        "Uninstall CLIP" if uninstall else "CLIP Setup",
         html=INSTALLER_HTML,
         js_api=api,
         width=w,
