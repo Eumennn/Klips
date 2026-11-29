@@ -109,8 +109,8 @@ def open_chromium_extensions():
             ).lower()
             for proc_name, exe, ext_url in candidates:
                 if proc_name != "msedge.exe" and f'"{proc_name}"' in tasks_out and exe and os.path.exists(exe):
-                    subprocess.Popen([exe, ext_url])
-                    return True
+                    subprocess.Popen([exe])
+                    return ext_url
         except Exception:
             pass
 
@@ -132,8 +132,8 @@ def open_chromium_extensions():
                     if exe and os.path.exists(exe):
                         base = os.path.basename(exe).lower()
                         if base in chromium_schemes:
-                            subprocess.Popen([exe, chromium_schemes[base]])
-                            return True
+                            subprocess.Popen([exe])
+                            return chromium_schemes[base]
                 except OSError:
                     pass
         except Exception:
@@ -143,8 +143,8 @@ def open_chromium_extensions():
         for _, exe, ext_url in candidates:
             if exe and os.path.exists(exe):
                 try:
-                    subprocess.Popen([exe, ext_url])
-                    return True
+                    subprocess.Popen([exe])
+                    return ext_url
                 except Exception:
                     pass
 
@@ -160,16 +160,16 @@ def open_chromium_extensions():
         for app_path, app_name, ext_url in mac_browsers:
             if os.path.exists(app_path):
                 try:
-                    subprocess.Popen(["open", "-a", app_name, ext_url])
-                    return True
+                    subprocess.Popen(["open", "-a", app_name])
+                    return ext_url
                 except Exception:
                     pass
 
     try:
-        webbrowser.open("chrome://extensions")
+        webbrowser.open("about:blank")
     except Exception:
         pass
-    return False
+    return "chrome://extensions"
 
 
 def copy_to_clipboard(text):
@@ -378,8 +378,9 @@ class InstallerAPI:
         return True
 
     def open_extensions(self, path):
-        copy_to_clipboard(path)
-        open_chromium_extensions()
+        ext_url = open_chromium_extensions()
+        copy_to_clipboard(ext_url)
+        return ext_url
 
     def start_install(self, opts):
         threading.Thread(target=self._install_worker, args=(opts,), daemon=True).start()
@@ -897,10 +898,11 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
             <div class="guide-step">3. <b>Paketlenmemiş Öğe Yükle</b>'ye basıp aşağıdaki klasörü seçin:</div>
             <div class="path-pill" id="ext-path-box"></div>
             <div class="guide-btns">
-              <button class="btn primary sm" onclick="openExt()">Eklentileri Aç</button>
+              <button class="btn primary sm" id="open-ext-btn" onclick="openExt()">Tarayıcıyı Aç &amp; Adresi Kopyala</button>
               <button class="btn sm" id="copy-btn" onclick="copyPath()">Yolu Kopyala</button>
               <button class="btn sm" onclick="openFolder()">Klasörü Aç</button>
             </div>
+            <div id="ext-hint" style="margin-top:8px; font-size:11.5px; color:var(--rose); display:none;"></div>
           </div>
           <div class="footnote" id="tray-note"></div>
         </div>
@@ -1062,7 +1064,14 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     setStep(3);
   };
 
-  function openExt() { pywebview.api.open_extensions(state.extDir); }
+  async function openExt() {
+    const extUrl = await pywebview.api.open_extensions(state.extDir);
+    const hint = document.getElementById("ext-hint");
+    if (hint && extUrl) {
+      hint.textContent = extUrl + " kopyalandı — adres çubuğuna Ctrl+V + Enter yapın.";
+      hint.style.display = "block";
+    }
+  }
   function openFolder() { pywebview.api.open_folder(state.extDir); }
   async function copyPath() {
     await pywebview.api.copy_path(state.extDir);
