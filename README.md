@@ -15,6 +15,18 @@ CLIP turns any YouTube Short, TikTok, Instagram Reel, or X video into a ready-to
 
 On Windows, you can pause, resume, or exit the service anytime from the system tray icon. On macOS, `CLIPHelper` runs silently in the background via LaunchAgent.
 
+### Windows SmartScreen & macOS Gatekeeper Notice
+
+Because CLIP is a free, open-source project and is not signed with a paid Microsoft/Apple code-signing certificate, your OS may show a standard warning on first launch:
+
+- **Windows ("Windows protected your PC" blue SmartScreen popup):**
+  1. Click **More info**.
+  2. Click **Run anyway** to launch `CLIP-Setup-Windows-v*.exe`.
+- **macOS ("cannot be opened because the developer cannot be verified" / Gatekeeper):**
+  1. Open the `.dmg` and drag **CLIP Setup** (or the app) out, then **Right-click (or Control-click) → Open** instead of double-clicking.
+  2. If macOS still blocks it, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+  3. *(Optional Terminal fallback if macOS marks an unsigned app as damaged)*: run `xattr -cr "/Applications/CLIP Kurulum.app"` (or the extracted `.app` path).
+
 ## How to Use
 
 - Click the **CLIP** button next to any video on YouTube Shorts, TikTok, Instagram Reels, or X.
