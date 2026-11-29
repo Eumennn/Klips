@@ -643,7 +643,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     flex-direction: column;
     overflow: hidden;
   }
-  .box-pad { padding: 24px 26px; flex: 1; display: flex; flex-direction: column; }
+  .box-pad { padding: 20px 24px; flex: 1; display: flex; flex-direction: column; }
 
   .lead { font-size: 15.5px; font-weight: 700; margin-bottom: 9px; }
   .desc { font-size: 13px; line-height: 1.6; color: var(--soft); margin-bottom: 18px; }
@@ -1103,7 +1103,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
 if __name__ == "__main__":
     uninstall = "--uninstall" in sys.argv
     api = InstallerAPI(None, uninstall_mode=uninstall)
-    w, h = (520, 330) if uninstall else (780, 560)
+    w, h = (520, 330) if uninstall else (780, 580)
     win_x, win_y = None, None
     try:
         if webview.screens:
