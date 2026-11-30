@@ -50,8 +50,7 @@
   width: 44px !important;
   height: 44px !important;
   border-radius: 50% !important;
-  background: #350842 !important;
-  background-color: #350842 !important;
+  background: linear-gradient(135deg, #3b1046, #9c3f82) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -66,8 +65,7 @@
 .clip-reels-action-wrapper:hover .clip-action-circle,
 .clip-shorts-action-wrapper:hover .clip-shorts-action-circle {
   transform: scale(1.1) !important;
-  background: #4d0d60 !important;
-  background-color: #4d0d60 !important;
+  background: linear-gradient(135deg, #4a1658, #b04b94) !important;
   box-shadow: 0 6px 20px rgba(53, 8, 66, 0.7) !important;
   color: #ffffff !important;
 }
@@ -155,8 +153,7 @@
 .clip-tiktok-bar-btn:hover .clip-tiktok-action-circle,
 .clip-tiktok-bar-btn:focus-visible .clip-tiktok-action-circle {
   transform: scale(1.08) !important;
-  background: #4d0d60 !important;
-  background-color: #4d0d60 !important;
+  background: linear-gradient(135deg, #4a1658, #b04b94) !important;
 }
 
 .clip-tiktok-bar-btn:focus-visible .clip-tiktok-action-circle {
@@ -213,8 +210,7 @@
   max-height: 20px !important;
   padding: 0 8px !important;
   border-radius: 10px !important;
-  background: #350842 !important;
-  background-color: #350842 !important;
+  background: linear-gradient(135deg, #3b1046, #9c3f82) !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -231,8 +227,7 @@
 
 .clip-x-action-wrapper:hover .clip-x-action-circle {
   transform: translateY(-0.5px) !important;
-  background: #4d0d60 !important;
-  background-color: #4d0d60 !important;
+  background: linear-gradient(135deg, #4a1658, #b04b94) !important;
   box-shadow: 0 2px 8px rgba(53, 8, 66, 0.6) !important;
   color: #ffffff !important;
 }
@@ -278,8 +273,7 @@
   min-width: 38px !important;
   min-height: 38px !important;
   border-radius: 50% !important;
-  background: #350842 !important;
-  background-color: #350842 !important;
+  background: linear-gradient(135deg, #3b1046, #9c3f82) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -294,8 +288,7 @@
 
 .clip-dm-video-wrapper:hover .clip-dm-action-circle {
   transform: scale(1.1) !important;
-  background: #4d0d60 !important;
-  background-color: #4d0d60 !important;
+  background: linear-gradient(135deg, #4a1658, #b04b94) !important;
   box-shadow: 0 6px 20px rgba(53, 8, 66, 0.85), 0 0 0 2px rgba(255, 255, 255, 0.45) !important;
   color: #ffffff !important;
   opacity: 1 !important;
@@ -310,129 +303,114 @@
 }
 
 /* --------------------------------------------------------------------------
-   2. Apple Dynamic Island Result Capsule (Top-Center - Zero Collisions)
+   2. Result capsule (top-center) — KLIPS design language: black glass, pill shape
    -------------------------------------------------------------------------- */
 .clip-portal-capsule {
   position: fixed !important;
-  top: 24px !important;
+  top: 20px !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
   z-index: 2147483647 !important;
   display: inline-flex !important;
   align-items: center !important;
-  gap: 10px !important;
-  padding: 8px 16px !important;
-  background: rgba(14, 18, 28, 0.95) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  border-radius: 9999px !important;
-  box-shadow: 0 20px 48px -8px rgba(0, 0, 0, 0.88), 0 0 24px rgba(99, 102, 241, 0.35) !important;
-  animation: clip-island-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  gap: 8px !important;
+  padding: 6px 6px 6px 14px !important;
+  background: rgba(14, 14, 16, 0.94) !important;
+  backdrop-filter: blur(24px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.85), 0 0 0 0.5px rgba(0, 0, 0, 0.6), 0 0 40px rgba(156, 63, 130, 0.22) !important;
+  animation: clip-island-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif !important;
   white-space: nowrap !important;
   pointer-events: auto !important;
+  color: #f5f5f7 !important;
 }
 
 @keyframes clip-island-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -24px) scale(0.92);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
-  }
+  from { opacity: 0; transform: translate(-50%, -18px) scale(0.94); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
 .clip-island-status {
   display: inline-flex !important;
   align-items: center !important;
   gap: 8px !important;
-  color: #34d399 !important;
+  color: #9ff0c4 !important;
   font-weight: 600 !important;
   font-size: 13px !important;
   letter-spacing: -0.01em !important;
 }
 
 .clip-island-error {
-  color: #fca5a5 !important;
+  color: #ffb4b4 !important;
   white-space: normal !important;
   max-width: min(520px, calc(100vw - 120px)) !important;
   line-height: 1.35 !important;
 }
 
 .clip-portal-capsule.clip-capsule-error {
-  border-color: rgba(248, 113, 113, 0.35) !important;
-  box-shadow: 0 20px 48px -8px rgba(0, 0, 0, 0.88), 0 0 24px rgba(239, 68, 68, 0.25) !important;
+  border-color: rgba(255, 107, 107, 0.35) !important;
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.85), 0 0 32px rgba(255, 107, 107, 0.18) !important;
 }
 
 .clip-island-divider {
   width: 1px !important;
   height: 18px !important;
-  background: rgba(255, 255, 255, 0.14) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
 }
 
 .clip-portal-drag-btn {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 8px !important;
-  padding: 6px 14px !important;
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.28), rgba(168, 85, 247, 0.32)) !important;
-  border: 1px solid rgba(168, 85, 247, 0.55) !important;
-  border-radius: 9999px !important;
+  gap: 6px !important;
+  height: 30px !important;
+  padding: 0 13px !important;
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: none !important;
+  border-radius: 999px !important;
   cursor: grab !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  color: #ffffff !important;
   font-size: 12px !important;
   font-weight: 600 !important;
   user-select: none !important;
+  transition: background 0.15s ease, transform 0.1s ease !important;
 }
 
-.clip-portal-drag-btn:hover {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.45), rgba(168, 85, 247, 0.5)) !important;
-  border-color: rgba(168, 85, 247, 0.95) !important;
-  transform: translateY(-1px) !important;
-  box-shadow: 0 4px 14px rgba(168, 85, 247, 0.4) !important;
-}
+.clip-portal-drag-btn:hover { background: #e8e8ed !important; }
 
 .clip-portal-drag-btn:active,
 .clip-portal-drag-btn.dragging {
   cursor: grabbing !important;
   opacity: 0.6 !important;
-  transform: scale(0.96) !important;
+  transform: scale(0.97) !important;
 }
 
 .clip-portal-icon-btn {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  width: 28px !important;
-  height: 28px !important;
+  width: 30px !important;
+  height: 30px !important;
   border-radius: 50% !important;
   background: rgba(255, 255, 255, 0.08) !important;
-  color: #e2e8f0 !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #f5f5f7 !important;
+  border: none !important;
   cursor: pointer !important;
-  transition: all 0.18s ease !important;
   padding: 0 !important;
+  transition: background 0.15s ease !important;
 }
 
-.clip-portal-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.22) !important;
-  color: #ffffff !important;
-  transform: translateY(-1px) scale(1.06) !important;
-}
+.clip-portal-icon-btn:hover { background: rgba(255, 255, 255, 0.16) !important; }
 
 .clip-portal-close-btn:hover {
-  background: rgba(239, 68, 68, 0.28) !important;
-  color: #fca5a5 !important;
-  border-color: rgba(239, 68, 68, 0.45) !important;
+  background: rgba(255, 107, 107, 0.22) !important;
+  color: #ffb4b4 !important;
 }
 
 /* ==========================================================================
-   YouTube Horizontal Video Native Action Button & Compact Trimmer Flyout
-   Birebir YouTube like button stili — aynı boyut, rounding ve bounds
+   YouTube long-video "Klip Al" button + trimmer panel (KLIPS design language)
    ========================================================================== */
 .clip-yt-watch-btn-wrapper {
   display: inline-flex !important;
@@ -445,26 +423,16 @@
   order: -1 !important;
 }
 
-/* YouTube'un kendi like-button segmented pill stili ile tam eşleşme (#350842) */
 .clip-yt-watch-btn,
-button.clip-yt-watch-btn,
-div.clip-yt-watch-btn-wrapper button {
+button.clip-yt-watch-btn {
   height: 36px !important;
-  min-height: 36px !important;
-  max-height: 36px !important;
-  padding: 0 16px !important;
+  padding: 0 16px 0 12px !important;
   border-radius: 18px !important;
-  background: #350842 !important;
-  background-color: #350842 !important;
+  background: linear-gradient(135deg, #3b1046, #9c3f82) !important;
   color: #ffffff !important;
-  fill: #ffffff !important;
   border: none !important;
-  border-width: 0 !important;
-  border-style: none !important;
   outline: none !important;
-  box-shadow: 0 1px 4px rgba(53, 8, 66, 0.4) !important;
-  -webkit-appearance: none !important;
-  appearance: none !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -475,42 +443,19 @@ div.clip-yt-watch-btn-wrapper button {
   cursor: pointer !important;
   user-select: none !important;
   box-sizing: border-box !important;
-  transition: all 0.18s ease !important;
-  letter-spacing: 0 !important;
-  text-transform: none !important;
   white-space: nowrap !important;
-  vertical-align: middle !important;
+  transition: filter 0.15s ease, transform 0.1s ease !important;
 }
 
-/* YouTube dark mode & theater ortamında */
-html[dark] .clip-yt-watch-btn,
-html[dark] button.clip-yt-watch-btn,
-ytd-watch-flexy[theater] .clip-yt-watch-btn {
-  background: #350842 !important;
-  background-color: #350842 !important;
-  color: #ffffff !important;
+.clip-yt-watch-btn:hover { filter: brightness(1.15) !important; }
+.clip-yt-watch-btn:active { transform: scale(0.97) !important; }
+
+.clip-yt-watch-btn.active {
+  background: #ffffff !important;
+  color: #000000 !important;
 }
 
-.clip-yt-watch-btn:hover,
-button.clip-yt-watch-btn:hover,
-div.clip-yt-watch-btn-wrapper button:hover {
-  background: #4d0d60 !important;
-  background-color: #4d0d60 !important;
-  color: #ffffff !important;
-  box-shadow: 0 2px 8px rgba(53, 8, 66, 0.6) !important;
-}
-
-.clip-yt-watch-btn.active,
-button.clip-yt-watch-btn.active {
-  background: #6b1485 !important;
-  background-color: #6b1485 !important;
-  color: #ffffff !important;
-}
-
-.clip-yt-watch-btn.clip-paused {
-  opacity: 0.45 !important;
-  filter: grayscale(1) !important;
-}
+.clip-yt-watch-btn.clip-paused { opacity: 0.45 !important; filter: grayscale(1) !important; }
 
 .clip-yt-watch-icon {
   display: inline-flex !important;
@@ -518,242 +463,162 @@ button.clip-yt-watch-btn.active {
   justify-content: center !important;
   width: 18px !important;
   height: 18px !important;
-  color: #f3e8ff !important;
+  color: currentColor !important;
   flex-shrink: 0 !important;
 }
 
-.clip-yt-watch-label {
-  font-size: 14px !important;
-  font-weight: 500 !important;
-  line-height: 1 !important;
-  color: inherit !important;
-}
+.clip-yt-watch-label { font-size: 14px !important; font-weight: 500 !important; line-height: 1 !important; color: inherit !important; }
 
-/* Horizontal Bottom Dock Trimmer Panel (Inter Font & #350842 Theme) */
+/* ---- Trimmer panel ---- */
 .clip-yt-flyout-panel {
   position: fixed !important;
-  bottom: 28px !important;
+  bottom: 24px !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
-  width: 640px !important;
-  max-width: calc(100vw - 32px) !important;
-  background: rgba(15, 17, 24, 0.96) !important;
-  backdrop-filter: blur(28px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  border-radius: 20px !important;
-  padding: 14px 18px !important;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 40px rgba(53, 8, 66, 0.5) !important;
+  width: 600px !important;
+  max-width: calc(100vw - 24px) !important;
+  background: rgba(14, 14, 16, 0.95) !important;
+  backdrop-filter: blur(28px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(160%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 22px !important;
+  padding: 14px !important;
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.9), 0 0 0 0.5px rgba(0, 0, 0, 0.6), 0 0 50px rgba(156, 63, 130, 0.2) !important;
   z-index: 2147483647 !important;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-  color: #f8fafc !important;
+  color: #f5f5f7 !important;
   box-sizing: border-box !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 10px !important;
-  animation: clipFlyoutIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  animation: clipFlyoutIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 .clip-yt-flyout-panel,
 .clip-yt-flyout-panel * {
   box-sizing: border-box !important;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif !important;
 }
 
 @keyframes clipFlyoutIn {
-  from { opacity: 0; transform: translate(-50%, 20px) scale(0.96); }
+  from { opacity: 0; transform: translate(-50%, 16px) scale(0.97); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
-/* Row 1: Top row */
 .clip-flyout-top-row {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
   flex-wrap: wrap !important;
-  gap: 8px 12px !important;
+  gap: 8px 10px !important;
 }
 
-/* Narrow windows: stack the time inputs and put the submit button on its own row */
-@media (max-width: 680px) {
-  .clip-flyout-main-row {
-    grid-template-columns: 1fr 1fr !important;
-  }
-  .clip-flyout-submit-btn {
-    grid-column: 1 / -1 !important;
-    width: 100% !important;
-  }
-  .clip-flyout-bottom-row {
-    flex-direction: column !important;
-    align-items: flex-start !important;
-    gap: 4px !important;
-  }
-}
-
-@media (max-width: 460px) {
-  .clip-flyout-main-row {
-    grid-template-columns: 1fr !important;
-  }
-}
-
-.clip-flyout-brand {
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-}
+.clip-flyout-brand { display: flex !important; align-items: center !important; gap: 8px !important; }
 
 .clip-flyout-icon {
-  display: flex !important;
-  align-items: center !important;
-  color: #e9d5ff !important;
-}
-
-.clip-flyout-title {
-  font-size: 13.5px !important;
-  font-weight: 700 !important;
-  color: #ffffff !important;
-  letter-spacing: -0.01em !important;
-}
-
-.clip-flyout-time-tag {
-  font-size: 11.5px !important;
-  font-family: 'Inter', monospace !important;
-  font-weight: 600 !important;
-  color: #e9d5ff !important;
-  background: rgba(53, 8, 66, 0.6) !important;
-  border: 1px solid rgba(107, 20, 133, 0.5) !important;
-  padding: 2px 7px !important;
-  border-radius: 6px !important;
-}
-
-/* MP4 / MP3 Segmented Control for YouTube Trimmer Flyout */
-.clip-flyout-format-wrap {
-  display: flex !important;
-  align-items: center !important;
-  gap: 5px !important;
-}
-
-.clip-format-segmented {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 8px !important;
   display: inline-flex !important;
   align-items: center !important;
-  background: rgba(255, 255, 255, 0.05) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: 9px !important;
-  padding: 2px !important;
-  gap: 2px !important;
+  justify-content: center !important;
+  background: linear-gradient(135deg, #3b1046, #9c3f82) !important;
+  color: #ffffff !important;
 }
 
-.clip-format-pill {
-  padding: 3px 9px !important;
+.clip-flyout-icon svg { width: 14px !important; height: 14px !important; }
+
+.clip-flyout-title { font-size: 14px !important; font-weight: 700 !important; color: #ffffff !important; letter-spacing: -0.015em !important; }
+
+.clip-flyout-time-tag {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: #f5f5f7 !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  padding: 3px 8px !important;
+  border-radius: 7px !important;
+}
+
+.clip-flyout-format-wrap { display: flex !important; align-items: center !important; }
+
+/* Segmented controls: white = active (same as the website and popup) */
+.clip-format-segmented,
+.clip-flyout-presets-wrap {
+  display: inline-flex !important;
+  align-items: center !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: none !important;
+  border-radius: 10px !important;
+  padding: 3px !important;
+  gap: 3px !important;
+}
+
+.clip-format-pill,
+.clip-preset-pill {
+  height: 26px !important;
+  padding: 0 11px !important;
   background: transparent !important;
   border: none !important;
-  border-radius: 7px !important;
-  color: #94a3b8 !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.02em !important;
+  border-radius: 8px !important;
+  color: #a1a1a6 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
   cursor: pointer !important;
-  transition: all 0.16s ease !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
   user-select: none !important;
-  line-height: 1.2 !important;
   outline: none !important;
+  box-shadow: none !important;
 }
 
-.clip-format-pill:hover {
-  color: #ffffff !important;
-  background: rgba(255, 255, 255, 0.06) !important;
-}
+.clip-format-pill:hover,
+.clip-preset-pill:hover { color: #ffffff !important; }
 
-.clip-format-pill.active {
-  background: linear-gradient(135deg, #4d0d60 0%, #350842 100%) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(140, 31, 175, 0.6) !important;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35), 0 0 10px rgba(140, 31, 175, 0.3) !important;
-}
-
-.clip-fmt-tag-mp4 {
-  font-size: 10.5px !important;
-  font-weight: 700 !important;
-  color: #a855f7 !important;
-  background: rgba(168, 85, 247, 0.14) !important;
-  border: 1px solid rgba(168, 85, 247, 0.3) !important;
-  padding: 1px 6px !important;
-  border-radius: 5px !important;
-  margin-left: 4px !important;
-}
-
-.clip-fmt-tag-mp3 {
-  font-size: 10.5px !important;
-  font-weight: 700 !important;
-  color: #38bdf8 !important;
-  background: rgba(56, 189, 248, 0.14) !important;
-  border: 1px solid rgba(56, 189, 248, 0.3) !important;
-  padding: 1px 6px !important;
-  border-radius: 5px !important;
-  margin-left: 4px !important;
-}
-
-.clip-flyout-presets-wrap {
-  display: flex !important;
-  align-items: center !important;
-  gap: 5px !important;
+.clip-format-pill.active,
+.clip-preset-pill.active {
+  background: #ffffff !important;
+  color: #000000 !important;
 }
 
 .clip-presets-title {
   font-size: 11px !important;
-  color: #94a3b8 !important;
+  color: #6e6e73 !important;
   font-weight: 600 !important;
-  margin-right: 2px !important;
+  padding: 0 4px 0 6px !important;
 }
 
-.clip-preset-pill {
-  padding: 4px 10px !important;
-  background: rgba(255, 255, 255, 0.05) !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  border-radius: 8px !important;
-  color: #cbd5e1 !important;
-  font-size: 11.5px !important;
-  font-weight: 600 !important;
-  cursor: pointer !important;
-  transition: all 0.15s ease !important;
-  user-select: none !important;
-}
-
-.clip-preset-pill:hover {
-  background: rgba(53, 8, 66, 0.5) !important;
-  border-color: rgba(107, 20, 133, 0.6) !important;
-  color: #ffffff !important;
-}
-
-.clip-preset-pill.active {
-  background: #350842 !important;
-  border-color: #8c1faf !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 10px rgba(53, 8, 66, 0.5) !important;
+.clip-fmt-tag-mp4,
+.clip-fmt-tag-mp3 {
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  padding: 2px 7px !important;
+  border-radius: 6px !important;
+  margin-left: 4px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: none !important;
+  color: #f5f5f7 !important;
 }
 
 .clip-flyout-close {
-  background: none !important;
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, 0.07) !important;
   border: none !important;
-  color: #94a3b8 !important;
-  font-size: 14px !important;
+  color: #a1a1a6 !important;
+  font-size: 12px !important;
   cursor: pointer !important;
-  padding: 3px 6px !important;
-  border-radius: 6px !important;
-  transition: all 0.15s ease !important;
   line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
 }
 
-.clip-flyout-close:hover {
-  color: #fff !important;
-  background: rgba(255, 255, 255, 0.1) !important;
-}
+.clip-flyout-close:hover { color: #ffffff !important; background: rgba(255, 255, 255, 0.15) !important; }
 
-/* Row 2: Main Controls Horizontal Row */
 .clip-flyout-main-row {
   display: grid !important;
   grid-template-columns: 1fr 1fr auto !important;
-  gap: 10px !important;
+  gap: 8px !important;
   align-items: center !important;
   width: 100% !important;
 }
@@ -761,26 +626,26 @@ button.clip-yt-watch-btn.active {
 .clip-time-pill-group {
   display: flex !important;
   align-items: center !important;
-  background: rgba(255, 255, 255, 0.04) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  height: 42px !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
   border-radius: 12px !important;
-  padding: 3px 4px 3px 10px !important;
-  gap: 8px !important;
-  transition: all 0.15s ease !important;
+  padding: 0 5px 0 11px !important;
+  gap: 6px !important;
   min-width: 0 !important;
+  transition: border-color 0.15s ease, background 0.15s ease !important;
 }
 
 .clip-time-pill-group:focus-within {
-  border-color: #8c1faf !important;
-  background: rgba(53, 8, 66, 0.35) !important;
-  box-shadow: 0 0 0 3px rgba(53, 8, 66, 0.35) !important;
+  border-color: rgba(232, 184, 216, 0.5) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
 }
 
 .clip-time-tag {
   font-size: 9.5px !important;
   font-weight: 700 !important;
-  color: #94a3b8 !important;
-  letter-spacing: 0.05em !important;
+  color: #6e6e73 !important;
+  letter-spacing: 0.06em !important;
   text-transform: uppercase !important;
   white-space: nowrap !important;
   flex-shrink: 0 !important;
@@ -795,89 +660,78 @@ button.clip-yt-watch-btn.active {
   border: none !important;
   outline: none !important;
   color: #ffffff !important;
-  font-family: 'Inter', monospace !important;
-  font-size: 13.5px !important;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+  font-size: 14px !important;
   font-weight: 700 !important;
   text-align: center !important;
-  padding: 0 4px !important;
+  padding: 0 2px !important;
 }
 
 .clip-time-snap-btn {
   height: 28px !important;
   padding: 0 10px !important;
-  background: rgba(53, 8, 66, 0.6) !important;
-  border: 1px solid rgba(107, 20, 133, 0.45) !important;
-  border-radius: 8px !important;
-  color: #f3e8ff !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  color: #f5f5f7 !important;
   font-size: 11px !important;
   font-weight: 600 !important;
   cursor: pointer !important;
   white-space: nowrap !important;
   flex-shrink: 0 !important;
-  transition: all 0.15s ease !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
   user-select: none !important;
 }
 
-.clip-time-snap-btn:hover {
-  background: #350842 !important;
-  color: #ffffff !important;
-  border-color: #8c1faf !important;
-}
+.clip-time-snap-btn:hover { background: rgba(255, 255, 255, 0.16) !important; }
 
 .clip-flyout-submit-btn {
-  height: 40px !important;
-  padding: 0 20px !important;
-  background: linear-gradient(135deg, #350842 0%, #5d0f73 100%) !important;
+  height: 42px !important;
+  padding: 0 18px !important;
+  background: #ffffff !important;
   border: none !important;
-  border-radius: 12px !important;
-  color: #ffffff !important;
+  border-radius: 999px !important;
+  color: #000000 !important;
   font-size: 13.5px !important;
-  font-weight: 600 !important;
+  font-weight: 650 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   gap: 7px !important;
   cursor: pointer !important;
   white-space: nowrap !important;
-  box-shadow: 0 4px 16px rgba(53, 8, 66, 0.45) !important;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  box-shadow: none !important;
+  transition: background 0.15s ease, transform 0.1s ease !important;
   user-select: none !important;
   flex-shrink: 0 !important;
 }
 
-.clip-flyout-submit-btn:hover {
-  background: linear-gradient(135deg, #440b54 0%, #6b1485 100%) !important;
-  transform: translateY(-1px) !important;
-  box-shadow: 0 6px 22px rgba(53, 8, 66, 0.6) !important;
-}
+.clip-flyout-submit-btn:hover { background: #e8e8ed !important; }
+.clip-flyout-submit-btn:active { transform: scale(0.97) !important; }
+.clip-flyout-submit-btn:disabled { opacity: 0.6 !important; cursor: default !important; }
+.clip-flyout-submit-btn .clip-ext-spinner { border-color: rgba(0, 0, 0, 0.15) !important; border-top-color: #000 !important; }
 
-.clip-flyout-submit-btn:active {
-  transform: translateY(0) !important;
-}
-
-/* Row 3: Bottom info */
 .clip-flyout-bottom-row {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  font-size: 11px !important;
-  color: #94a3b8 !important;
-  padding: 0 2px !important;
+  font-size: 11.5px !important;
+  color: #a1a1a6 !important;
+  padding: 0 4px !important;
 }
 
-.clip-flyout-bottom-row strong {
-  color: #ffffff !important;
+.clip-flyout-bottom-row strong { color: #ffffff !important; }
+
+.clip-summary-compat { color: #6e6e73 !important; font-size: 11px !important; font-weight: 500 !important; }
+
+@media (max-width: 680px) {
+  .clip-flyout-main-row { grid-template-columns: 1fr 1fr !important; }
+  .clip-flyout-submit-btn { grid-column: 1 / -1 !important; width: 100% !important; }
+  .clip-flyout-bottom-row { flex-direction: column !important; align-items: flex-start !important; gap: 4px !important; }
 }
 
-.clip-summary-compat {
-  color: #34d399 !important;
-  font-size: 11px !important;
-  font-weight: 500 !important;
+@media (max-width: 460px) {
+  .clip-flyout-main-row { grid-template-columns: 1fr !important; }
 }
-
 /* --------------------------------------------------------------------------
    4. Micro Animations
    -------------------------------------------------------------------------- */

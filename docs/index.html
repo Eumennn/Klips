@@ -33,6 +33,7 @@
     --blue-2: #d07bb5;
     --orange: #3b1046; /* brand deep */
     --mint: #32d583;
+    --rose: #e8b8d8;
     --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter Tight", "Inter", "Segoe UI", sans-serif;
     --text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -313,6 +314,148 @@
   .rv { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
   .rv.in { opacity: 1; transform: none; }
 
+  /* ===== Interactive pieces ===== */
+  .try { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; font-size: 13.5px; color: var(--ink-2); text-align: center; }
+  .try b { color: var(--ink); }
+  .try-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 0 rgba(50,213,131,0.6); animation: tryPulse 2s ease-out infinite; }
+  @keyframes tryPulse { to { box-shadow: 0 0 0 8px rgba(50,213,131,0); } }
+
+  .stats { margin-top: clamp(40px, 6vw, 64px); display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; background: var(--card); }
+  .stats > div { padding: 22px 22px 20px; display: flex; flex-direction: column; gap: 4px; border-left: 1px solid var(--line); }
+  .stats > div:first-child { border-left: none; }
+  .stats b { font: 700 clamp(26px, 3vw, 34px)/1 var(--display); letter-spacing: -0.035em; background: linear-gradient(120deg, #fff 30%, var(--rose)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stats span { font-size: 13px; color: var(--ink-2); }
+
+  .split-head { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px 48px; align-items: end; margin-bottom: clamp(36px, 5vw, 56px); }
+  .split-head .h2 { margin-top: 12px; }
+  .plat-tag { align-self: flex-start; font: 600 11.5px var(--mono); color: var(--rose); padding: 3px 9px; border-radius: 999px; background: rgba(156,63,130,0.14); border: 1px solid rgba(156,63,130,0.3); }
+
+  button.rail-b { cursor: pointer; transition: transform .12s ease, background .15s ease; }
+  button.rail-b:active { transform: scale(0.92); }
+  .js-like[aria-pressed="true"] { color: #ff5c8a; }
+  .rail-b.js-like[aria-pressed="true"] { background: rgba(255,92,138,0.16); }
+  .js-copy.is-busy svg { animation: spin .8s linear infinite; }
+  .js-copy.is-done { background: var(--mint) !important; box-shadow: 0 8px 24px rgba(50,213,131,0.4) !important; }
+  .js-copy.is-done::after { display: none; }
+
+  .chat-log { display: flex; flex-direction: column; gap: 14px; max-height: 300px; overflow-y: auto; padding-right: 4px; flex: 1; }
+  .chat-log::-webkit-scrollbar { width: 6px; } .chat-log::-webkit-scrollbar-thumb { background: #2a2a2e; border-radius: 6px; }
+  .msg.new { animation: slide .35s ease; }
+  .chat.drop-ok { box-shadow: inset 0 0 0 2px var(--rose); }
+  .audio-pill { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; padding: 8px 12px; border-radius: 12px; background: rgba(156,63,130,0.18); font: 600 12px var(--mono); color: var(--rose); }
+  .composer { margin-top: auto; height: auto; padding: 4px 4px 4px 12px; gap: 8px; }
+  .composer input { flex: 1; min-width: 0; height: 32px; background: transparent; border: none; outline: none; color: var(--ink); font: 13px var(--text); }
+  .composer input::placeholder { color: var(--ink-3); }
+  .paste-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 6px; border-radius: 999px; border: none; background: #fff; color: #000; font: 600 12.5px var(--text); cursor: pointer; white-space: nowrap; }
+  .paste-btn .k { background: rgba(0,0,0,0.08); border-color: rgba(0,0,0,0.1); color: #000; }
+  .paste-btn:hover { background: #e8e8ed; }
+
+  .wiz-step { width: 100%; border: none; background: none; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+  .wiz-step:hover { color: var(--ink); }
+  .wiz-pane { display: flex; flex-direction: column; gap: 10px; }
+  .wiz-pane[hidden] { display: none; }
+  .wiz-note { font-size: 12px; color: var(--ink-3); }
+  .wiz-choice { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 11px 12px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); color: var(--ink-2); font: 12.5px var(--text); cursor: pointer; }
+  .wiz-choice b { color: var(--ink); }
+  .wiz-choice .radio { width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; border: 2px solid #4a4258; flex-shrink: 0; position: relative; }
+  .wiz-choice.on { border-color: rgba(232,184,216,0.5); background: rgba(156,63,130,0.14); }
+  .wiz-choice.on .radio { border-color: var(--rose); }
+  .wiz-choice.on .radio::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: var(--rose); }
+  .rec { font-size: 10.5px; font-weight: 700; color: var(--mint); background: rgba(50,213,131,0.12); padding: 1px 7px; border-radius: 999px; margin-left: 4px; }
+  .wiz-opt { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
+  .wiz-opt span { flex: 1; } .wiz-opt b { color: var(--ink); }
+  .wiz-opt input { position: absolute; opacity: 0; pointer-events: none; }
+  .wiz-opt .sw { width: 36px; height: 20px; border-radius: 999px; background: #2a2a2e; position: relative; flex-shrink: 0; transition: background .15s; }
+  .wiz-opt .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .wiz-opt input:checked + .sw { background: var(--blue); }
+  .wiz-opt input:checked + .sw::after { transform: translateX(16px); }
+  .wiz-opt input:focus-visible + .sw { outline: 2px solid var(--rose); outline-offset: 2px; }
+  .wiz-prog { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.06); overflow: hidden; }
+  .wiz-prog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--orange), var(--blue), var(--rose)); transition: width .3s ease; }
+  .wiz-log { height: 120px; overflow: hidden; padding: 10px 12px; border-radius: 10px; background: #050505; border: 1px solid var(--line); font: 11px/1.7 var(--mono); color: var(--ink-2); }
+  .wiz-btn { border: none; cursor: pointer; font: 600 12px var(--text); color: var(--ink); }
+  .wiz-btn:disabled { opacity: 0.35; cursor: default; }
+  .wiz-btn.p:hover:not(:disabled) { background: #e8e8ed; }
+  .mini-btn { height: 22px; padding: 0 9px; border-radius: 999px; border: none; background: rgba(255,255,255,0.1); color: var(--ink); font: 600 11px var(--text); cursor: pointer; vertical-align: middle; margin-left: 4px; }
+  .mini-btn:hover { background: rgba(255,255,255,0.18); }
+
+  .yt-screen { aspect-ratio: 21/8; border-radius: 10px; background: linear-gradient(135deg, #2a1438, #0d0f1f 50%, #3b1430); position: relative; }
+  .yt-screen span { position: absolute; left: 10px; bottom: 8px; font: 600 11px var(--mono); background: rgba(0,0,0,0.55); padding: 2px 7px; border-radius: 5px; }
+  button.yt-pill { border: none; color: var(--ink); cursor: pointer; font: 600 13px var(--text); }
+  button.yt-pill:hover { filter: brightness(1.15); }
+  .tw-like { display: inline-flex; align-items: center; gap: 5px; border: none; background: none; color: #71767b; cursor: pointer; font: 12px var(--text); padding: 0; }
+  button.pill { border: none; cursor: pointer; font-family: var(--text); }
+  .flash { animation: flash 1.2s ease; }
+  @keyframes flash { 0%, 100% { box-shadow: 0 30px 70px rgba(0,0,0,0.7); } 30% { box-shadow: 0 0 0 3px var(--rose), 0 30px 70px rgba(0,0,0,0.7); } }
+
+  .fly-ic { width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--orange), var(--blue)); color: #fff; }
+  .seg.presets { margin-left: auto; }
+  .presets button { border: none; }
+  .scrub { cursor: crosshair; touch-action: none; user-select: none; }
+  .scrub .sel { transition: none; }
+  .playhead { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,0.7); pointer-events: none; }
+  .tbox { cursor: text; padding-right: 5px; }
+  .tbox input { width: 58px; margin-left: auto; background: transparent; border: none; outline: none; color: #fff; font: 700 13.5px var(--mono); text-align: right; }
+  .tbox:focus-within { border-color: rgba(232,184,216,0.5); }
+  .tbox.bad { border-color: rgba(255,107,107,0.7); }
+  .snap { height: 24px; padding: 0 9px; border-radius: 999px; border: none; background: rgba(255,255,255,0.08); color: var(--ink); font: 600 11px var(--text); cursor: pointer; letter-spacing: 0; }
+  .snap:hover { background: rgba(255,255,255,0.16); }
+  button.fly-go { border: none; cursor: pointer; font-family: var(--text); }
+  button.fly-go:hover { background: #e8e8ed; }
+  button.fly-go:disabled { opacity: 0.6; cursor: default; }
+  .fly-foot { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; color: var(--ink-3); }
+  .fly-foot .err { color: #ff8a8a; }
+
+  button.ib { border: none; cursor: pointer; padding: 0; }
+  button.ib:hover { background: rgba(255,255,255,0.18); }
+  .island .drag { cursor: grab; user-select: none; }
+
+  .pop { width: min(360px, 100%); border-radius: 22px; background: #000; border: 1px solid var(--line-2); box-shadow: 0 40px 90px rgba(0,0,0,0.7); padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    background-image: radial-gradient(90% 50% at 50% -10%, rgba(156,63,130,0.25), transparent 70%); }
+  .pop-h { display: flex; align-items: center; gap: 8px; padding: 2px 4px 2px; }
+  .pop-h b { font: 700 15px var(--display); letter-spacing: -0.02em; }
+  .pop-h .ver { font: 600 10.5px var(--mono); color: var(--ink-3); background: rgba(255,255,255,0.05); padding: 2px 6px; border-radius: 6px; }
+  .pop-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .pop-input { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 5px 0 10px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--line); }
+  .pop-input:focus-within { border-color: rgba(232,184,216,0.45); }
+  .pop-input input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: var(--ink); font: 13px var(--text); }
+  .pop-input input::placeholder { color: var(--ink-3); }
+  .pop-input .k { cursor: pointer; }
+  .pop-plat { width: 20px; text-align: center; font-size: 13px; }
+  .pop-hint { font-size: 11.5px; color: var(--ink-3); padding: 0 2px; }
+  .pop-hint.ok { color: var(--mint); } .pop-hint.bad { color: #ff8a8a; }
+  .pop-row-h { display: flex; align-items: center; justify-content: space-between; }
+  button.row { width: 100%; border: 1px solid transparent; text-align: left; cursor: pointer; font: 12.5px var(--text); }
+  button.row:hover { border-color: var(--line-2); color: var(--ink); }
+  button.row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { font-size: 12px; color: var(--ink-3); padding: 6px 2px; }
+  .shake { animation: shake .3s ease; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+  /* Global toast — the same capsule the extension shows */
+  .toast { position: fixed; left: 50%; top: 74px; transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 14px; border-radius: 999px; background: rgba(14,14,16,0.95); border: 1px solid var(--line-2); box-shadow: 0 24px 60px -12px rgba(0,0,0,0.85), 0 0 40px rgba(156,63,130,0.25); backdrop-filter: blur(20px); font-size: 13px; font-weight: 600; color: #9ff0c4; animation: toastIn .3s cubic-bezier(.16,1,.3,1); }
+  .toast[hidden] { display: none; }
+  .toast.err { color: #ffb4b4; }
+  .toast .t-msg { white-space: normal; line-height: 1.35; }
+  .toast .t-act { height: 28px; padding: 0 12px; border-radius: 999px; border: none; background: #fff; color: #000; font: 600 12px var(--text); cursor: pointer; white-space: nowrap; }
+  .toast .t-x { width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(255,255,255,0.08); color: var(--ink); cursor: pointer; flex-shrink: 0; }
+  @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -12px) scale(0.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+
+  @media (max-width: 900px) {
+    .split-head { grid-template-columns: 1fr; align-items: start; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats > div:nth-child(3) { border-left: none; }
+    .stats > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  }
+  @media (max-width: 720px) {
+    .seg.presets { margin-left: 0; }
+    #trim .fly-main { grid-template-columns: 1fr; }
+    .tbox input { flex: 1; width: auto; min-width: 0; }
+    .paste-btn { padding: 0 10px 0 6px; }
+    .paste-btn .label-long { display: none; }
+    .toast { top: 66px; border-radius: 18px; }
+  }
+
   @media (max-width: 900px) {
     .app { grid-template-columns: 1fr; }
     .side { border-left: none; border-top: 1px solid rgba(255,255,255,0.06); }
@@ -377,62 +520,65 @@
   </div>
 
   <div class="wrap hero-shot rv">
+    <p class="try"><span class="try-dot"></span>Try it: press the <b>KLIPS</b> button on the video, then hit <span class="k js-paste">Ctrl+V</span> anywhere on this page.</p>
     <div class="win">
       <div class="win-bar"><span class="tl"><i></i><i></i><i></i></span><span class="url">tiktok.com/@creator/video/7284…</span></div>
       <div class="app">
         <div class="stage">
-          <div class="phone"><div class="play"><svg width="34" height="34" style="color:rgba(255,255,255,.9)"><use href="#g-play"/></svg></div><div class="cap"><b>@creator</b>golden hour drive #fyp</div></div>
+          <div class="phone" id="hero-phone"><div class="play"><svg width="34" height="34" style="color:rgba(255,255,255,.9)"><use href="#g-play"/></svg></div><div class="cap"><b>@creator</b>golden hour drive #fyp</div></div>
           <div class="rail">
-            <div class="rail-it"><button type="button" class="rail-b klips" id="demo-btn" aria-label="Try it: copy this video with KLIPS"><svg width="19" height="19"><use href="#g-klips"/></svg></button>KLIPS</div>
-            <div class="rail-it"><span class="rail-b"><svg width="19" height="19"><use href="#g-heart"/></svg></span>48.2K</div>
-            <div class="rail-it"><span class="rail-b"><svg width="19" height="19"><use href="#g-bubble"/></svg></span>912</div>
-            <div class="rail-it"><span class="rail-b"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4l7 7-7 7"/><path d="M21 11H9a6 6 0 0 0-6 6v2"/></svg></span>Share</div>
+            <div class="rail-it"><button type="button" class="rail-b klips js-copy" data-src="tiktok" data-dur="0:14" id="demo-btn" aria-label="Copy this video with KLIPS"><svg width="19" height="19"><use href="#g-klips"/></svg></button>KLIPS</div>
+            <div class="rail-it"><button type="button" class="rail-b js-like" data-count="48200" aria-label="Like" aria-pressed="false"><svg width="19" height="19"><use href="#g-heart"/></svg></button><span class="js-count">48.2K</span></div>
+            <div class="rail-it"><span class="rail-b" aria-hidden="true"><svg width="19" height="19"><use href="#g-bubble"/></svg></span>912</div>
           </div>
           <div class="timeline" aria-hidden="true">
-            <div class="tl-row">H.264<div class="tl-track"><div class="tl-fill blue" id="tl-blue">Converting · fast-start</div><div class="tl-head" id="tl-head"></div></div></div>
+            <div class="tl-row"><span class="js-tl-label">H.264</span><div class="tl-track"><div class="tl-fill blue" id="tl-blue">Waiting for a click</div><div class="tl-head" id="tl-head"></div></div></div>
             <div class="tl-row">AAC&nbsp;&nbsp;<div class="tl-track"><div class="tl-fill orange">Audio · 0:14</div></div></div>
           </div>
         </div>
         <aside class="side">
           <div class="side-h"><span>KLIPS</span><span class="dot-ok">Ready</span></div>
-          <div class="seg"><span class="on">MP4 Video</span><span>MP3 Audio</span></div>
-          <div class="status" id="demo-status" role="status" aria-live="polite">Click KLIPS on the video</div>
+          <div class="seg" role="group" aria-label="Format"><button type="button" data-hero-fmt="mp4" aria-pressed="true">MP4 Video</button><button type="button" data-hero-fmt="mp3" aria-pressed="false">MP3 Audio</button></div>
+          <div class="status" id="demo-status" role="status" aria-live="polite">Press KLIPS on the video</div>
           <div class="lbl">Recent clips</div>
-          <div class="stack" style="gap:6px" id="demo-hist">
-            <div class="row"><span>reels — 0:22</span><time>4m</time></div>
-            <div class="row"><span>shorts — 0:31</span><time>12m</time></div>
-          </div>
-          <div class="lbl">Library</div>
-          <div class="thumbs"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="stack js-history" style="gap:6px"></div>
         </aside>
       </div>
-    </div>
-    <div class="notif rv">
-      <span class="app-icon"><svg width="18" height="18" style="color:#fff"><use href="#g-klips"/></svg></span>
-      <div><b>KLIPS</b><p>Copied to clipboard — paste with <span class="js-paste">Ctrl+V</span></p></div>
-      <time>now</time>
     </div>
   </div>
 </header>
 
-<!-- ===================== 2 · PROMISE ===================== -->
+<!-- Stats strip (KLIPS-specific) -->
+<div class="wrap">
+  <div class="stats rv">
+    <div><b>4</b><span>platforms, one button</span></div>
+    <div><b>0</b><span>accounts, ads or watermarks</span></div>
+    <div><b>100%</b><span>processed on your computer</span></div>
+    <div><b>10 min</b><span>max range on long videos</span></div>
+  </div>
+</div>
+
+<!-- ===================== 2 · PROMISE (interactive chat) ===================== -->
 <section class="section" aria-labelledby="s2">
   <div class="wrap">
     <div class="section-head rv">
       <h2 class="h2" id="s2">You found the perfect video.<br>Now send the video, not a link.</h2>
-      <p class="lede">Links open another app, need a login, or break. KLIPS downloads, converts and puts the actual file on your clipboard — so it plays right inside the chat.</p>
-      <a href="#pricing" class="btn btn-white">Get KLIPS — free</a>
+      <p class="lede">Links open another app, need a login, or break. KLIPS puts the actual file on your clipboard — so it plays right inside the chat. Paste one below.</p>
     </div>
     <div class="desk rv">
-      <div class="desk-menubar"><span>Messages</span><span>File</span><span>Edit</span><span class="r">Thu 21:41</span></div>
+      <div class="desk-menubar"><span>Messages</span><span>File</span><span>Edit</span><span class="r js-clock">21:41</span></div>
       <div class="win" style="max-width:760px; margin:26px auto 0;">
         <div class="win-bar"><span class="tl"><i></i><i></i><i></i></span><span class="win-title"># clips</span></div>
         <div class="chat">
           <div class="chat-side"><div class="lbl" style="margin:0 10px 6px;">Channels</div><div class="ch"># general</div><div class="ch on"># clips</div><div class="ch"># memes</div><div class="ch"># music</div></div>
           <div class="chat-main">
-            <div class="msg"><span class="av b"></span><div><div class="who">sam <span>21:39</span></div><div class="txt">did you see that drift video?? send it</div></div></div>
-            <div class="msg"><span class="av"></span><div style="min-width:0"><div class="who">you <span>21:41</span></div><div class="vid"><span class="pl"><svg width="16" height="16" style="color:#fff"><use href="#g-play"/></svg></span><span class="d">0:14</span><span class="f">MP4</span></div></div></div>
-            <div class="composer"><span class="k js-paste">Ctrl+V</span> Message #clips</div>
+            <div class="chat-log" id="chat-log" aria-live="polite">
+              <div class="msg"><span class="av b"></span><div><div class="who">sam <span>21:39</span></div><div class="txt">did you see that drift video?? send it here</div></div></div>
+            </div>
+            <form class="composer" id="chat-form" autocomplete="off">
+              <input id="chat-input" type="text" maxlength="200" placeholder="Message #clips" aria-label="Message #clips">
+              <button type="button" class="paste-btn" id="chat-paste" title="Paste the last KLIPS clip"><span class="k js-paste">Ctrl+V</span> Paste clip</button>
+            </form>
           </div>
         </div>
       </div>
@@ -445,32 +591,59 @@
   </div>
 </section>
 
-<!-- ===================== 3 · THREE STEPS ===================== -->
+<!-- ===================== 3 · SETUP TOUR (clickable wizard) ===================== -->
 <section class="section" id="how" aria-labelledby="s3">
   <div class="wrap">
     <div class="section-head rv">
       <span class="eyebrow">How it works</span>
       <h2 class="h2" id="s3">From scrolling to sending<br>in three steps.</h2>
-      <p class="lede">The setup wizard installs the small background service and opens your browser’s extensions page for you.</p>
+      <p class="lede">Click through the real setup flow — this is exactly what you’ll see after downloading.</p>
     </div>
     <div class="desk rv">
-      <div class="desk-menubar"><span>KLIPS Setup</span><span class="r">Thu 21:30</span></div>
+      <div class="desk-menubar"><span>KLIPS Setup</span><span class="r js-clock">21:30</span></div>
       <div class="win" style="max-width:720px; margin:26px auto 0;">
         <div class="win-bar"><span class="tl"><i></i><i></i><i></i></span><span class="win-title">KLIPS Setup</span></div>
-        <div class="wiz">
-          <div class="wiz-side">
-            <div class="wiz-step done"><span class="n">✓</span>Welcome</div>
-            <div class="wiz-step done"><span class="n">✓</span>Location</div>
-            <div class="wiz-step done"><span class="n">✓</span>Options</div>
-            <div class="wiz-step done"><span class="n">✓</span>Install</div>
-            <div class="wiz-step on"><span class="n">5</span>Browser setup</div>
+        <div class="wiz" id="wiz">
+          <div class="wiz-side" role="tablist" aria-label="Setup steps">
+            <button type="button" class="wiz-step" data-step="0" role="tab"><span class="n">1</span>Welcome</button>
+            <button type="button" class="wiz-step" data-step="1" role="tab"><span class="n">2</span>Location</button>
+            <button type="button" class="wiz-step" data-step="2" role="tab"><span class="n">3</span>Options</button>
+            <button type="button" class="wiz-step" data-step="3" role="tab"><span class="n">4</span>Install</button>
+            <button type="button" class="wiz-step" data-step="4" role="tab"><span class="n">5</span>Browser setup</button>
           </div>
           <div class="wiz-main">
-            <h4>KLIPS is installed <span class="dot-ok" style="margin-left:6px; vertical-align:middle;">Service running</span></h4>
-            <div class="wiz-card"><span class="gn">1</span><div><b>Open your browser’s extensions page</b><br>Opened automatically in Chrome, Brave or Edge.</div></div>
-            <div class="wiz-card"><span class="gn">2</span><div><b>Turn on Developer mode</b><br>Top-right corner of the page.</div></div>
-            <div class="wiz-card"><span class="gn">3</span><div><b>Load unpacked</b> and choose<br><span class="mono-path">…\AppData\Local\KLIPS\extension</span></div></div>
-            <div class="wiz-foot"><span class="wiz-btn">Copy path</span><span class="wiz-btn p">Finish</span></div>
+            <div class="wiz-pane" data-pane="0">
+              <h4>Welcome to KLIPS</h4>
+              <div class="wiz-card"><span class="gn">✓</span><div><b>Desktop service</b><br>Downloads and converts clips in the background.</div></div>
+              <div class="wiz-card"><span class="gn">✓</span><div><b>Browser extension</b><br>Adds the KLIPS button next to every video.</div></div>
+              <p class="wiz-note">About 75 MB · no Python, FFmpeg or admin rights needed.</p>
+            </div>
+            <div class="wiz-pane" data-pane="1" hidden>
+              <h4>Where should KLIPS go?</h4>
+              <button type="button" class="wiz-choice on" data-choice="default"><span class="radio"></span><div><b>Just for me</b> <span class="rec">Recommended</span><br><span class="mono-path js-install-path">…\AppData\Local\KLIPS</span></div></button>
+              <button type="button" class="wiz-choice" data-choice="custom"><span class="radio"></span><div><b>Choose a folder…</b><br>A custom folder always gets its own <b>KLIPS</b> subfolder.</div></button>
+            </div>
+            <div class="wiz-pane" data-pane="2" hidden>
+              <h4>Options</h4>
+              <label class="wiz-opt"><span><b>Start KLIPS when I sign in</b><br>Keeps the service ready.</span><input type="checkbox" checked><i class="sw"></i></label>
+              <label class="wiz-opt"><span><b>Desktop shortcut</b><br>Restart the service quickly.</span><input type="checkbox" checked><i class="sw"></i></label>
+              <label class="wiz-opt"><span><b>Start KLIPS now</b><br>Launch right after installing.</span><input type="checkbox" checked><i class="sw"></i></label>
+            </div>
+            <div class="wiz-pane" data-pane="3" hidden>
+              <h4 class="js-inst-title">Installing KLIPS…</h4>
+              <div class="wiz-prog"><i id="wiz-fill"></i></div>
+              <div class="wiz-log mono" id="wiz-log"></div>
+            </div>
+            <div class="wiz-pane" data-pane="4" hidden>
+              <h4>KLIPS is installed <span class="dot-ok" style="margin-left:6px; vertical-align:middle;">Service running</span></h4>
+              <div class="wiz-card"><span class="gn">1</span><div><b>Open your extensions page</b><br><span class="mono-path">chrome://extensions</span> <button type="button" class="mini-btn js-copytext" data-text="chrome://extensions">Copy</button></div></div>
+              <div class="wiz-card"><span class="gn">2</span><div><b>Turn on Developer mode</b><br>Top-right corner of the page.</div></div>
+              <div class="wiz-card"><span class="gn">3</span><div><b>Load unpacked</b> and choose<br><span class="mono-path js-install-path-ext">…\AppData\Local\KLIPS\extension</span></div></div>
+            </div>
+            <div class="wiz-foot">
+              <button type="button" class="wiz-btn" id="wiz-back">Back</button>
+              <button type="button" class="wiz-btn p" id="wiz-next">Continue</button>
+            </div>
           </div>
         </div>
       </div>
@@ -486,23 +659,23 @@
 <!-- ===================== 4 · PLATFORMS ===================== -->
 <section class="section" id="features" aria-labelledby="s4">
   <div class="wrap">
-    <div class="section-head rv">
-      <span class="eyebrow">Every platform</span>
-      <h2 class="h2" id="s4">One button, right where<br>you’d expect it.</h2>
-      <p class="lede">KLIPS sits in each site’s own action column, so it feels native — no floating overlays covering the video.</p>
+    <div class="split-head rv">
+      <div><span class="eyebrow">Every platform</span><h2 class="h2" id="s4">One button, right where you’d expect it.</h2></div>
+      <p class="lede">KLIPS sits in each site’s own action column, so it feels native — no floating overlays covering the video. Every button below works: try them.</p>
     </div>
     <div class="stack">
       <article class="card split rv">
         <div class="card-text">
-          <h3 class="h3">TikTok. <span class="dim">Directly above Like — in the For You feed, on video pages and in DMs.</span></h3>
-          <p>Built for TikTok’s new single action column. KLIPS always copies the video that’s actually on screen.</p>
+          <span class="plat-tag">TikTok</span>
+          <h3 class="h3">Directly above Like. <span class="dim">In the For You feed, on video pages and in DMs.</span></h3>
+          <p>Built for TikTok’s single action column. KLIPS always copies the video that’s actually on screen.</p>
         </div>
         <div class="visual vis-bg-warm"><div class="vis-center">
           <div class="phone" style="width:150px"><div class="play"><svg width="28" height="28" style="color:rgba(255,255,255,.9)"><use href="#g-play"/></svg></div></div>
           <div class="rail">
-            <div class="rail-it"><span class="rail-b klips"><svg width="18" height="18"><use href="#g-klips"/></svg></span>KLIPS</div>
-            <div class="rail-it"><span class="rail-b"><svg width="18" height="18"><use href="#g-heart"/></svg></span>12K</div>
-            <div class="rail-it"><span class="rail-b"><svg width="18" height="18"><use href="#g-bubble"/></svg></span>318</div>
+            <div class="rail-it"><button type="button" class="rail-b klips js-copy" data-src="tiktok" data-dur="0:21" aria-label="Copy with KLIPS"><svg width="18" height="18"><use href="#g-klips"/></svg></button>KLIPS</div>
+            <div class="rail-it"><button type="button" class="rail-b js-like" data-count="12000" aria-label="Like" aria-pressed="false"><svg width="18" height="18"><use href="#g-heart"/></svg></button><span class="js-count">12K</span></div>
+            <div class="rail-it"><span class="rail-b" aria-hidden="true"><svg width="18" height="18"><use href="#g-bubble"/></svg></span>318</div>
           </div>
         </div></div>
       </article>
@@ -511,13 +684,14 @@
         <div class="visual vis-bg-cool"><div class="vis-center">
           <div class="ig-card"></div>
           <div class="rail">
-            <div class="rail-it"><span class="rail-b klips"><svg width="18" height="18"><use href="#g-klips"/></svg></span></div>
-            <div class="rail-it"><span class="rail-b"><svg width="18" height="18"><use href="#g-heart"/></svg></span>779</div>
-            <div class="rail-it"><span class="rail-b"><svg width="18" height="18"><use href="#g-bubble"/></svg></span>4K</div>
+            <div class="rail-it"><button type="button" class="rail-b klips js-copy" data-src="reels" data-dur="0:22" aria-label="Copy with KLIPS"><svg width="18" height="18"><use href="#g-klips"/></svg></button>KLIPS</div>
+            <div class="rail-it"><button type="button" class="rail-b js-like" data-count="779" aria-label="Like" aria-pressed="false"><svg width="18" height="18"><use href="#g-heart"/></svg></button><span class="js-count">779</span></div>
+            <div class="rail-it"><span class="rail-b" aria-hidden="true"><svg width="18" height="18"><use href="#g-bubble"/></svg></span>4K</div>
           </div>
         </div></div>
         <div class="card-text">
-          <h3 class="h3">Instagram Reels. <span class="dim">Every reel gets its own button — and copies its own video.</span></h3>
+          <span class="plat-tag">Instagram</span>
+          <h3 class="h3">Every reel, its own button. <span class="dim">And it copies its own video.</span></h3>
           <p>Scroll Reels, your feed or DMs; KLIPS reads each post’s own ID instead of guessing from the address bar.</p>
         </div>
       </article>
@@ -527,33 +701,32 @@
           <div class="win" style="width:100%; max-width:820px;">
             <div class="win-bar"><span class="tl"><i></i><i></i><i></i></span><span class="url">youtube.com/watch?v=3n5Lp9x</span></div>
             <div style="padding:16px; background:#0f0f11; display:flex; flex-direction:column; gap:12px;">
-              <div style="aspect-ratio:21/8; border-radius:10px; background:linear-gradient(135deg,#2a1438,#0d0f1f 50%,#3b1430);"></div>
+              <div class="yt-screen"><span class="js-yt-time">12:34</span></div>
               <div class="yt-row">
                 <span class="t">Building a drift car in 24 hours</span>
-                <span class="yt-pill k2"><svg width="14" height="14"><use href="#g-klips"/></svg>Klip</span>
-                <span class="yt-pill">👍 21K</span>
-                <span class="yt-pill hide-sm">Share</span>
+                <button type="button" class="yt-pill k2" id="yt-klip"><svg width="14" height="14"><use href="#g-klips"/></svg>Klip Al</button>
+                <button type="button" class="yt-pill js-like" data-count="21000" aria-pressed="false"><svg width="14" height="14"><use href="#g-heart"/></svg><span class="js-count">21K</span></button>
               </div>
             </div>
           </div>
         </div>
         <div class="card-pad card-text">
-          <h3 class="h3">YouTube. <span class="dim">Shorts copy in one click; long videos get a Klip button next to Like.</span></h3>
-          <p>Playlists and mixes no longer clip the wrong video — KLIPS always uses the one you’re watching.</p>
+          <span class="plat-tag">YouTube</span>
+          <h3 class="h3">Shorts in one click, long videos by range. <span class="dim">Press Klip Al to open the real trimmer below.</span></h3>
         </div>
       </article>
 
       <article class="card split rv">
         <div class="card-text">
-          <h3 class="h3">X. <span class="dim">A compact Klip pill in the post toolbar.</span></h3>
-          <p>Works on timelines, threads and quoted posts with video.</p>
+          <span class="plat-tag">X</span>
+          <h3 class="h3">A compact Klip pill. <span class="dim">In the post toolbar, on timelines, threads and quotes.</span></h3>
         </div>
         <div class="visual vis-bg-warm"><div class="vis-center">
           <div class="tw">
             <div class="tw-h"><span class="av"></span><div><b>Studio</b> <span>@studio · 2h</span></div></div>
             <div style="font-size:13.5px;">first test run on the new track</div>
             <div class="tw-media"></div>
-            <div class="tw-bar"><span>48</span><span>120</span><span>2.1K</span><span class="pill"><svg width="11" height="11"><use href="#g-klips"/></svg>Klip</span></div>
+            <div class="tw-bar"><span>48</span><span>120</span><button type="button" class="tw-like js-like" data-count="2100" aria-pressed="false"><svg width="13" height="13"><use href="#g-heart"/></svg><span class="js-count">2.1K</span></button><button type="button" class="pill js-copy" data-src="x" data-dur="0:09"><svg width="11" height="11"><use href="#g-klips"/></svg>Klip</button></div>
           </div>
         </div></div>
       </article>
@@ -561,45 +734,49 @@
   </div>
 </section>
 
-<!-- ===================== 5 · LONG VIDEOS ===================== -->
+<!-- ===================== 5 · LONG VIDEOS (working trimmer) ===================== -->
 <section class="section" aria-labelledby="s5">
   <div class="wrap">
-    <div class="section-head rv">
-      <span class="eyebrow">Long videos</span>
-      <h2 class="h2" id="s5">A clip in seconds,<br>not minutes.</h2>
-      <p class="lede">Pick the part you need from any long YouTube video — no editor, no upload.</p>
+    <div class="split-head rv">
+      <div><span class="eyebrow">Long videos</span><h2 class="h2" id="s5">A clip in seconds, not minutes.</h2></div>
+      <p class="lede">This is the same trimmer KLIPS opens on YouTube. Drag on the timeline, type a time, use a preset — then copy.</p>
     </div>
     <div class="stack">
       <article class="card rv">
-        <div class="visual vis-bg-cool" style="padding:clamp(24px,5vw,60px) 16px; display:flex; justify-content:center;">
+        <div class="visual vis-bg-cool" style="padding:clamp(24px,5vw,56px) 16px; display:flex; justify-content:center;">
           <div class="flyout" id="trim">
             <div class="fly-top">
-              <b>Klip</b><span class="tag">12:34</span>
-              <div class="seg"><span class="on">MP4</span><span>MP3</span></div>
-              <div class="presets" role="group" aria-label="Clip length preview">
+              <span class="fly-ic"><svg width="14" height="14"><use href="#g-klips"/></svg></span>
+              <b>Klip Al</b><span class="tag" id="trim-now">0:00</span>
+              <div class="seg" role="group" aria-label="Format"><button type="button" data-trim-fmt="mp4" aria-pressed="true">MP4</button><button type="button" data-trim-fmt="mp3" aria-pressed="false">MP3</button></div>
+              <div class="seg presets" role="group" aria-label="Length">
                 <button type="button" data-len="15" aria-pressed="false">15s</button>
                 <button type="button" data-len="30" aria-pressed="true">30s</button>
                 <button type="button" data-len="60" aria-pressed="false">60s</button>
                 <button type="button" data-len="120" aria-pressed="false">2m</button>
               </div>
             </div>
-            <div class="scrub"><div class="sel" id="trim-sel"></div></div>
-            <div class="fly-main">
-              <div class="tbox">START <span id="trim-start">12:04</span></div>
-              <div class="tbox">END <span>12:34</span></div>
-              <span class="fly-go"><svg width="14" height="14"><use href="#g-klips"/></svg>Copy clip</span>
+            <div class="scrub" id="trim-scrub" title="Drag to select a range">
+              <div class="sel" id="trim-sel"></div>
+              <div class="playhead" id="trim-head"></div>
             </div>
+            <div class="fly-main">
+              <label class="tbox">START <input id="trim-start" value="0:00" inputmode="numeric" aria-label="Start time"><button type="button" class="snap" data-snap="start">Now</button></label>
+              <label class="tbox">END <input id="trim-end" value="0:30" inputmode="numeric" aria-label="End time"><button type="button" class="snap" data-snap="end">Now</button></label>
+              <button type="button" class="fly-go" id="trim-go"><svg width="14" height="14"><use href="#g-klips"/></svg><span>Copy clip</span></button>
+            </div>
+            <div class="fly-foot"><span id="trim-sum">30 s · MP4 video</span><span>Video length 24:00</span></div>
           </div>
         </div>
         <div class="card-pad card-text">
-          <h3 class="h3">15s, 30s, 60s or your own range. <span class="dim">Snap the start and end to the current frame with one tap.</span></h3>
+          <h3 class="h3">15s, 30s, 60s or your own range. <span class="dim">“Now” snaps to the playhead; ranges up to 10 minutes.</span></h3>
         </div>
       </article>
 
       <article class="card split rev rv">
         <div class="visual vis-bg-warm"><div class="vis-center" style="flex-direction:column;">
-          <div class="seg" style="width:220px;" role="group" aria-label="Format preview"><button type="button" data-fmt aria-pressed="true">MP4 Video</button><button type="button" data-fmt aria-pressed="false">MP3 Audio</button></div>
-          <div class="chips"><span class="chip">H.264</span><span class="chip">AAC</span><span class="chip">fast-start</span><span class="chip">up to 10 min</span></div>
+          <div class="seg" style="width:220px;" role="group" aria-label="Format"><button type="button" data-fmt="mp4" aria-pressed="true">MP4 Video</button><button type="button" data-fmt="mp3" aria-pressed="false">MP3 Audio</button></div>
+          <div class="chips" id="fmt-chips"><span class="chip">H.264</span><span class="chip">AAC</span><span class="chip">fast-start</span><span class="chip">plays inline</span></div>
         </div></div>
         <div class="card-text">
           <h3 class="h3">Video or just the sound. <span class="dim">One toggle for MP3.</span></h3>
@@ -608,47 +785,50 @@
       </article>
 
       <article class="card rv">
-        <div class="visual vis-bg-cool" style="padding:clamp(30px,6vw,70px) 16px; display:flex; justify-content:center;">
-          <div class="island">
+        <div class="visual vis-bg-cool" style="padding:clamp(30px,6vw,64px) 16px; display:flex; flex-direction:column; align-items:center; gap:16px;">
+          <div class="island" id="island-demo">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#32d583" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-            Ready on clipboard<span class="hide-sm">&nbsp;(<span class="js-paste">Ctrl+V</span>)</span>
-            <span class="sep"></span><span class="ib" title="Folder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
-            <span class="drag hide-sm">Drag</span>
-            <span class="ib" title="Download"><svg width="13" height="13"><use href="#g-dl"/></svg></span>
+            <span class="js-island-text">Ready on clipboard</span>
+            <span class="sep"></span>
+            <button type="button" class="ib" data-island="folder" title="Open clips folder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></button>
+            <span class="drag hide-sm" draggable="true" data-island="drag" title="Drag into the chat above">Drag</span>
+            <button type="button" class="ib" data-island="download" title="Save a copy"><svg width="13" height="13"><use href="#g-dl"/></svg></button>
           </div>
+          <p class="small center" id="island-help">Each control does what it does in the extension — try them.</p>
         </div>
         <div class="card-pad card-text">
-          <h3 class="h3">Done is obvious. <span class="dim">A small capsule confirms the copy — drag it into a chat, open the folder, or download.</span></h3>
+          <h3 class="h3">Done is obvious. <span class="dim">A small capsule confirms the copy — drag it into a chat, open the folder, or save a copy.</span></h3>
         </div>
       </article>
     </div>
   </div>
 </section>
 
-<!-- ===================== 6 · RECENT CLIPS ===================== -->
+<!-- ===================== 6 · POPUP (working) ===================== -->
 <section class="section" aria-labelledby="s6">
   <div class="wrap">
     <div class="section-head rv">
-      <h2 class="h2" id="s6">Send it again, any time.</h2>
-      <p class="lede">The KLIPS popup keeps your recent clips — re-copy, drag or download without finding the video twice.</p>
+      <h2 class="h2" id="s6">Or just paste a link.</h2>
+      <p class="lede">The KLIPS popup takes any supported link and keeps your recent clips. Paste a real YouTube, TikTok, Instagram or X link to try it.</p>
     </div>
     <article class="card rv">
       <div class="visual vis-bg-warm" style="padding:clamp(24px,5vw,56px) 16px; display:flex; justify-content:center;">
-        <div class="win" style="width:min(340px,100%);">
-          <div class="win-bar" style="height:44px;"><span class="app-icon"><svg width="12" height="12" style="color:#fff"><use href="#g-klips"/></svg></span><b style="font-size:13px;">KLIPS</b><span class="dot-ok" style="margin-left:auto;">Ready</span></div>
-          <div class="side" style="border:none;">
-            <div class="url" style="max-width:none; justify-content:flex-start; margin:0;">Paste a video link…</div>
-            <div class="seg"><span class="on">MP4 Video</span><span>MP3 Audio</span></div>
-            <span class="btn btn-white btn-sm" style="width:100%;">Copy to clipboard</span>
-            <div class="lbl">Recent clips</div>
-            <div class="row"><span>Drift run — 0:14</span><time>now</time></div>
-            <div class="row"><span>Sunset reel — 0:22</span><time>4m</time></div>
-            <div class="row"><span>Track test — 0:09</span><time>1h</time></div>
+        <div class="pop" id="pop">
+          <div class="pop-h"><span class="app-icon" style="width:26px;height:26px;border-radius:8px;"><svg width="13" height="13" style="color:#fff"><use href="#g-klips"/></svg></span><b>KLIPS</b><span class="ver">v<span class="js-version">2.1.6</span></span><span class="dot-ok" style="margin-left:auto;">Ready</span></div>
+          <div class="pop-card">
+            <div class="pop-input"><span class="pop-plat" id="pop-plat" aria-hidden="true">🔗</span><input id="pop-url" type="url" placeholder="Paste a video link…" aria-label="Video link"><button type="button" class="k" id="pop-paste" title="Paste from clipboard"><span class="js-paste">Ctrl+V</span></button></div>
+            <p class="pop-hint" id="pop-hint">Supports YouTube, Shorts, TikTok, Instagram and X.</p>
+            <div class="seg" role="group" aria-label="Format"><button type="button" data-pop-fmt="mp4" aria-pressed="true">MP4 Video</button><button type="button" data-pop-fmt="mp3" aria-pressed="false">MP3 Audio</button></div>
+            <button type="button" class="btn btn-white btn-sm" id="pop-go" style="width:100%;">Copy to clipboard</button>
+          </div>
+          <div class="pop-card">
+            <div class="pop-row-h"><span class="lbl" style="margin:0;">Recent clips</span><button type="button" class="mini-btn" id="pop-clear">Clear</button></div>
+            <div class="stack js-history" style="gap:6px"></div>
           </div>
         </div>
       </div>
       <div class="card-pad card-text">
-        <h3 class="h3">Your clip history, one click away. <span class="dim">Temporary files are cleaned up automatically.</span></h3>
+        <h3 class="h3">Your clip history, one click away. <span class="dim">Click any recent clip to copy it again.</span></h3>
       </div>
     </article>
   </div>
@@ -832,42 +1012,378 @@
     })
     .catch(function () {});
 
-  /* Hero demo */
-  var busy = false;
-  $("#demo-btn").addEventListener("click", function () {
-    if (busy) return; busy = true;
-    var st = $("#demo-status"), blue = $("#tl-blue"), head = $("#tl-head");
-    st.className = "status"; st.innerHTML = '<span class="spin" aria-hidden="true"></span>Converting to H.264…';
-    blue.style.transition = "none"; blue.style.width = "8%"; head.style.transition = "none"; head.style.left = "8%";
-    requestAnimationFrame(function () { requestAnimationFrame(function () {
-      blue.style.transition = ""; head.style.transition = ""; blue.style.width = "100%"; head.style.left = "99%";
-    }); });
+  /* ================= Interactive demo — every control on the page works ================= */
+  var KEY = isMac ? "⌘V" : "Ctrl+V";
+  var lastClip = null;
+  var clips = [
+    { title: "reels — 0:22", src: "reels", dur: "0:22", fmt: "mp4", t: Date.now() - 4 * 60000 },
+    { title: "shorts — 0:31", src: "shorts", dur: "0:31", fmt: "mp4", t: Date.now() - 12 * 60000 }
+  ];
+  function pad(n) { return String(n).padStart(2, "0"); }
+  function fmtTime(sec) { sec = Math.max(0, Math.round(sec)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return h ? h + ":" + pad(m) + ":" + pad(s) : m + ":" + pad(s); }
+  function parseTime(str) {
+    var p = String(str).trim().split(":"); if (!p.length || p.length > 3) return NaN;
+    var n = 0; for (var i = 0; i < p.length; i++) { if (!/^\d{1,2}$/.test(p[i]) && !(i === 0 && /^\d{1,4}$/.test(p[i]))) return NaN; n = n * 60 + +p[i]; }
+    return n;
+  }
+  function ago(t) { var s = Math.floor((Date.now() - t) / 1000); if (s < 60) return "now"; var m = Math.floor(s / 60); if (m < 60) return m + "m"; return Math.floor(m / 60) + "h"; }
+
+  /* Toast: the same capsule the extension shows */
+  var toastEl = document.createElement("div");
+  toastEl.className = "toast"; toastEl.hidden = true; toastEl.setAttribute("role", "status"); toastEl.setAttribute("aria-live", "polite");
+  toastEl.innerHTML = '<span class="t-msg"></span><button type="button" class="t-act" hidden></button><button type="button" class="t-x" aria-label="Dismiss">×</button>';
+  document.body.appendChild(toastEl);
+  var toastTimer = null, toastAction = null;
+  function toast(msg, opts) {
+    opts = opts || {};
+    toastEl.classList.toggle("err", !!opts.error);
+    toastEl.querySelector(".t-msg").textContent = msg;
+    var act = toastEl.querySelector(".t-act");
+    act.hidden = !opts.action; act.textContent = opts.action || ""; toastAction = opts.onAction || null;
+    toastEl.hidden = false; toastEl.style.animation = "none"; void toastEl.offsetWidth; toastEl.style.animation = "";
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.hidden = true; }, opts.ms || 4200);
+  }
+  toastEl.querySelector(".t-x").addEventListener("click", function () { toastEl.hidden = true; });
+  toastEl.querySelector(".t-act").addEventListener("click", function () { toastEl.hidden = true; if (toastAction) toastAction(); });
+  toastEl.addEventListener("mouseenter", function () { clearTimeout(toastTimer); });
+  toastEl.addEventListener("mouseleave", function () { toastTimer = setTimeout(function () { toastEl.hidden = true; }, 2500); });
+
+  /* Shared clip history (hero side panel + popup) */
+  var histEls = $$(".js-history");
+  function renderHistory() {
+    histEls.forEach(function (el) {
+      el.innerHTML = "";
+      if (!clips.length) { var p = document.createElement("p"); p.className = "empty"; p.textContent = "No clips yet — press a KLIPS button."; el.appendChild(p); return; }
+      clips.slice(0, 4).forEach(function (c) {
+        var b = document.createElement("button"); b.type = "button"; b.className = "row"; b.title = "Copy again";
+        var s = document.createElement("span"); s.textContent = (c.fmt === "mp3" ? "♪ " : "") + c.title;
+        var tm = document.createElement("time"); tm.textContent = ago(c.t);
+        b.appendChild(s); b.appendChild(tm);
+        b.addEventListener("click", function () { lastClip = c; toast("Copied “" + c.title + "” again — paste with " + KEY); });
+        el.appendChild(b);
+      });
+    });
+  }
+  function addClip(c) { c.t = Date.now(); clips.unshift(c); clips = clips.slice(0, 8); lastClip = c; renderHistory(); }
+  renderHistory(); setInterval(renderHistory, 30000);
+
+  function pasteHint() { return " — press " + KEY + " to paste it into the chat"; }
+  function runCopy(btn, clip, after) {
+    if (btn.classList.contains("is-busy")) return;
+    btn.classList.add("is-busy"); btn.setAttribute("aria-busy", "true");
     setTimeout(function () {
-      st.className = "status done";
-      st.textContent = "✓ Copied — paste with " + (isMac ? "⌘V" : "Ctrl+V");
-      var row = document.createElement("div"); row.className = "row new";
-      row.innerHTML = "<span>tiktok — 0:14</span><time>now</time>";
-      var h = $("#demo-hist"); h.insertBefore(row, h.firstChild);
-      while (h.children.length > 3) h.removeChild(h.lastChild);
-      busy = false;
-    }, 1200);
+      btn.classList.remove("is-busy"); btn.removeAttribute("aria-busy"); btn.classList.add("is-done");
+      addClip(clip);
+      toast("Copied " + clip.title + (clip.fmt === "mp3" ? " (MP3)" : "") + pasteHint(), { action: "Paste", onAction: pasteClip });
+      if (after) after();
+      setTimeout(function () { btn.classList.remove("is-done"); }, 1600);
+    }, 950);
+  }
+
+  /* Hero: format toggle + KLIPS button with conversion timeline */
+  var heroFmt = "mp4";
+  $$("[data-hero-fmt]").forEach(function (b, _, all) {
+    b.addEventListener("click", function () {
+      heroFmt = b.getAttribute("data-hero-fmt");
+      $$("[data-hero-fmt]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      $(".js-tl-label").textContent = heroFmt === "mp3" ? "MP3" : "H.264";
+      $("#demo-status").className = "status"; $("#demo-status").textContent = heroFmt === "mp3" ? "MP3 mode — press KLIPS" : "Press KLIPS on the video";
+    });
+  });
+  $("#demo-btn").addEventListener("click", function () {
+    var btn = this; if (btn.classList.contains("is-busy")) return;
+    var st = $("#demo-status"), blue = $("#tl-blue"), head = $("#tl-head");
+    st.className = "status"; st.innerHTML = '<span class="spin" aria-hidden="true"></span>' + (heroFmt === "mp3" ? "Extracting MP3 audio…" : "Converting to H.264…");
+    blue.textContent = heroFmt === "mp3" ? "Encoding · 192 kbps" : "Converting · fast-start";
+    blue.style.transition = "none"; blue.style.width = "6%"; head.style.transition = "none"; head.style.left = "6%";
+    requestAnimationFrame(function () { requestAnimationFrame(function () { blue.style.transition = ""; head.style.transition = ""; blue.style.width = "100%"; head.style.left = "99%"; }); });
+    runCopy(btn, { title: "tiktok — 0:14", src: "tiktok", dur: "0:14", fmt: heroFmt }, function () {
+      st.className = "status done"; st.textContent = "✓ On your clipboard — press " + KEY;
+    });
   });
 
-  /* Trimmer presets */
+  /* Every other KLIPS / Klip button */
+  $$(".js-copy").forEach(function (btn) {
+    if (btn.id === "demo-btn") return;
+    btn.addEventListener("click", function () {
+      var src = btn.getAttribute("data-src"), dur = btn.getAttribute("data-dur");
+      runCopy(btn, { title: src + " — " + dur, src: src, dur: dur, fmt: "mp4" });
+    });
+  });
+
+  /* Like buttons */
+  function fmtCount(n) { return n >= 1000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, "") + "K" : String(n); }
+  $$(".js-like").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var on = b.getAttribute("aria-pressed") !== "true", n = +b.getAttribute("data-count") + (on ? 1 : 0);
+      b.setAttribute("aria-pressed", String(on));
+      var c = b.querySelector(".js-count") || (b.parentNode && b.parentNode.querySelector(".js-count"));
+      if (c) c.textContent = fmtCount(n);
+    });
+  });
+
+  /* Clocks */
+  var now = new Date(); $$(".js-clock").forEach(function (el) { el.textContent = pad(now.getHours()) + ":" + pad(now.getMinutes()); });
+
+  /* Chat: paste with the button, Ctrl/⌘+V anywhere, drag & drop, or type a message */
+  var chatLog = $("#chat-log"), chat = chatLog.closest(".chat");
+  function stamp() { var d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function addMsg(build) {
+    var m = document.createElement("div"); m.className = "msg new";
+    m.innerHTML = '<span class="av"></span><div><div class="who">you <span></span></div></div>';
+    m.querySelector(".who span").textContent = stamp();
+    build(m.lastElementChild);
+    chatLog.appendChild(m); chatLog.scrollTop = chatLog.scrollHeight;
+    while (chatLog.children.length > 12) chatLog.removeChild(chatLog.firstElementChild);
+  }
+  function inView(el) { var r = el.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }
+  function pasteClip() {
+    if (!lastClip) {
+      toast("Nothing copied yet — press a KLIPS button first.", { error: true, action: "Show me", onAction: function () { $("#demo-btn").scrollIntoView({ behavior: "smooth", block: "center" }); } });
+      return;
+    }
+    var c = lastClip;
+    addMsg(function (body) {
+      if (c.fmt === "mp3") {
+        var a = document.createElement("div"); a.className = "audio-pill"; a.textContent = "♪ " + c.title + ".mp3"; body.appendChild(a);
+      } else {
+        var v = document.createElement("div"); v.className = "vid";
+        v.innerHTML = '<span class="pl"><svg width="16" height="16" style="color:#fff"><use href="#g-play"/></svg></span><span class="d"></span><span class="f">MP4</span>';
+        v.querySelector(".d").textContent = c.dur; body.appendChild(v);
+      }
+    });
+    if (!inView(chat)) toast("Pasted into #clips", { action: "View", onAction: function () { chat.scrollIntoView({ behavior: "smooth", block: "center" }); } });
+  }
+  $("#chat-paste").addEventListener("click", pasteClip);
+  $("#chat-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var inp = $("#chat-input"), text = inp.value.trim(); if (!text) return;
+    addMsg(function (body) { var t = document.createElement("div"); t.className = "txt"; t.textContent = text; body.appendChild(t); });
+    inp.value = "";
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!(e.ctrlKey || e.metaKey) || (e.key || "").toLowerCase() !== "v" || e.altKey || e.shiftKey) return;
+    var a = document.activeElement, tag = a && a.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || (a && a.isContentEditable)) return; // normal paste in fields
+    if (modal.classList.contains("open")) return;
+    e.preventDefault(); pasteClip();
+  });
+  chat.addEventListener("dragover", function (e) { if (dragging) { e.preventDefault(); chat.classList.add("drop-ok"); } });
+  chat.addEventListener("dragleave", function () { chat.classList.remove("drop-ok"); });
+  chat.addEventListener("drop", function (e) { if (!dragging) return; e.preventDefault(); chat.classList.remove("drop-ok"); dragging = false; pasteClip(); });
+
+  /* Capsule controls */
+  var dragging = false, islandHelp = $("#island-help");
+  $$("#island-demo [data-island]").forEach(function (el) {
+    var kind = el.getAttribute("data-island");
+    if (kind === "drag") {
+      el.addEventListener("dragstart", function (e) {
+        if (!lastClip) addClip({ title: "tiktok — 0:14", src: "tiktok", dur: "0:14", fmt: "mp4" });
+        dragging = true; e.dataTransfer.setData("text/plain", lastClip.title + ".mp4"); e.dataTransfer.effectAllowed = "copy";
+        islandHelp.textContent = "Drop it on the #clips chat above.";
+      });
+      el.addEventListener("dragend", function () { dragging = false; chat.classList.remove("drop-ok"); });
+      el.addEventListener("click", function () { islandHelp.textContent = "Drag this handle onto the #clips chat above — just like dragging into Discord."; });
+      return;
+    }
+    el.addEventListener("click", function () {
+      islandHelp.textContent = kind === "folder"
+        ? "Opens the KLIPS clips folder in " + (isMac ? "Finder" : "File Explorer") + " — clips are cleaned up automatically after a while."
+        : "Saves a copy of the MP4 to your Downloads folder, in case an app doesn’t accept pasting.";
+    });
+  });
+
+  /* Clickable setup tour */
+  var wizStep = 0, installing = false;
+  var wizTabs = $$("#wiz .wiz-step"), wizPanes = $$("#wiz .wiz-pane"), wizNext = $("#wiz-next"), wizBack = $("#wiz-back");
+  function renderWiz() {
+    wizTabs.forEach(function (t, i) {
+      t.classList.toggle("on", i === wizStep); t.classList.toggle("done", i < wizStep);
+      t.setAttribute("aria-selected", String(i === wizStep));
+      t.querySelector(".n").textContent = i < wizStep ? "✓" : String(i + 1);
+    });
+    wizPanes.forEach(function (p, i) { p.hidden = i !== wizStep; });
+    wizBack.disabled = wizStep === 0 || installing;
+    wizNext.disabled = installing;
+    wizNext.textContent = wizStep === 2 ? "Install" : wizStep === 3 ? "Installing…" : wizStep === 4 ? "Get KLIPS" : "Continue";
+    if (wizStep === 3 && !installing) runInstall();
+  }
+  function runInstall() {
+    installing = true; renderWiz();
+    var lines = ["Stopping running KLIPS service…", "Preparing install folder…", "Copying browser extension…", "Installing desktop service…", "Applying your options…", "Starting KLIPS service on 127.0.0.1:48123", "Installation complete"];
+    var log = $("#wiz-log"), fill = $("#wiz-fill"); log.innerHTML = ""; fill.style.width = "0";
+    $(".js-inst-title").textContent = "Installing KLIPS…";
+    lines.forEach(function (l, i) {
+      setTimeout(function () {
+        var d = document.createElement("div"); d.textContent = "› " + l; log.appendChild(d); log.scrollTop = log.scrollHeight;
+        fill.style.width = Math.round((i + 1) / lines.length * 100) + "%";
+        if (i === lines.length - 1) setTimeout(function () { installing = false; wizStep = 4; renderWiz(); }, 500);
+      }, 320 * (i + 1));
+    });
+  }
+  wizTabs.forEach(function (t, i) { t.addEventListener("click", function () { if (installing) return; wizStep = i; renderWiz(); }); });
+  wizBack.addEventListener("click", function () { if (wizStep > 0 && !installing) { wizStep = wizStep === 4 ? 2 : wizStep - 1; renderWiz(); } });
+  wizNext.addEventListener("click", function () {
+    if (installing) return;
+    if (wizStep === 4) { $("#pricing").scrollIntoView({ behavior: "smooth" }); return; }
+    wizStep++; renderWiz();
+  });
+  $$(".wiz-choice").forEach(function (c) {
+    c.addEventListener("click", function () {
+      $$(".wiz-choice").forEach(function (x) { x.classList.toggle("on", x === c); });
+      var custom = c.getAttribute("data-choice") === "custom";
+      var base = custom ? (isMac ? "~/Apps/KLIPS" : "D:\\Apps\\KLIPS") : (isMac ? "~/Applications/KLIPS" : "…\\AppData\\Local\\KLIPS");
+      $(".js-install-path").textContent = isMac ? "~/Applications/KLIPS" : "…\\AppData\\Local\\KLIPS";
+      $(".js-install-path-ext").textContent = base + (isMac ? "/extension" : "\\extension");
+    });
+  });
+  if (isMac) { $(".js-install-path").textContent = "~/Applications/KLIPS"; $(".js-install-path-ext").textContent = "~/Applications/KLIPS/extension"; }
+  renderWiz();
+
+  /* Real clipboard copy buttons */
+  $$(".js-copytext").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var text = b.getAttribute("data-text");
+      var done = function () { b.textContent = "Copied ✓"; setTimeout(function () { b.textContent = "Copy"; }, 1600); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { toast("Copy blocked by the browser — select the text instead.", { error: true }); });
+      else toast("Copy blocked by the browser — select the text instead.", { error: true });
+    });
+  });
+
+  /* Trimmer — same behaviour as the extension's YouTube panel */
+  var VIDEO_LEN = 24 * 60, MAX_RANGE = 600;
+  var trim = { s: 12 * 60 - 30, e: 12 * 60, now: 12 * 60, fmt: "mp4" };
+  var tStart = $("#trim-start"), tEnd = $("#trim-end"), scrub = $("#trim-scrub"), tSel = $("#trim-sel"), tHead = $("#trim-head"), tSum = $("#trim-sum"), tGo = $("#trim-go");
+  function trimValid() { return trim.e > trim.s && trim.e - trim.s <= MAX_RANGE && trim.s >= 0 && trim.e <= VIDEO_LEN; }
+  function renderTrim(skipInputs) {
+    if (!skipInputs) { tStart.value = fmtTime(trim.s); tEnd.value = fmtTime(trim.e); }
+    var a = Math.min(trim.s, trim.e), b = Math.max(trim.s, trim.e);
+    tSel.style.left = (a / VIDEO_LEN * 100) + "%"; tSel.style.width = Math.max(0.6, (b - a) / VIDEO_LEN * 100) + "%";
+    var ok = trimValid();
+    tStart.parentNode.classList.toggle("bad", !ok); tEnd.parentNode.classList.toggle("bad", !ok);
+    if (!ok) {
+      tSum.innerHTML = ""; var sp = document.createElement("span"); sp.className = "err";
+      sp.textContent = trim.e <= trim.s ? "End must be after start" : (trim.e - trim.s > MAX_RANGE ? "Max 10 minutes per clip" : "Outside the video (24:00)");
+      tSum.appendChild(sp);
+    } else tSum.textContent = fmtTime(trim.e - trim.s) + " · " + (trim.fmt === "mp3" ? "MP3 audio" : "MP4 video");
+    tGo.disabled = !ok;
+  }
+  function renderHead() {
+    tHead.style.left = (trim.now / VIDEO_LEN * 100) + "%";
+    $("#trim-now").textContent = fmtTime(trim.now);
+    $(".js-yt-time").textContent = fmtTime(trim.now) + " / 24:00";
+  }
+  setInterval(function () { trim.now = (trim.now + 1) % VIDEO_LEN; renderHead(); }, 1000);
+  function onTimeInput(which) {
+    return function () {
+      var v = parseTime(this.value);
+      if (isNaN(v)) { this.parentNode.classList.add("bad"); tGo.disabled = true; tSum.innerHTML = '<span class="err">Use m:ss, e.g. 2:30</span>'; return; }
+      trim[which] = v; clearPresets(); renderTrim(true);
+    };
+  }
+  tStart.addEventListener("input", onTimeInput("s")); tEnd.addEventListener("input", onTimeInput("e"));
+  tStart.addEventListener("blur", function () { if (!isNaN(parseTime(tStart.value))) renderTrim(); });
+  tEnd.addEventListener("blur", function () { if (!isNaN(parseTime(tEnd.value))) renderTrim(); });
   var presetBtns = $$("#trim [data-len]");
+  function clearPresets() { presetBtns.forEach(function (x) { x.setAttribute("aria-pressed", "false"); }); }
   presetBtns.forEach(function (b) {
     b.addEventListener("click", function () {
       presetBtns.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-      var len = +b.getAttribute("data-len"), end = 12 * 60 + 34, s = end - len;
-      $("#trim-start").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-      var w = Math.min(60, len / 120 * 48 + 6);
-      $("#trim-sel").style.width = w + "%"; $("#trim-sel").style.left = (54 - w) + "%";
+      trim.e = Math.max(1, Math.floor(trim.now)); trim.s = Math.max(0, trim.e - +b.getAttribute("data-len")); renderTrim();
     });
   });
-  var fmtBtns = $$("[data-fmt]");
-  fmtBtns.forEach(function (b) {
-    b.addEventListener("click", function () { fmtBtns.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); });
+  $$("#trim .snap").forEach(function (b) {
+    b.addEventListener("click", function (e) { e.preventDefault(); trim[b.getAttribute("data-snap") === "start" ? "s" : "e"] = Math.floor(trim.now); clearPresets(); renderTrim(); });
   });
+  $$("[data-trim-fmt]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      trim.fmt = b.getAttribute("data-trim-fmt");
+      $$("[data-trim-fmt]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      tGo.querySelector("span").textContent = trim.fmt === "mp3" ? "Copy MP3" : "Copy clip"; renderTrim();
+    });
+  });
+  var dragFrom = null;
+  function secAt(e) { var r = scrub.getBoundingClientRect(); return Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * VIDEO_LEN); }
+  scrub.addEventListener("pointerdown", function (e) { dragFrom = secAt(e); trim.s = dragFrom; trim.e = dragFrom + 1; scrub.setPointerCapture(e.pointerId); clearPresets(); renderTrim(); });
+  scrub.addEventListener("pointermove", function (e) { if (dragFrom === null) return; var x = secAt(e); trim.s = Math.min(dragFrom, x); trim.e = Math.max(dragFrom, x); renderTrim(); });
+  scrub.addEventListener("pointerup", function () { if (dragFrom !== null && trim.e - trim.s < 2) { trim.e = Math.min(VIDEO_LEN, trim.s + 30); renderTrim(); } dragFrom = null; });
+  tGo.addEventListener("click", function () {
+    if (!trimValid()) return;
+    var label = tGo.querySelector("span"), orig = label.textContent; tGo.disabled = true; label.textContent = "Preparing…";
+    setTimeout(function () {
+      addClip({ title: "YouTube " + fmtTime(trim.s) + "–" + fmtTime(trim.e), src: "youtube", dur: fmtTime(trim.e - trim.s), fmt: trim.fmt });
+      toast("Copied " + fmtTime(trim.e - trim.s) + (trim.fmt === "mp3" ? " of audio" : " clip") + pasteHint(), { action: "Paste", onAction: pasteClip });
+      label.textContent = orig; tGo.disabled = !trimValid();
+    }, 1100);
+  });
+  $("#yt-klip").addEventListener("click", function () {
+    var f = $("#trim"); f.scrollIntoView({ behavior: "smooth", block: "center" });
+    f.classList.remove("flash"); void f.offsetWidth; f.classList.add("flash");
+  });
+  renderTrim(); renderHead();
+
+  /* Format card */
+  var chipSets = { mp4: ["H.264", "AAC", "fast-start", "plays inline"], mp3: ["MP3", "192 kbps", "audio only", "any length clip"] };
+  $$("[data-fmt]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var k = b.getAttribute("data-fmt");
+      $$("[data-fmt]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      var box = $("#fmt-chips"); box.innerHTML = "";
+      chipSets[k].forEach(function (t) { var c = document.createElement("span"); c.className = "chip"; c.textContent = t; box.appendChild(c); });
+    });
+  });
+
+  /* Popup: real link detection */
+  var popUrl = $("#pop-url"), popHint = $("#pop-hint"), popPlat = $("#pop-plat"), popGo = $("#pop-go"), popFmt = "mp4";
+  function detect(u) {
+    var url; try { url = new URL(u.trim()); } catch (e) { return null; }
+    if (!/^https?:$/.test(url.protocol)) return null;
+    var h = url.hostname.replace(/^(www|m|mobile|vm|vt)\./, "");
+    if (/^(youtube\.com|youtu\.be|music\.youtube\.com)$/.test(h)) {
+      if (/\/shorts\//.test(url.pathname)) return { name: "YouTube Shorts", icon: "▶", src: "shorts" };
+      if (url.searchParams.get("v") || h === "youtu.be") return { name: "YouTube", icon: "▶", src: "youtube" };
+      return { bad: "Open a specific YouTube video, not a channel or feed." };
+    }
+    if (/(^|\.)tiktok\.com$/.test(h)) return { name: "TikTok", icon: "♪", src: "tiktok" };
+    if (/(^|\.)instagram\.com$/.test(h)) return /\/(reel|reels|p|tv)\/[\w-]+/.test(url.pathname) ? { name: "Instagram", icon: "◎", src: "reels" } : { bad: "Use a link to a specific reel or post." };
+    if (/^(x|twitter)\.com$/.test(h)) return /\/status\/\d+/.test(url.pathname) ? { name: "X", icon: "𝕏", src: "x" } : { bad: "Use a link to a specific post (…/status/…)." };
+    return null;
+  }
+  function checkUrl() {
+    var v = popUrl.value.trim(), d = v ? detect(v) : null;
+    popHint.className = "pop-hint"; popPlat.textContent = "🔗";
+    if (!v) { popHint.textContent = "Supports YouTube, Shorts, TikTok, Instagram and X."; return null; }
+    if (!d) { popHint.className = "pop-hint bad"; popHint.textContent = "Not a supported link."; return null; }
+    if (d.bad) { popHint.className = "pop-hint bad"; popHint.textContent = d.bad; return null; }
+    popPlat.textContent = d.icon; popHint.className = "pop-hint ok"; popHint.textContent = "✓ " + d.name + " link detected"; return d;
+  }
+  popUrl.addEventListener("input", checkUrl);
+  popUrl.addEventListener("keydown", function (e) { if (e.key === "Enter") popGo.click(); });
+  $("#pop-paste").addEventListener("click", function () {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function (t) { popUrl.value = (t || "").trim(); checkUrl(); popUrl.focus(); },
+        function () { popUrl.focus(); popHint.className = "pop-hint"; popHint.textContent = "Press " + KEY + " to paste your link here."; });
+    } else { popUrl.focus(); }
+  });
+  $$("[data-pop-fmt]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      popFmt = b.getAttribute("data-pop-fmt");
+      $$("[data-pop-fmt]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      popGo.textContent = popFmt === "mp3" ? "Copy audio to clipboard" : "Copy to clipboard";
+    });
+  });
+  popGo.addEventListener("click", function () {
+    var d = checkUrl();
+    if (!d) { var c = popUrl.closest(".pop-input"); c.classList.remove("shake"); void c.offsetWidth; c.classList.add("shake"); popUrl.focus(); if (!popUrl.value.trim()) { popHint.className = "pop-hint bad"; popHint.textContent = "Paste a video link first."; } return; }
+    var orig = popGo.textContent; popGo.disabled = true; popGo.textContent = popFmt === "mp3" ? "Extracting audio…" : "Converting…";
+    var path = ""; try { var u = new URL(popUrl.value.trim()); path = (u.pathname.split("/").filter(Boolean).pop() || u.searchParams.get("v") || "").slice(0, 14); } catch (e) {}
+    setTimeout(function () {
+      addClip({ title: d.name + (path ? " · " + path : ""), src: d.src, dur: "0:15", fmt: popFmt });
+      toast("Ready — with KLIPS installed this " + d.name + " " + (popFmt === "mp3" ? "audio" : "video") + " is now on your clipboard. Press " + KEY + " to preview.", { action: "Paste", onAction: pasteClip, ms: 6000 });
+      popGo.disabled = false; popGo.textContent = orig; popUrl.value = ""; checkUrl();
+    }, 1100);
+  });
+  $("#pop-clear").addEventListener("click", function () { clips = []; lastClip = null; renderHistory(); toast("History cleared"); });
 
   /* Feedback modal (also opened after uninstall via ?uninstalled=1) */
   var FEEDBACK_ENDPOINT = "https://klips.eymenturkkan468.workers.dev";
