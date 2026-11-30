@@ -272,6 +272,12 @@
   .checks li::before { content: ""; flex-shrink: 0; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; background: rgba(50,213,131,0.18) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2332d583' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/10px no-repeat; }
   .price-card .btn { width: 100%; }
   .price-note { font-size: 12px; color: var(--ink-3); text-align: center; line-height: 1.5; }
+  .support-card { position: relative; z-index: 2; width: min(380px, 100%); margin: 16px auto 0; padding: 14px 14px 14px 16px; border-radius: 22px; background: rgba(18,18,20,0.88); border: 1px solid var(--line-2); backdrop-filter: blur(24px); display: flex; align-items: center; gap: 12px; text-align: left; }
+  .support-card .cup { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: rgba(255,255,255,0.06); border: 1px solid var(--line-2); font-size: 19px; }
+  .support-card b { display: block; font-size: 14px; }
+  .support-card span.s { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.4; }
+  .support-card .btn { margin-left: auto; flex: none; }
+  [data-donate][hidden] { display: none !important; }
 
   /* ---------- FAQ ---------- */
   .faq { max-width: 760px; margin: 0 auto; border-top: 1px solid var(--line); }
@@ -877,6 +883,11 @@
         <p class="price-note">Prefer an app? <a id="dl-mac-arm" href="https://github.com/Eumennn/Klips/releases/latest">Apple silicon .dmg</a> · <a id="dl-mac-intel" href="https://github.com/Eumennn/Klips/releases/latest">Intel .dmg</a></p>
       </div>
     </div>
+    <div class="support-card rv" data-donate hidden>
+      <span class="cup" aria-hidden="true">☕</span>
+      <div><b>Keep KLIPS free</b><span class="s">A community project with open-source code. Tips pay for code signing and the domain.</span></div>
+      <a class="btn btn-white btn-sm" data-donate-link href="#" target="_blank" rel="noopener">Support</a>
+    </div>
     <p class="center small" style="margin-top:18px; position:relative; z-index:2;"><a href="https://github.com/Eumennn/Klips/releases" rel="noopener" style="text-decoration:underline; text-underline-offset:3px;">All releases &amp; changelog</a></p>
     <p class="center small" id="code-signing" style="margin-top:8px; position:relative; z-index:2; opacity:.75;">Free code signing for Windows builds provided by <a href="https://about.signpath.io" rel="noopener" style="text-decoration:underline; text-underline-offset:3px;">SignPath.io</a>, certificate by <a href="https://signpath.org" rel="noopener" style="text-decoration:underline; text-underline-offset:3px;">SignPath Foundation</a>.</p>
   </div>
@@ -937,7 +948,7 @@
       </div>
       <div class="foot-col"><h4>Product</h4><a href="#how">How it works</a><a href="#features">Features</a><a href="#pricing">Download</a><a href="#faq">FAQ</a></div>
       <div class="foot-col"><h4>Project</h4><a href="https://github.com/Eumennn/Klips" rel="noopener">GitHub</a><a href="https://github.com/Eumennn/Klips/releases" rel="noopener">Releases</a><a href="https://github.com/Eumennn/Klips/issues" rel="noopener">Report a bug</a></div>
-      <div class="foot-col"><h4>Support</h4><a href="#faq-smartscreen">Windows warning</a><a href="#faq-gatekeeper">macOS warning</a><button type="button" data-open-feedback>Send feedback</button></div>
+      <div class="foot-col"><h4>Support</h4><a href="#faq-smartscreen">Windows warning</a><a href="#faq-gatekeeper">macOS warning</a><button type="button" data-open-feedback>Send feedback</button><a data-donate data-donate-link hidden href="#" target="_blank" rel="noopener">☕ Support KLIPS</a></div>
     </div>
     <div class="foot-bottom"><span>© 2026 KLIPS · Open source</span><span>v<span class="js-version">2.1.6</span></span></div>
   </div>
@@ -982,6 +993,12 @@
 (function () {
   "use strict";
   var REPO = "Eumennn/Klips";
+  // Donation page (Buy Me a Coffee / Ko-fi / GitHub Sponsors). Empty → the support buttons stay hidden.
+  var DONATE_URL = "";
+  if (/^https:\/\//.test(DONATE_URL)) {
+    document.querySelectorAll("[data-donate-link]").forEach(function (a) { a.href = DONATE_URL; });
+    document.querySelectorAll("[data-donate]").forEach(function (el) { el.hidden = false; });
+  }
   var ua = navigator.userAgent || "";
   var plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
   var isMac = /mac/i.test(plat) && !/iphone|ipad/i.test(ua);
