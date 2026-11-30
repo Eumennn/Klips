@@ -767,12 +767,11 @@
         el.remove();
         return;
       }
-      const next = el.nextElementSibling;
-      const isAboveLike = next && (
-        next.querySelector("svg[aria-label*='Beğen' i], svg[aria-label*='Like' i], svg[aria-label*='Begen' i]") ||
-        next.matches("svg[aria-label*='Beğen' i], svg[aria-label*='Like' i], button, div[role='button']")
-      );
-      if (!isAboveLike) {
+      // Valid only while it still sits in an action bar that contains a Like button
+      // (above Like on Reels, after Share/Send in post rows).
+      const bar = el.parentElement;
+      const inLikeBar = bar && bar.querySelector("svg[aria-label*='Beğen' i], svg[aria-label*='Like' i], svg[aria-label*='Begen' i]");
+      if (!inLikeBar) {
         el.remove();
       }
     });
@@ -863,12 +862,17 @@
       // copying Instagram's spacing so the bar keeps its rhythm.
       const itemStyle = window.getComputedStyle(targetUnit);
       if (bar.horizontal) {
+        // Post / DM-shared post: put KLIPS at the END of the icon group, right of Share/Send,
+        // so Like stays first where people expect it.
         btnWrapper.classList.add("clip-inline");
+        const icons = Array.from(bar.row.children).filter(ch => ch !== btnWrapper && ch.querySelector("svg"));
+        const anchor = icons.length ? icons[icons.length - 1] : targetUnit;
+        anchor.insertAdjacentElement("afterend", btnWrapper);
       } else {
         btnWrapper.classList.add("clip-column");
         btnWrapper.style.setProperty("margin-bottom", itemStyle.marginBottom || "20px", "important");
+        targetUnit.insertAdjacentElement("beforebegin", btnWrapper);
       }
-      targetUnit.insertAdjacentElement("beforebegin", btnWrapper);
     });
   }
 
@@ -2185,6 +2189,8 @@
       if (dragFile.file) {
         // A real File: accepted when dropped into web apps and into other tabs
         e.dataTransfer.items.add(dragFile.file);
+        // Lets KLIPS' WhatsApp Web bridge recognise the drop and paste the file into the chat
+        e.dataTransfer.setData("application/x-klips-clip", filename);
       }
       const dataMime = isAudio ? "audio/mpeg" : "video/mp4";
       // Chrome-only: lets a drop onto the desktop / a folder save the file

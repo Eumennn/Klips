@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "KLIPS — Copy videos, not links",
-  "version": "2.1.9",
+  "version": "2.1.10",
   "minimum_chrome_version": "111",
   "description": "Evrensel video panosu. YouTube Shorts, TikTok, Instagram ve X videolarını tek tıkla yakalayın ve doğrudan Discord veya WhatsApp'a yapıştırın.",
   "icons": {
@@ -20,6 +20,7 @@
   },
   "permissions": [
     "storage",
+    "alarms",
     "activeTab",
     "downloads",
     "webRequest",
@@ -82,6 +83,11 @@
       ],
       "js": ["content/main-world.js"],
       "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["content/drop-bridge.js"],
       "run_at": "document_idle"
     }
   ]

@@ -232,7 +232,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     dragZone.ondragstart = (e) => {
       dragZone.classList.add("dragging");
-      if (dragFile) e.dataTransfer.items.add(dragFile);
+      if (dragFile) {
+        e.dataTransfer.items.add(dragFile);
+        e.dataTransfer.setData("application/x-klips-clip", filename);
+      }
       const downloadPayload = `${mime}:${filename}:${data.videoUrl}`;
       e.dataTransfer.setData("DownloadURL", downloadPayload);
       // No text/uri-list or text/plain: chat apps would paste the 127.0.0.1 link instead of the file

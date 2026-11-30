@@ -1129,7 +1129,10 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             # "Extension connected" live instead of leaving the user guessing.
             ext_ver = urllib.parse.parse_qs(parsed.query).get("ext", [None])[0]
             origin = self.headers.get("Origin") or ""
-            if ext_ver and origin.startswith(("chrome-extension://", "extension://")):
+            # Chrome/Brave often send NO Origin header for GETs from an extension service worker
+            # that has host permission; websites always send theirs. So: no Origin or an
+            # extension Origin counts, any web Origin does not.
+            if ext_ver and (not origin or origin.startswith(("chrome-extension://", "extension://"))):
                 EXTENSION_LAST_SEEN = time.time()
                 EXTENSION_VERSION = ext_ver[:20]
             self.send_response(200)
@@ -1140,7 +1143,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.9",
+                "version": "2.1.10",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 "clip_dir": KLIPS_DIR,

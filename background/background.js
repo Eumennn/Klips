@@ -67,6 +67,15 @@ async function injectIntoExistingTabs() {
   } catch (err) {
     console.warn("Failed to inject into existing tabs:", err);
   }
+  // WhatsApp Web tabs that were already open: add the drop bridge so dragging a clip in works
+  // without reloading WhatsApp.
+  try {
+    const waTabs = await chrome.tabs.query({ url: ["https://web.whatsapp.com/*"] });
+    for (const tab of waTabs) {
+      if (!tab.id) continue;
+      chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content/drop-bridge.js"] }).catch(() => {});
+    }
+  } catch (_) {}
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -79,6 +88,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   }
   // Tell the desktop service right away that the extension is loaded (setup wizard waits for this)
   getHelperHealth().catch(() => {});
+  scheduleHelperPing();
   console.log("⚡ [KLIPS] Background Service Worker ready. Re-injecting open tabs...");
   await injectIntoExistingTabs();
 });
@@ -87,6 +97,20 @@ chrome.runtime.onInstalled.addListener(async () => {
 // (which happens on every HELPER_HEALTH ping). That re-ran content.js in all open tabs over and
 // over, stacking listeners and duplicating buttons. Tabs opened after install get the script
 // from the manifest; only already-open tabs need it, once, right after install/update.
+
+// Keep the desktop service informed that the extension is present, also when the service was
+// (re)started after the extension loaded — e.g. right after running the setup again.
+function scheduleHelperPing() {
+  try { chrome.alarms.create("klips-helper-ping", { periodInMinutes: 0.5 }); } catch (_) {}
+}
+if (chrome.alarms && chrome.alarms.onAlarm) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === "klips-helper-ping") getHelperHealth().catch(() => {});
+  });
+}
+if (chrome.runtime.onStartup) {
+  chrome.runtime.onStartup.addListener(() => { scheduleHelperPing(); getHelperHealth().catch(() => {}); });
+}
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabMediaStreams.delete(tabId);
