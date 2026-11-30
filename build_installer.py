@@ -188,7 +188,14 @@ def build_setup():
 
 
 if __name__ == "__main__":
-    clean_dirs()
-    build_helper()
-    stage_extension()
-    build_setup()
+    # --stage helper : build KLIPSHelper + stage the extension (CI signs the helper after this)
+    # --stage setup  : build the setup from the existing payload
+    # no flag        : both
+    stage = sys.argv[sys.argv.index("--stage") + 1] if "--stage" in sys.argv else "all"
+    if stage in ("all", "helper"):
+        clean_dirs()
+        build_helper()
+        stage_extension()
+    if stage in ("all", "setup"):
+        os.makedirs(DIST_DIR, exist_ok=True)
+        build_setup()

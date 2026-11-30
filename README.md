@@ -26,6 +26,7 @@ Uninstall: open `~/Applications/KLIPS/Uninstall KLIPS.command`, or run
 1. Download `KLIPS-Setup-Windows-v*.exe` from the [website](https://eumennn.github.io/Klips/) or [Releases](https://github.com/Eumennn/Klips/releases/latest).
 2. If SmartScreen says "Windows protected your PC", click **More info → Run anyway** (KLIPS isn't signed with a paid certificate).
 3. Follow the setup wizard. Pause or quit the service anytime from the tray icon.
+4. If you see `WinError 4551`, Windows **Smart App Control** has blocked unsigned programs. Signed builds are on the way ([docs/SIGNING.md](docs/SIGNING.md)). Until then: Windows Security → App & browser control → Smart App Control settings → **Off**, then click **Try again**.
 
 ### Add the browser extension (both platforms)
 
@@ -36,6 +37,10 @@ Open `chrome://extensions` (or `brave://` / `edge://`), turn on **Developer mode
 - On standard horizontal YouTube videos, click **Clip** next to the Like button and pick your start/end range.
 - Once **Copied to clipboard** appears, press `Ctrl+V` (`⌘V` on Mac) in any app that accepts file pasting.
 - Use the **Download** button in the popup to save a copy directly, or **Folder** to view cached temporary clips.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (Windows builds, once approval comes through). Committers, reviewers and approvers: [Eumennn](https://github.com/Eumennn). Details: [docs/SIGNING.md](docs/SIGNING.md).
 
 ## Disclaimer
 
