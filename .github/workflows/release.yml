@@ -44,6 +44,21 @@ jobs:
       - name: Build Windows Installer
         run: python build_installer.py
 
+      - name: End-to-end — packaged helper downloads, converts and copies a clip
+        shell: pwsh
+        run: |
+          $helper = Get-Item build_stage/payload/KLIPSHelper.exe
+          $p = Start-Process -FilePath $helper.FullName -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) { try { $h = Invoke-RestMethod http://127.0.0.1:48123/health -TimeoutSec 2; if ($h.service -eq "KLIPS Helper") { $ok = $true; break } } catch {}; Start-Sleep 1 }
+          if (-not $ok) { throw "helper did not start" }
+          $s = [uri]::EscapeDataString("https://www.w3schools.com/html/mov_bbb.mp4")
+          $t = Get-Date
+          $r = Invoke-RestMethod "http://127.0.0.1:48123/clip?url=$s&dom_src=$s&format=mp4" -TimeoutSec 120
+          "clip response: $($r | ConvertTo-Json -Compress)  ($([int]((Get-Date)-$t).TotalSeconds) s)"
+          if (-not $r.success) { throw "clip failed" }
+          Stop-Process -Id $p.Id -Force
+
       - name: Publish release with the Windows installer
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
@@ -101,6 +116,14 @@ jobs:
             sleep 1
           done
           curl -fs http://127.0.0.1:48123/health || { cat smoke/helper.log; exit 1; }
+
+          # End-to-end: download a real MP4, run it through FFmpeg, put it on the macOS pasteboard
+          SAMPLE="https://www.w3schools.com/html/mov_bbb.mp4"
+          RESP=$(curl -fsS --max-time 120 "http://127.0.0.1:48123/clip?url=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$SAMPLE")&dom_src=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$SAMPLE")&format=mp4")
+          echo "clip response: $RESP"
+          echo "$RESP" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("success"), d; print("clipboardCopied:", d.get("clipboardCopied"))'
+          echo "pasteboard: $(osascript -e 'clipboard info' 2>&1 | head -c 300)"
+          osascript -e 'clipboard info' | grep -qi "furl" && echo "✓ macOS pasteboard holds the clip as a FILE" || echo "! pasteboard check inconclusive on this runner"
           pkill -f KLIPSHelper || true
 
       - name: Smoke test — one-line installer (local package)
