@@ -812,23 +812,16 @@
       // Strictly ignore photo posts or non-video containers
       if (!videoEl) return;
 
-      // Determine the exact action item unit in the Reels sidebar
-      // On Reels, the button is often wrapped together with the like count span
-      let targetUnit = likeBtn;
-      if (likeBtn.parentElement && likeBtn.parentElement.parentElement) {
-        const parentSiblings = likeBtn.parentElement.parentElement.children;
-        if (parentSiblings.length >= 2 && likeBtn.parentElement.childElementCount <= 3) {
-          targetUnit = likeBtn.parentElement;
-        }
-      }
+      // Find Instagram's own action BAR (the flex container whose children are Like, Comment,
+      // Share…) and the bar item that holds Like. KLIPS becomes a sibling item of that bar.
+      // The old code inserted into Like's inner (block) wrapper, which pushed the heart onto its
+      // own line in post view and squeezed the icons together on Reels.
+      const bar = findInstagramActionBar(likeBtn);
+      if (!bar) return;
+      const targetUnit = bar.item;
 
-      // Check if already injected right above this like button
-      if (targetUnit.previousElementSibling && targetUnit.previousElementSibling.classList.contains("clip-reels-action-wrapper")) {
-        return;
-      }
-      if (targetUnit.parentElement && targetUnit.parentElement.querySelector(".clip-reels-action-wrapper")) {
-        return;
-      }
+      // Already injected in this bar?
+      if (bar.row.querySelector(":scope > .clip-reels-action-wrapper")) return;
 
       const btnWrapper = document.createElement("div");
       btnWrapper.className = "clip-reels-action-wrapper";
@@ -866,13 +859,39 @@
         triggerCapture(btnWrapper, videoEl, "instagram", exactUrl);
       }, { capture: true });
 
-      // Insert directly ABOVE the Like button (Reels column) or LEFT of it (horizontal feed action row)
-      try {
-        const dir = window.getComputedStyle(targetUnit.parentElement).flexDirection;
-        if (dir === "row" || dir === "row-reverse") btnWrapper.classList.add("clip-inline");
-      } catch (_) {}
+      // Insert as its own bar item: ABOVE Like on Reels (column) or LEFT of Like in posts (row),
+      // copying Instagram's spacing so the bar keeps its rhythm.
+      const itemStyle = window.getComputedStyle(targetUnit);
+      if (bar.horizontal) {
+        btnWrapper.classList.add("clip-inline");
+      } else {
+        btnWrapper.classList.add("clip-column");
+        btnWrapper.style.setProperty("margin-bottom", itemStyle.marginBottom || "20px", "important");
+      }
       targetUnit.insertAdjacentElement("beforebegin", btnWrapper);
     });
+  }
+
+  /**
+   * Walk up from Instagram's Like button to the action bar: the nearest flex container with at
+   * least 3 children that contain icons (Like, Comment, Share, Save…). Returns the bar, the bar
+   * child that holds Like, and the bar's direction.
+   */
+  function findInstagramActionBar(likeBtn) {
+    let item = likeBtn;
+    for (let depth = 0; depth < 9 && item && item.parentElement && item.parentElement !== document.body; depth++) {
+      const row = item.parentElement;
+      const cs = window.getComputedStyle(row);
+      if (cs.display.includes("flex") && row.childElementCount >= 3) {
+        const iconSiblings = Array.from(row.children).filter(ch => ch !== item && ch.querySelector("svg")).length;
+        if (iconSiblings >= 2) {
+          const horizontal = cs.flexDirection === "row" || cs.flexDirection === "row-reverse";
+          return { row, item, horizontal };
+        }
+      }
+      item = row;
+    }
+    return null;
   }
 
   /**
@@ -2129,20 +2148,37 @@
     dragBtn.className = "clip-portal-drag-btn";
     dragBtn.setAttribute("draggable", "true");
     dragBtn.title = "WhatsApp veya Discord'a doğrudan sürükleyip bırakın!";
+    // Chrome does not let a file created inside a web page be dropped onto ANOTHER site or app
+    // (WhatsApp Web, Discord…) — only onto the desktop / a folder. So this control:
+    //   • click  → shows the real file selected in Explorer/Finder, from where it drags anywhere
+    //   • drag   → still works for dropping onto the desktop or into a folder
     dragBtn.innerHTML = `${ICONS.drag} <span class="clip-drag-label">Sürükle</span>`;
+    dragBtn.setAttribute("role", "button");
+    dragBtn.setAttribute("tabindex", "0");
     const dragLabel = dragBtn.querySelector(".clip-drag-label");
     const dragFile = preloadedFile || { file: null, state: "none" };
     const syncDragState = () => {
       dragBtn.classList.toggle("loading", dragFile.state === "loading");
       dragLabel.textContent = dragFile.state === "loading" ? "Hazırlanıyor…" : "Sürükle";
-      dragBtn.title = dragFile.state === "ready"
-        ? "Sohbete, başka bir sekmeye (WhatsApp Web, Discord…) veya masaüstüne sürükleyip bırakın"
-        : dragFile.state === "loading"
-          ? "Dosya hazırlanıyor — bir saniye"
-          : `Dosya çok büyük ya da hazırlanamadı — ${PASTE_KEY} ile yapıştırın veya indirin`;
+      dragBtn.title = `Tıkla: dosya ${FILE_EXPLORER_NAME}'nde seçili açılır — oradan istediğin sohbete veya sekmeye sürükle. Masaüstüne doğrudan da sürükleyebilirsin.`;
     };
     dragFile.onchange = syncDragState;
     syncDragState();
+
+    const revealFile = async () => {
+      try {
+        const result = await chrome.runtime.sendMessage({ action: "OPEN_CLIP_FOLDER", filePath });
+        statusSpan.innerHTML = result?.success
+          ? `${ICONS.check} <span>Dosya açıldı — oradan sürükle</span>`
+          : `<span>Dosya açılamadı — ${PASTE_KEY} ile yapıştır</span>`;
+      } catch (_) {
+        statusSpan.innerHTML = `<span>Dosya açılamadı — ${PASTE_KEY} ile yapıştır</span>`;
+      }
+    };
+    dragBtn.addEventListener("click", (e) => { e.stopPropagation(); revealFile(); });
+    dragBtn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); revealFile(); }
+    });
 
     dragBtn.addEventListener("dragstart", (e) => {
       dragBtn.classList.add("dragging");
@@ -2162,6 +2198,9 @@
       dragBtn.classList.remove("dragging");
       if (e.dataTransfer && e.dataTransfer.dropEffect !== "none") {
         statusSpan.innerHTML = `${ICONS.check} <span>Bırakıldı</span>`;
+      } else {
+        // Dropped somewhere that refused the browser-made file (e.g. another site): explain the way that works
+        statusSpan.innerHTML = `<span>Sohbete: ${PASTE_KEY} ya da “Sürükle”ye tıkla → dosyadan sürükle</span>`;
       }
       startDismissTimer(capsule, targetWrapper, 4000);
     });

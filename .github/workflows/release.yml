@@ -1,5 +1,10 @@
 name: Build and Release KLIPS Installers
 
+# Fast releases: the GitHub release is published as soon as the Windows build passes (~2 min).
+# Each macOS build attaches its own files to that release when it finishes, so a slow or
+# unavailable Apple-silicon runner never delays the release. install.sh falls back to the
+# Intel build (Rosetta) until the arm64 package is attached.
+
 on:
   push:
     tags:
@@ -10,21 +15,11 @@ permissions:
   contents: write
 
 jobs:
-  build-windows:
+  windows:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt certifi pyinstaller pywebview
 
       - name: Set up Node 22
         uses: actions/setup-node@v4
@@ -34,25 +29,46 @@ jobs:
       - name: Extension tests (clipboard + drag & drop)
         run: node --test tests/clipboard.test.cjs tests/drag.test.cjs
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt certifi pyinstaller pywebview
+
       - name: Build Windows Installer
         run: python build_installer.py
 
-      - name: Upload Windows artifact
+      - name: Publish release with the Windows installer
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist_release/*.exe
+          generate_release_notes: true
+
+      - name: Upload Windows artifact (manual runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer
           path: dist_release/*.exe
 
-  build-macos:
+  macos:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15          # Apple silicon (arm64)
-            arch: arm64
-          - runner: macos-15-intel    # Intel (x86_64)
+          - runner: macos-15-intel    # Intel (x86_64) — usually available within a minute
             arch: x86_64
+          - runner: macos-15          # Apple silicon (arm64) — queue can be slow
+            arch: arm64
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -61,6 +77,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
 
       - name: Install dependencies
         run: |
@@ -94,33 +112,19 @@ jobs:
           bash docs/install.sh --uninstall
           test ! -e "$HOME/Applications/KLIPS"
 
-      - name: Upload macOS artifacts
+      - name: Attach macOS files to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist_release/*.dmg
+            dist_release/*.tar.gz
+
+      - name: Upload macOS artifacts (manual runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
           path: |
             dist_release/*.dmg
             dist_release/*.tar.gz
-
-  release:
-    # GitHub's Apple-silicon runners are sometimes not available at all ("job was not acquired");
-    # publish whatever built successfully instead of blocking the whole release. install.sh falls
-    # back to the Intel build (Rosetta) when the arm64 package is missing.
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.build-windows.result == 'success' }}
-    needs: [build-windows, build-macos]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            artifacts/windows-installer/*
-            artifacts/macos-arm64/*
-            artifacts/macos-x86_64/*
-          generate_release_notes: true
-          fail_on_unmatched_files: false

@@ -203,7 +203,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     resultHint.textContent = data.clipboardCopied
       ? `Destekleyen uygulamada ${PASTE_KEY} ile yapıştırın.`
       : "Tekrar kopyalayabilir veya dosyayı indirebilirsiniz.";
-    dragZone.firstElementChild.textContent = "↗ Sürükle ve bırak";
+    // Chrome won't drop a browser-made file onto another site/app, so a click shows the real file
+    // selected in Explorer/Finder (drag it from there); dragging still works onto the desktop.
+    dragZone.firstElementChild.textContent = data.filePath
+      ? "↗ Dosyayı göster — oradan sohbete sürükle"
+      : "↗ Masaüstüne sürükle";
+    dragZone.title = "Tıkla: dosya seçili halde açılır. Sohbete yapıştırmak için " + PASTE_KEY;
+    dragZone.onclick = () => {
+      if (!data.filePath) return;
+      fetch(`http://127.0.0.1:48123/open_file?path=${encodeURIComponent(data.filePath)}`).catch(() => {});
+    };
 
     const isAudio = (data.filename && data.filename.endsWith(".mp3")) || data.format === "mp3";
     const mime = isAudio ? "audio/mpeg" : "video/mp4";

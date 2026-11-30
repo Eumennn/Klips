@@ -18,7 +18,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.8"
+APP_VERSION = "2.1.9"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
@@ -622,6 +622,39 @@ class InstallerAPI:
     def recheck_health(self):
         return check_health()
 
+    def reveal_path(self, path):
+        """Show `path` SELECTED in Explorer/Finder, so the extension folder can be dragged
+        straight onto the browser's extensions page."""
+        if not path or not os.path.exists(path):
+            return False
+        try:
+            if IS_WINDOWS:
+                subprocess.Popen(f'explorer.exe /select,"{os.path.normpath(path)}"')
+            elif IS_MAC:
+                subprocess.Popen(["open", "-R", path])
+            else:
+                open_path_native(os.path.dirname(path))
+            return True
+        except Exception:
+            return False
+
+    def open_try_video(self):
+        try:
+            webbrowser.open("https://www.youtube.com/shorts")
+        except Exception:
+            pass
+        return True
+
+    def extension_status(self):
+        """{'service': bool, 'connected': bool} — 'connected' turns true once the KLIPS extension
+        has pinged the local service (see /health?ext=)."""
+        try:
+            req = urllib.request.urlopen(f"http://127.0.0.1:{HELPER_PORT}/health", timeout=1.0)
+            data = json.loads(req.read().decode("utf-8"))
+            return {"service": True, "connected": bool(data.get("extension_connected"))}
+        except Exception:
+            return {"service": False, "connected": False}
+
     def start_install(self, opts):
         if self._installing:
             return False
@@ -1000,6 +1033,14 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   .gactions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .path { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); color: var(--rose); font-size: 11.5px; word-break: break-all; user-select: text; }
   .hint { min-height: 16px; margin-top: 8px; font-size: 11.5px; color: var(--mint); }
+  .hint:empty { display: none; }
+  .live { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px; border-radius: 12px; background: rgba(156,63,130,.10); border: 1px solid rgba(156,63,130,.28); color: var(--rose); font-size: 12.5px; font-weight: 600; }
+  .live #ext-live-text { flex: 1; }
+  .live.ok { background: var(--mint-bg); border-color: rgba(54,211,153,.35); color: var(--mint); }
+  .spin.dark { border-color: rgba(232,184,216,.25); border-top-color: var(--rose); flex-shrink: 0; }
+  .gstep.done { opacity: .55; }
+  .gstep.done .gnum { background: var(--mint-bg); color: var(--mint); }
+  .kbd { font: 600 11px ui-monospace, Consolas, monospace; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.08); border: 1px solid var(--border-strong); color: var(--text); }
 
   /* ---------- Footer (buttons in standard wizard positions) ---------- */
   .footer {
@@ -1161,36 +1202,43 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
       <div class="page hidden" id="step-5">
         <div class="done-head">
           <div class="done-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
-          <div><h1 style="margin:0;">KLIPS is installed</h1><div class="gdesc">One last step: add the extension to your browser.</div></div>
+          <div><h1 style="margin:0;">KLIPS is installed</h1><div class="gdesc">Last step: add the browser extension — about 20 seconds.</div></div>
           <span class="pill" id="health-pill"><span class="pdot"></span><span id="health-text">Service running</span></span>
         </div>
-        <div class="guide">
-          <div class="card gstep">
+        <div class="live" id="ext-live" role="status" aria-live="polite">
+          <span class="spin dark" id="ext-live-spin"></span>
+          <span id="ext-live-text">Waiting for the extension… this turns green as soon as it’s added.</span>
+          <button class="btn primary sm hidden" id="try-btn">Try it on a video</button>
+        </div>
+        <div class="guide" id="ext-guide">
+          <div class="card gstep" data-gstep="1">
             <span class="gnum">1</span>
             <div class="gbody">
-              <div class="gtitle">Open your browser’s extensions page</div>
-              <div class="gdesc">Works with Chrome, Brave, Edge, Opera, Vivaldi and Arc. If it doesn’t open by itself, paste <b class="mono">chrome://extensions</b> into the address bar.</div>
+              <div class="gtitle">Open the extensions page</div>
+              <div class="gdesc">Chrome, Brave, Edge, Opera, Vivaldi or Arc.</div>
               <div class="gactions"><button class="btn primary sm" id="open-ext-btn">Open extensions page</button></div>
               <div class="hint" id="ext-hint"></div>
             </div>
           </div>
-          <div class="card gstep">
+          <div class="card gstep" data-gstep="2">
             <span class="gnum">2</span>
             <div class="gbody">
               <div class="gtitle">Turn on <b>Developer mode</b></div>
-              <div class="gdesc">Toggle in the top-right corner of the extensions page (bottom-left in Edge).</div>
+              <div class="gdesc">The switch in the top-right corner (in Edge: left sidebar).</div>
             </div>
           </div>
-          <div class="card gstep">
+          <div class="card gstep" data-gstep="3">
             <span class="gnum">3</span>
             <div class="gbody">
-              <div class="gtitle">Click <b>Load unpacked</b> and choose this folder</div>
-              <div class="gdesc" id="reload-hint">Already added KLIPS before? Just press <b>Reload</b> (↻) on the KLIPS card instead.</div>
-              <div class="path mono" id="ext-path-box"></div>
+              <div class="gtitle">Drag the <b>extension</b> folder onto that page</div>
+              <div class="gdesc">“Show folder” opens it already selected — just drag it into the browser window and drop.
+                <span id="reload-hint">Added KLIPS before? Press <b>Reload</b> (↻) on its card instead.</span></div>
               <div class="gactions">
+                <button class="btn primary sm" id="open-folder-btn">Show folder</button>
                 <button class="btn sm" id="copy-btn">Copy path</button>
-                <button class="btn sm" id="open-folder-btn">Show folder</button>
               </div>
+              <div class="gdesc" style="margin-top:8px;">Prefer the dialog? <b>Load unpacked</b> → paste the path (<span class="kbd" id="paste-path-key">Ctrl+V</span>):</div>
+              <div class="path mono" id="ext-path-box"></div>
             </div>
           </div>
         </div>
@@ -1395,6 +1443,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     $("uninstall-link").classList.remove("hidden");
     setStep(5);
     if (!healthy && launched) pollHealth(8);
+    startExtensionWatch();
   };
   window.onInstallError = function (msg) {
     state.installing = false; state.failed = true;
@@ -1430,7 +1479,34 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     const b = $("copy-btn"); b.textContent = "Copied ✓";
     setTimeout(() => { b.textContent = "Copy path"; }, 1800);
   };
-  $("open-folder-btn").onclick = () => api().open_folder(state.extDir);
+  $("open-folder-btn").onclick = async () => {
+    const ok = await api().reveal_path(state.extDir);
+    if (!ok) api().open_folder(state.extDir);
+  };
+
+  /* Live "extension connected" check: the extension pings the local service when it loads */
+  let extPoll = null;
+  function startExtensionWatch() {
+    if (extPoll) return;
+    if (state.isMac) $("paste-path-key").textContent = "⌘⇧G, ⌘V";
+    let ticks = 0;
+    extPoll = setInterval(async () => {
+      ticks++;
+      const s = await api().extension_status();
+      if (s.service) setHealth(true, true);
+      if (s.connected) {
+        clearInterval(extPoll); extPoll = null;
+        $("ext-live").classList.add("ok");
+        $("ext-live-spin").classList.add("hidden");
+        $("ext-live-text").textContent = "✓ Extension connected — you’re all set! Click KLIPS next to any video.";
+        $("try-btn").classList.remove("hidden");
+        document.querySelectorAll("#ext-guide .gstep").forEach((g) => g.classList.add("done"));
+      } else if (ticks === 200) {
+        $("ext-live-text").textContent = "Still waiting… after adding the extension, refresh any open video tab.";
+      }
+    }, 1500);
+  }
+  $("try-btn").onclick = () => api().open_try_video();
 
   /* ---------- uninstall ---------- */
   function showUninstall() {

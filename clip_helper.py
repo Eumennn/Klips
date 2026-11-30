@@ -845,6 +845,49 @@ def get_ytdlp_cmd():
 
     return [sys.executable, "-m", "yt_dlp"]
 
+_YTDLP_LOCK = threading.Lock()
+
+
+def run_ytdlp(args):
+    """Run yt-dlp and return the final file path (or None).
+
+    In-process via the yt_dlp API whenever it is importable. The packaged helper used to start
+    itself again (`KLIPSHelper --yt-dlp …`) for every clip; as a one-file build that meant
+    unpacking the whole ~70 MB bundle (and antivirus-scanning it) before each download — the
+    main reason copying felt slow. Falls back to a subprocess only if yt_dlp can't be imported.
+    """
+    try:
+        import yt_dlp
+    except ImportError:
+        yt_dlp = None
+
+    if yt_dlp is not None:
+        parsed = yt_dlp.parse_options(list(args))
+        opts = dict(parsed.ydl_opts)
+        captured = []
+        opts["post_hooks"] = list(opts.get("post_hooks") or []) + [captured.append]
+        opts["forceprint"] = {}          # no stdout needed (it is None in windowed builds)
+        opts["quiet"] = True
+        opts["noprogress"] = True
+        # The CLI default ("only_download") swallows errors; raise instead so the caller's
+        # TikWM / X / direct-stream fallbacks run, exactly as with the old subprocess path.
+        opts["ignoreerrors"] = False
+        with _YTDLP_LOCK:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.download(parsed.urls)
+        for cand in reversed(captured):
+            if cand and os.path.exists(cand):
+                return cand
+        raise RuntimeError("yt-dlp finished without producing a file")
+
+    result = subprocess.run(get_ytdlp_cmd() + list(args), capture_output=True, text=True, check=True, **_SUBPROCESS_FLAGS)
+    for line in reversed((result.stdout or "").splitlines()):
+        cand = line.strip()
+        if cand and os.path.exists(cand):
+            return cand
+    return None
+
+
 def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4"):
     clean_url = (url or "").strip()
     is_mp3 = (str(media_format).lower() == "mp3")
@@ -906,7 +949,7 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     out_template = os.path.join(KLIPS_DIR, f"%(id)s_{uuid.uuid4().hex}.%(ext)s")
 
     if is_mp3:
-        cmd = get_ytdlp_cmd() + [
+        cmd = [
             "--paths", KLIPS_DIR,
             "--paths", f"temp:{KLIPS_DIR}",
             "--no-playlist",
@@ -921,7 +964,7 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     else:
         # Format: prefer AVC H.264 + AAC 1080p, with fast fallback to 1080p best
         video_format = "bestvideo[vcodec^=avc][height<=1080]+bestaudio[acodec^=mp4a]/bestvideo[height<=1080]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[ext=mp4][height<=1080]/best"
-        cmd = get_ytdlp_cmd() + [
+        cmd = [
             "--paths", KLIPS_DIR,
             "--paths", f"temp:{KLIPS_DIR}",
             "--no-playlist",
@@ -951,14 +994,7 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     cmd.append(clean_url)
 
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True, **_SUBPROCESS_FLAGS)
-        out_path = None
-        if result.stdout:
-            for line in reversed(result.stdout.splitlines()):
-                cand = line.strip()
-                if cand and os.path.exists(cand):
-                    out_path = cand
-                    break
+        out_path = run_ytdlp(cmd)
         if out_path and os.path.exists(out_path):
             if is_mp3:
                 return {"path": out_path} if out_path.lower().endswith(".mp3") else None
@@ -1045,6 +1081,9 @@ def resolve_clip_path(path):
 
 # Endpoints that change state or touch the desktop may only be called by the extension itself
 # (Origin chrome-extension://…) or by local tools that send no Origin (installer health check).
+EXTENSION_LAST_SEEN = None
+EXTENSION_VERSION = None
+
 PRIVILEGED_PATHS = {"/clip", "/copy", "/open_file", "/open_folder", "/open_wizard", "/clean"}
 
 
@@ -1085,6 +1124,14 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/health":
+            global EXTENSION_LAST_SEEN, EXTENSION_VERSION
+            # The KLIPS extension pings with ?ext=<version>; the setup wizard uses this to show
+            # "Extension connected" live instead of leaving the user guessing.
+            ext_ver = urllib.parse.parse_qs(parsed.query).get("ext", [None])[0]
+            origin = self.headers.get("Origin") or ""
+            if ext_ver and origin.startswith(("chrome-extension://", "extension://")):
+                EXTENSION_LAST_SEEN = time.time()
+                EXTENSION_VERSION = ext_ver[:20]
             self.send_response(200)
             self.send_cors_headers()
             self.send_header("Content-Type", "application/json")
@@ -1093,10 +1140,12 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.8",
+                "version": "2.1.9",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
-                "clip_dir": KLIPS_DIR
+                "clip_dir": KLIPS_DIR,
+                "extension_connected": EXTENSION_LAST_SEEN is not None,
+                "extension_version": EXTENSION_VERSION,
             }).encode())
             return
 

@@ -175,20 +175,42 @@
 }
 
 /* Instagram home feed: action row is horizontal → button sits LEFT of Like, no column margins */
+/* Instagram post / feed: a 40×40 bar item exactly like Instagram's own icon buttons
+   (24px icon + 8px padding), so Like, Comment and Share keep their positions on one line. */
 .clip-reels-action-wrapper.clip-inline {
-  width: 36px !important;
-  min-height: 36px !important;
-  margin: 0 6px 0 0 !important;
+  display: inline-flex !important;
+  width: 40px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  align-self: center !important;
 }
 
 .clip-reels-action-wrapper.clip-inline .clip-action-circle {
-  width: 32px !important;
-  height: 32px !important;
+  width: 30px !important;
+  height: 30px !important;
 }
 
-.clip-reels-action-wrapper.clip-inline .clip-action-circle svg {
+.clip-reels-action-wrapper.clip-inline .clip-action-circle svg,
+.clip-reels-action-wrapper.clip-column .clip-action-circle svg {
   width: 15px !important;
   height: 15px !important;
+}
+
+/* Instagram Reels: a column item with the same width/spacing rhythm as Like/Comment
+   (margin-bottom is copied from Instagram's own item at runtime). */
+.clip-reels-action-wrapper.clip-column {
+  width: auto !important;
+  min-height: 0 !important;
+  margin-top: 0 !important;
+  padding: 0 !important;
+  align-self: center !important;
+}
+
+.clip-reels-action-wrapper.clip-column .clip-action-circle {
+  width: 34px !important;
+  height: 34px !important;
 }
 
 /* X / Twitter Action Icon (Clean #350842 Native Compact Pill matching tweet header) */

@@ -19,7 +19,9 @@ const HELPER_OFFLINE = IS_MAC
   : "KLIPS masaüstü servisi çalışmıyor. Masaüstündeki KLIPS kısayolunu açın (veya kurulumu yeniden çalıştırın) ve tekrar deneyin.";
 
 async function getHelperHealth() {
-  const response = await fetch(`${HELPER_URL}/health`, { signal: AbortSignal.timeout(2000) });
+  // ?ext= lets the desktop service (and its setup wizard) know the extension is loaded
+  const ext = encodeURIComponent((chrome.runtime.getManifest && chrome.runtime.getManifest().version) || "1");
+  const response = await fetch(`${HELPER_URL}/health?ext=${ext}`, { signal: AbortSignal.timeout(2000) });
   const data = response.ok ? await response.json() : null;
   // "CLIP Helper" = service from installs made before the KLIPS rename (≤2.1.6)
   return data?.service === "KLIPS Helper" || data?.service === "CLIP Helper" ? data : null;
@@ -75,6 +77,8 @@ chrome.runtime.onInstalled.addListener(async () => {
   if (!existing.settings) {
     await chrome.storage.local.set({ settings: DEFAULT_SETTINGS, clipHistory: [] });
   }
+  // Tell the desktop service right away that the extension is loaded (setup wizard waits for this)
+  getHelperHealth().catch(() => {});
   console.log("⚡ [KLIPS] Background Service Worker ready. Re-injecting open tabs...");
   await injectIntoExistingTabs();
 });

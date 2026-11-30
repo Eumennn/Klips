@@ -41,7 +41,8 @@ test("an offline Mac helper does not turn an X stream into a download", async ()
   const result = await resolve(xPost, 1, xAudioInit);
   assert.equal(result.success, false);
   assert.match(result.error, /KLIPSHelper/);
-  assert.deepEqual(requests, ["http://127.0.0.1:48123/health"]);
+  assert.equal(requests.length, 1);
+  assert.match(requests[0], /^http:\/\/127\.0\.0\.1:48123\/health(\?ext=[\w.]+)?$/);
 });
 
 test("an X post omits the DOM stream and reports the helper's actual clipboard result", async () => {
