@@ -769,7 +769,17 @@ class InstallerAPI:
             if launch_now and os.path.exists(target_helper):
                 self._emit("onInstallProgress", 90, "Starting KLIPS service…", f"127.0.0.1:{HELPER_PORT}")
                 if IS_WINDOWS:
-                    subprocess.Popen([target_helper], cwd=target_dir, **_SUBPROCESS_FLAGS)
+                    try:
+                        subprocess.Popen([target_helper], cwd=target_dir, **_SUBPROCESS_FLAGS)
+                    except OSError as e:
+                        # 4551 = Smart App Control / App Control policy, 1260 = blocked by policy
+                        if getattr(e, "winerror", None) in (4551, 1260):
+                            raise RuntimeError(
+                                "Windows Smart App Control blocked KLIPSHelper.exe because KLIPS isn't code-signed yet. "
+                                "Your files are installed. To run it: Windows Security → App & browser control → "
+                                "Smart App Control settings → Off, then click Try again."
+                            ) from e
+                        raise
                 elif IS_MAC and not autostart:
                     subprocess.Popen([target_helper], cwd=target_dir, start_new_session=True)
                 for _ in range(25):
