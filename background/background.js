@@ -452,6 +452,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.action === "FETCH_CLIP_FILE") {
+    // Only finished clips served by the local helper; capped so the message stays well below
+    // Chrome's 64 MB messaging limit after base64 encoding.
+    (async () => {
+      try {
+        const url = String(message.url || "");
+        if (!url.startsWith(`${HELPER_URL}/video/`)) throw new Error("Not a KLIPS clip URL");
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const len = Number(res.headers.get("Content-Length") || 0);
+        if (len > 40 * 1024 * 1024) throw new Error("Clip too large to drag");
+        const buf = new Uint8Array(await res.arrayBuffer());
+        if (buf.length > 40 * 1024 * 1024) throw new Error("Clip too large to drag");
+        let binary = "";
+        for (let i = 0; i < buf.length; i += 0x8000) {
+          binary += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        }
+        sendResponse({ success: true, base64: btoa(binary), size: buf.length });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
   if (message.action === "FETCH_BLOB") {
     // Fetch video as base64 from background (bypasses content-script CORS restrictions)
     (async () => {

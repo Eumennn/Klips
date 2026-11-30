@@ -60,6 +60,24 @@
     try { document.dispatchEvent(new CustomEvent("clip:annotate")); } catch (_) {}
   }
 
+  /**
+   * Fetch a finished clip from the local helper as a File (via the background worker, which is
+   * not subject to the page's CSP or Local Network Access rules).
+   */
+  function loadClipFile(url, name, mime) {
+    return new Promise((resolve, reject) => {
+      try {
+        chrome.runtime.sendMessage({ action: "FETCH_CLIP_FILE", url }, (res) => {
+          if (chrome.runtime.lastError || !res || !res.success) return reject(new Error((res && res.error) || "fetch failed"));
+          const bin = atob(res.base64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          resolve(new File([bytes], name, { type: mime }));
+        });
+      } catch (e) { reject(e); }
+    });
+  }
+
   /** Returns the element among `els` whose vertical center is closest to the viewport center. */
   function closestToViewportCenter(els) {
     const centerY = window.innerHeight / 2;
@@ -2012,21 +2030,23 @@
             } catch (_) {}
           }
 
-          // Drag & drop için blob'u yükle (sadece küçük/erişilebilir URL'ler için)
-          let preloadedFile = null;
+          // Drag & drop needs a real File in the DataTransfer — otherwise dropping into WhatsApp Web,
+          // Discord or another tab does nothing. Previously the File was assigned asynchronously to a
+          // local variable AFTER its (null) value had already been passed to the capsule, so drags
+          // never carried the video. A shared holder fixes that, and the bytes are fetched by the
+          // background worker because page CSP / Chrome's Local Network Access block requests from
+          // TikTok/Instagram pages to 127.0.0.1.
+          const isAudioClip = (response.filename && response.filename.endsWith(".mp3")) || mediaFormat === "mp3";
+          const dragFile = { file: null, state: response.videoUrl ? "loading" : "none", onchange: null };
           if (response.videoUrl) {
-            const isAudio = (response.filename && response.filename.endsWith(".mp3")) || mediaFormat === "mp3";
-            const mimeType = isAudio ? "audio/mpeg" : "video/mp4";
-            fetch(response.videoUrl, { mode: "cors", credentials: "omit" })
-              .then(r => r.blob())
-              .then(raw => {
-                const blob = new Blob([raw], { type: mimeType });
-                preloadedFile = new File([blob], response.filename || `KLIPS_${platform}_${Date.now()}.${isAudio ? "mp3" : "mp4"}`, { type: mimeType });
-              })
-              .catch(() => { /* CORS engellediyse preloadedFile null kalır */ });
+            const name = response.filename || `KLIPS_${platform}_${Date.now()}.${isAudioClip ? "mp3" : "mp4"}`;
+            loadClipFile(response.videoUrl, name, isAudioClip ? "audio/mpeg" : "video/mp4")
+              .then((file) => { dragFile.file = file; dragFile.state = "ready"; })
+              .catch(() => { dragFile.state = "failed"; })
+              .finally(() => { if (dragFile.onchange) dragFile.onchange(); });
           }
 
-          renderDynamicIsland(targetWrapper, response.videoUrl, platform, response.filename, response.filePath, preloadedFile, clipboardReady, mediaFormat);
+          renderDynamicIsland(targetWrapper, response.videoUrl, platform, response.filename, response.filePath, dragFile, clipboardReady, mediaFormat);
           setTimeout(() => resetButtonState(targetWrapper), 3000);
         }
       );
@@ -2109,20 +2129,41 @@
     dragBtn.className = "clip-portal-drag-btn";
     dragBtn.setAttribute("draggable", "true");
     dragBtn.title = "WhatsApp veya Discord'a doğrudan sürükleyip bırakın!";
-    dragBtn.innerHTML = `${ICONS.drag} <span>Sürükle</span>`;
+    dragBtn.innerHTML = `${ICONS.drag} <span class="clip-drag-label">Sürükle</span>`;
+    const dragLabel = dragBtn.querySelector(".clip-drag-label");
+    const dragFile = preloadedFile || { file: null, state: "none" };
+    const syncDragState = () => {
+      dragBtn.classList.toggle("loading", dragFile.state === "loading");
+      dragLabel.textContent = dragFile.state === "loading" ? "Hazırlanıyor…" : "Sürükle";
+      dragBtn.title = dragFile.state === "ready"
+        ? "Sohbete, başka bir sekmeye (WhatsApp Web, Discord…) veya masaüstüne sürükleyip bırakın"
+        : dragFile.state === "loading"
+          ? "Dosya hazırlanıyor — bir saniye"
+          : `Dosya çok büyük ya da hazırlanamadı — ${PASTE_KEY} ile yapıştırın veya indirin`;
+    };
+    dragFile.onchange = syncDragState;
+    syncDragState();
 
     dragBtn.addEventListener("dragstart", (e) => {
       dragBtn.classList.add("dragging");
-      if (preloadedFile) {
-        e.dataTransfer.items.add(preloadedFile);
+      if (dragFile.file) {
+        // A real File: accepted when dropped into web apps and into other tabs
+        e.dataTransfer.items.add(dragFile.file);
       }
       const dataMime = isAudio ? "audio/mpeg" : "video/mp4";
-      e.dataTransfer.setData("DownloadURL", `${dataMime}:${filename}:${videoUrl}`);
-      e.dataTransfer.effectAllowed = "copyMove";
+      // Chrome-only: lets a drop onto the desktop / a folder save the file
+      if (videoUrl) e.dataTransfer.setData("DownloadURL", `${dataMime}:${filename}:${videoUrl}`);
+      e.dataTransfer.effectAllowed = "copy";
+      // Keep the capsule alive while the user drags into another tab
+      if (islandDismissTimeout) clearTimeout(islandDismissTimeout);
     });
 
-    dragBtn.addEventListener("dragend", () => {
+    dragBtn.addEventListener("dragend", (e) => {
       dragBtn.classList.remove("dragging");
+      if (e.dataTransfer && e.dataTransfer.dropEffect !== "none") {
+        statusSpan.innerHTML = `${ICONS.check} <span>Bırakıldı</span>`;
+      }
+      startDismissTimer(capsule, targetWrapper, 4000);
     });
 
     // 6. Divider
@@ -2167,6 +2208,8 @@
       if (islandDismissTimeout) clearTimeout(islandDismissTimeout);
     });
     capsule.addEventListener("mouseleave", () => {
+      // Leaving the capsule while dragging the file to another tab must not remove the drag source
+      if (dragBtn.classList.contains("dragging")) return;
       startDismissTimer(capsule, targetWrapper, 4000);
     });
 

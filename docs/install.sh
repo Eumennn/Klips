@@ -70,7 +70,18 @@ if [ -n "${KLIPS_TARBALL:-}" ]; then
   cp "$KLIPS_TARBALL" "$TMP/klips.tar.gz"
 else
   step "Downloading KLIPS…"
-  curl -fL --progress-bar "$URL" -o "$TMP/klips.tar.gz" || die "Download failed ($URL). Check your connection and try again."
+  if ! curl -fL --progress-bar "$URL" -o "$TMP/klips.tar.gz"; then
+    if [ "$ARCH" = "arm64" ] && arch -x86_64 /usr/bin/true 2>/dev/null; then
+      # No Apple-silicon build in this release yet → the Intel build runs fine under Rosetta 2
+      step "Apple silicon build not available yet — using the Intel build (Rosetta)…"
+      URL="https://github.com/$REPO/releases/latest/download/KLIPS-macOS-x86_64.tar.gz"
+      curl -fL --progress-bar "$URL" -o "$TMP/klips.tar.gz" || die "Download failed ($URL). Check your connection and try again."
+    elif [ "$ARCH" = "arm64" ]; then
+      die "Apple silicon build not available yet. Install Rosetta (softwareupdate --install-rosetta --agree-to-license) and run this again, or try again later."
+    else
+      die "Download failed ($URL). Check your connection and try again."
+    fi
+  fi
 fi
 tar -xzf "$TMP/klips.tar.gz" -C "$TMP" || die "The download looks damaged. Please try again."
 [ -x "$TMP/KLIPS/KLIPSHelper" ] && [ -f "$TMP/KLIPS/extension/manifest.json" ] || die "The download is incomplete. Please try again."

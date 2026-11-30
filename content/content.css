@@ -379,6 +379,7 @@
 }
 
 .clip-portal-drag-btn:hover { background: #e8e8ed !important; }
+.clip-portal-drag-btn.loading { opacity: 0.55 !important; cursor: progress !important; }
 
 .clip-portal-drag-btn:active,
 .clip-portal-drag-btn.dragging {

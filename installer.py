@@ -18,7 +18,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.7"
+APP_VERSION = "2.1.8"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)

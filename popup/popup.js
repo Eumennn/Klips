@@ -208,14 +208,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     const isAudio = (data.filename && data.filename.endsWith(".mp3")) || data.format === "mp3";
     const mime = isAudio ? "audio/mpeg" : "video/mp4";
 
+    const filename = data.filename || `KLIPS_${data.platform || (isAudio ? "audio" : "video")}_${Date.now()}.${isAudio ? "mp3" : "mp4"}`;
+    // Pre-load the clip as a real File so dropping into web apps / other tabs works
+    // (DownloadURL alone only works when dropping onto the desktop or a folder).
+    let dragFile = null;
+    const loadToken = {};
+    showReadyVideo.current = loadToken;
+    dragZone.classList.add("loading");
+    fetch(data.videoUrl)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((blob) => { if (showReadyVideo.current === loadToken) dragFile = new File([blob], filename, { type: mime }); })
+      .catch(() => {})
+      .finally(() => dragZone.classList.remove("loading"));
+
     dragZone.ondragstart = (e) => {
       dragZone.classList.add("dragging");
-      const filename = data.filename || `KLIPS_${data.platform || (isAudio ? "audio" : "video")}_${Date.now()}.${isAudio ? "mp3" : "mp4"}`;
+      if (dragFile) e.dataTransfer.items.add(dragFile);
       const downloadPayload = `${mime}:${filename}:${data.videoUrl}`;
       e.dataTransfer.setData("DownloadURL", downloadPayload);
-      e.dataTransfer.setData("text/uri-list", data.videoUrl);
-      e.dataTransfer.setData("text/plain", data.videoUrl);
-      e.dataTransfer.effectAllowed = "copyMove";
+      // No text/uri-list or text/plain: chat apps would paste the 127.0.0.1 link instead of the file
+      e.dataTransfer.effectAllowed = "copy";
     };
 
     dragZone.ondragend = () => {

@@ -216,6 +216,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .drag-surface:hover { background: rgba(156, 63, 130, 0.18); }
 .drag-surface.dragging { cursor: grabbing; opacity: 0.6; }
+.drag-surface.loading { opacity: 0.55; cursor: progress; }
 
 .tool-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .tool-btn {
