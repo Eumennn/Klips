@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "KLIPS — Copy videos, not links",
-  "version": "2.1.10",
+  "version": "2.1.11",
   "minimum_chrome_version": "111",
   "description": "Evrensel video panosu. YouTube Shorts, TikTok, Instagram ve X videolarını tek tıkla yakalayın ve doğrudan Discord veya WhatsApp'a yapıştırın.",
   "icons": {
@@ -21,6 +21,7 @@
   "permissions": [
     "storage",
     "alarms",
+    "cookies",
     "activeTab",
     "downloads",
     "webRequest",
@@ -64,7 +65,23 @@
         "*://*.x.com/*",
         "*://x.com/*",
         "*://*.youtube.com/*",
-        "*://youtube.com/*"
+        "*://youtube.com/*",
+        "*://*.reddit.com/*",
+        "*://reddit.com/*",
+        "*://*.facebook.com/*",
+        "*://bsky.app/*",
+        "*://*.threads.net/*",
+        "*://*.threads.com/*",
+        "*://*.tumblr.com/*",
+        "*://*.pinterest.com/*",
+        "*://*.twitch.tv/*",
+        "*://kick.com/*",
+        "*://vimeo.com/*",
+        "*://*.vimeo.com/*",
+        "*://*.dailymotion.com/*",
+        "*://streamable.com/*",
+        "*://9gag.com/*",
+        "*://*.linkedin.com/*"
       ],
       "js": ["content/content.js"],
       "css": ["content/content.css"],

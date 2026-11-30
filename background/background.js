@@ -40,7 +40,21 @@ async function injectIntoExistingTabs() {
         "*://instagram.com/*",
         "*://tiktok.com/*",
         "*://youtube.com/*",
-        "*://*.youtube.com/*"
+        "*://*.youtube.com/*",
+        "*://*.reddit.com/*",
+        "*://*.facebook.com/*",
+        "*://bsky.app/*",
+        "*://*.threads.net/*",
+        "*://*.threads.com/*",
+        "*://*.tumblr.com/*",
+        "*://*.pinterest.com/*",
+        "*://*.twitch.tv/*",
+        "*://kick.com/*",
+        "*://*.vimeo.com/*",
+        "*://*.dailymotion.com/*",
+        "*://streamable.com/*",
+        "*://9gag.com/*",
+        "*://*.linkedin.com/*"
       ]
     });
     for (const tab of tabs) {
@@ -207,6 +221,8 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       if (startTime !== undefined && startTime !== null && endTime !== undefined && endTime !== null) {
         helperUrl += `&start_time=${encodeURIComponent(startTime)}&end_time=${encodeURIComponent(endTime)}`;
       }
+      const cookieParam = await cookiesParamFor(cleanUrl);
+      if (cookieParam) helperUrl += `&cookies=${cookieParam}`;
       const clipRes = await fetch(helperUrl, { signal: AbortSignal.timeout(175000) });
       if (clipRes.ok) {
         const data = await clipRes.json();
@@ -398,6 +414,36 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     success: false,
     error: "Video akışı yakalanamadı. Lütfen sayfayı yenileyip tekrar deneyin."
   };
+}
+
+/**
+ * Sites like Vimeo, Facebook, Threads or a Reddit permalink only serve video to a logged-in
+ * session, so yt-dlp needs the user's cookies for that site. They are sent ONLY to the local
+ * KLIPS service (127.0.0.1), written to a temporary cookies file for that one download and
+ * deleted right after. Never for other domains.
+ */
+const COOKIE_SITES = /(^|\.)(reddit\.com|facebook\.com|threads\.(net|com)|vimeo\.com|linkedin\.com|tumblr\.com|pinterest\.com|twitch\.tv|kick\.com|dailymotion\.com|bsky\.app|9gag\.com|streamable\.com)$/i;
+
+async function cookiesParamFor(url) {
+  try {
+    const host = new URL(url).hostname;
+    if (!COOKIE_SITES.test(host) || !chrome.cookies || !chrome.cookies.getAll) return "";
+    const cookies = await chrome.cookies.getAll({ url });
+    if (!cookies.length) return "";
+    const lines = ["# Netscape HTTP Cookie File"];
+    for (const c of cookies) {
+      const domain = c.hostOnly ? c.domain : (c.domain.startsWith(".") ? c.domain : "." + c.domain);
+      lines.push([domain, c.hostOnly ? "FALSE" : "TRUE", c.path || "/", c.secure ? "TRUE" : "FALSE",
+        Math.floor(c.expirationDate || 0), c.name, c.value].join("\t"));
+    }
+    const bytes = new TextEncoder().encode(lines.join("\n") + "\n");
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    const param = encodeURIComponent(btoa(bin));
+    return param.length < 48000 ? param : ""; // keep the request line well under the helper's limit
+  } catch (_) {
+    return "";
+  }
 }
 
 function isTwitterProgressiveMp4(value) {

@@ -22,7 +22,7 @@
     KLIPS_LISTENERS.push([target, type, fn, opts]);
   }
 
-  const ALL_KLIPS_SELECTORS = ".clip-tiktok-action-wrapper, .clip-tiktok-bar-btn, .clip-reels-action-wrapper, .clip-shorts-action-wrapper, .clip-x-action-wrapper, .clip-yt-watch-btn-wrapper, .clip-dm-video-wrapper, .clip-yt-flyout-panel, .clip-portal-capsule";
+  const ALL_KLIPS_SELECTORS = ".clip-tiktok-action-wrapper, .clip-tiktok-bar-btn, .clip-reels-action-wrapper, .clip-shorts-action-wrapper, .clip-x-action-wrapper, .clip-yt-watch-btn-wrapper, .clip-dm-video-wrapper, .clip-generic-wrapper, .clip-yt-flyout-panel, .clip-portal-capsule";
 
   console.log("⚡ [KLIPS] Universal Video Clipboard active.");
 
@@ -865,8 +865,16 @@
         // Post / DM-shared post: put KLIPS at the END of the icon group, right of Share/Send,
         // so Like stays first where people expect it.
         btnWrapper.classList.add("clip-inline");
+        // Logged-in rows also hold Save (bookmark) at the far right of the SAME row, so "last
+        // icon" put KLIPS next to Save. Anchor on the Share/Send icon explicitly instead.
         const icons = Array.from(bar.row.children).filter(ch => ch !== btnWrapper && ch.querySelector("svg"));
-        const anchor = icons.length ? icons[icons.length - 1] : targetUnit;
+        const labelOf = (ch) => Array.from(ch.querySelectorAll("svg[aria-label]")).map(s => s.getAttribute("aria-label")).join(" ");
+        const isSend = (ch) => /paylaş|share|gönder|send|direct|mesaj/i.test(labelOf(ch));
+        const isSave = (ch) => /kaydet|save|kaldır|remove|koleksiyon|collection/i.test(labelOf(ch));
+        // last match: "Repost / Yeniden paylaş" also contains "paylaş" and comes BEFORE Send
+        const sendItem = icons.filter(isSend).pop();
+        const nonSave = icons.filter(ch => !isSave(ch));
+        const anchor = sendItem || nonSave[nonSave.length - 1] || targetUnit;
         anchor.insertAdjacentElement("afterend", btnWrapper);
       } else {
         btnWrapper.classList.add("clip-column");
@@ -2360,6 +2368,131 @@
     }
   }
 
+  /* ==========================================================================
+     Community & video sites (Reddit, Facebook, Bluesky, Threads, Tumblr, Pinterest,
+     Twitch, Kick, Vimeo, Dailymotion, Streamable, 9GAG, LinkedIn)
+     A small KLIPS button in the top-right corner of every visible video. The link of the post the
+     video belongs to is resolved per site, and the desktop service (yt-dlp) downloads it.
+     ========================================================================== */
+  const GENERIC_SITES = [
+    {
+      name: "reddit", host: /(^|\.)reddit\.com$/,
+      players: "shreddit-player-2, shreddit-player, video",
+      // Reddit's own stream (v.redd.it DASH) downloads without an account; the post permalink
+      // needs a logged-in session for yt-dlp, so prefer the stream.
+      media: (el) => {
+        const post = el.closest("shreddit-post");
+        const host = el.closest("shreddit-player-2, shreddit-player");
+        const cands = [
+          post && post.getAttribute("content-href"),
+          host && host.getAttribute("src"),
+          host && host.getAttribute("preview"),
+          post && post.getAttribute("post-media-url"),
+        ];
+        for (const c of cands) {
+          const m = String(c || "").match(/v\.redd\.it\/([a-z0-9]+)/i);
+          if (m) return `https://v.redd.it/${m[1]}/DASHPlaylist.mpd`;
+        }
+        return null;
+      },
+      permalink: (el) => {
+        const post = el.closest("shreddit-post");
+        const p = post && (post.getAttribute("permalink") || "");
+        if (p) return new URL(p, location.origin).href;
+        const thing = el.closest(".thing[data-permalink]"); // old.reddit.com
+        if (thing) return new URL(thing.getAttribute("data-permalink"), location.origin).href;
+        return null;
+      },
+    },
+    { name: "facebook", host: /(^|\.)facebook\.com$/, linkRe: /\/(videos|reel|watch|share\/[rv])\/|[?&]v=\d+/ },
+    { name: "bluesky", host: /(^|\.)bsky\.app$/, linkRe: /\/profile\/[^/]+\/post\/[\w]+/ },
+    { name: "threads", host: /(^|\.)threads\.(net|com)$/, linkRe: /\/@[^/]+\/post\/[\w-]+/ },
+    { name: "tumblr", host: /(^|\.)tumblr\.com$/, linkRe: /\/post\/\d+|tumblr\.com\/[^/]+\/\d+/ },
+    { name: "pinterest", host: /(^|\.)pinterest\.[a-z.]+$/, linkRe: /\/pin\/\d+/ },
+    { name: "twitch", host: /(^|\.)twitch\.tv$/, linkRe: /\/clip\/|clips\.twitch\.tv\/|\/videos\/\d+/ },
+    { name: "kick", host: /(^|\.)kick\.com$/, linkRe: /\/clips?\/|\/videos\// },
+    { name: "vimeo", host: /(^|\.)vimeo\.com$/ },
+    { name: "dailymotion", host: /(^|\.)dailymotion\.com$/ },
+    { name: "streamable", host: /(^|\.)streamable\.com$/ },
+    { name: "9gag", host: /(^|\.)9gag\.com$/, linkRe: /\/gag\/\w+/ },
+    { name: "linkedin", host: /(^|\.)linkedin\.com$/, linkRe: /\/(posts|feed\/update)\// },
+  ];
+
+  function genericSite() {
+    const h = window.location.hostname;
+    return GENERIC_SITES.find(s => s.host.test(h)) || null;
+  }
+
+  function resolveGenericUrl(site, el) {
+    try {
+      if (site.media) {
+        const m = site.media(el);
+        if (m) return m;
+      }
+      if (site.permalink) {
+        const p = site.permalink(el);
+        if (p) return p;
+      }
+      if (site.linkRe) {
+        let cur = el;
+        for (let i = 0; i < 14 && cur && cur !== document.body; i++, cur = cur.parentElement) {
+          for (const a of cur.querySelectorAll("a[href]")) {
+            if (site.linkRe.test(a.href)) return a.href.split("#")[0];
+          }
+        }
+      }
+    } catch (_) {}
+    return window.location.href.split("#")[0];
+  }
+
+  function handleGenericVideoSites() {
+    const site = genericSite();
+    if (!site) return;
+
+    const players = Array.from(document.querySelectorAll(site.players || "video"));
+    for (const player of players) {
+      // A <video> inside Reddit's player host is handled through the host
+      if (player.tagName === "VIDEO" && player.closest("shreddit-player-2, shreddit-player")) continue;
+      const rect = player.getBoundingClientRect();
+      if (rect.width < 160 || rect.height < 120) continue;
+      const innerVideo = player.tagName === "VIDEO" ? player
+        : (player.shadowRoot && player.shadowRoot.querySelector("video")) || player.querySelector("video");
+
+      // Container that covers the player exactly (custom-element hosts can't take children, so
+      // use their parent), positioned so the absolute button sits in its corner.
+      let container = player.tagName === "VIDEO" || player.shadowRoot ? player.parentElement : player;
+      while (container && container.parentElement && container.parentElement !== document.body) {
+        const pr = container.parentElement.getBoundingClientRect();
+        if (Math.abs(pr.width - rect.width) < 4 && Math.abs(pr.height - rect.height) < 4) container = container.parentElement;
+        else break;
+      }
+      if (!container || container === document.body) continue;
+      if (container.querySelector(":scope > .clip-generic-wrapper")) continue;
+      if (window.getComputedStyle(container).position === "static") container.style.position = "relative";
+
+      const btnWrapper = document.createElement("div");
+      btnWrapper.className = "clip-generic-wrapper";
+      if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
+      btnWrapper.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+      btnWrapper.setAttribute("role", "button");
+      btnWrapper.setAttribute("aria-label", "KLIPS — Panoya kopyala");
+      btnWrapper.innerHTML = `<div class="clip-dm-action-circle">${ICONS.scissors}</div>`;
+
+      const stopEarly = (e) => { e.stopPropagation(); e.stopImmediatePropagation(); };
+      btnWrapper.addEventListener("pointerdown", stopEarly, { capture: true });
+      btnWrapper.addEventListener("mousedown", stopEarly, { capture: true });
+      btnWrapper.addEventListener("click", (e) => {
+        e.preventDefault();
+        stopEarly(e);
+        const url = resolveGenericUrl(site, player);
+        console.log(`⚡ [KLIPS] ${site.name} resolved URL:`, url);
+        triggerCapture(btnWrapper, innerVideo, site.name, url);
+      }, { capture: true });
+
+      container.appendChild(btnWrapper);
+    }
+  }
+
   function scanAll() {
     if (!isExtensionAlive()) { teardown(); return; }
     handleUrlChange();
@@ -2389,6 +2522,7 @@
     try { handleYouTubeShorts(); } catch (e) { console.warn("[KLIPS] YouTube Shorts err:", e); }
     try { handleYouTubeWatch(); } catch (e) { console.warn("[KLIPS] YouTube Watch err:", e); }
     try { handleInstagramDM(); } catch (e) { console.warn("[KLIPS] Instagram DM err:", e); }
+    try { handleGenericVideoSites(); } catch (e) { console.warn("[KLIPS] Generic sites err:", e); }
   }
 
   // Initial delayed scan
@@ -2409,7 +2543,7 @@
         const active = data.active !== false;
         if (isCompanionActive !== active) {
           isCompanionActive = active;
-          document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-bar-btn, .clip-reels-action-wrapper, .clip-shorts-action-wrapper, .clip-x-action-wrapper, .clip-yt-watch-btn, .clip-dm-video-wrapper").forEach(el => {
+          document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-bar-btn, .clip-reels-action-wrapper, .clip-shorts-action-wrapper, .clip-x-action-wrapper, .clip-yt-watch-btn, .clip-dm-video-wrapper, .clip-generic-wrapper").forEach(el => {
             el.classList.toggle("clip-paused", !isCompanionActive);
             el.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
           });

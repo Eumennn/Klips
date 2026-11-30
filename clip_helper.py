@@ -239,6 +239,45 @@ elif not IS_WINDOWS and not os.access(FFMPEG_PATH, os.X_OK):
     except OSError:
         pass
 
+
+def _prepare_ffmpeg_dir():
+    """Directory that contains FFmpeg under the exact name yt-dlp looks for.
+
+    imageio-ffmpeg ships the binary as e.g. "ffmpeg-win-x86_64-v9.0.2.exe". Given that file,
+    yt-dlp searches its folder for "ffmpeg.exe", doesn't find it and reports "ffmpeg is not
+    installed" — so YouTube range clips (--download-sections), MP3 extraction and format merging
+    all failed. Expose it as ffmpeg(.exe) in a stable folder (hard link, or copy as fallback)."""
+    if not FFMPEG_PATH:
+        return None
+    exe = "ffmpeg.exe" if IS_WINDOWS else "ffmpeg"
+    if os.path.basename(FFMPEG_PATH).lower() == exe:
+        return os.path.dirname(FFMPEG_PATH)
+    target_dir = os.path.join(tempfile.gettempdir(), "KLIPS-ffmpeg")
+    target = os.path.join(target_dir, exe)
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+        if not (os.path.exists(target) and os.path.getsize(target) == os.path.getsize(FFMPEG_PATH)):
+            if os.path.exists(target):
+                os.remove(target)
+            try:
+                os.link(FFMPEG_PATH, target)
+            except OSError:
+                shutil.copy2(FFMPEG_PATH, target)
+            if not IS_WINDOWS:
+                os.chmod(target, 0o755)
+        return target_dir
+    except OSError as e:
+        print(f"⚠️ [KLIPS] Could not prepare ffmpeg for yt-dlp: {e}")
+        return None
+
+
+FFMPEG_DIR = _prepare_ffmpeg_dir()
+if FFMPEG_DIR:
+    # yt-dlp's partial-download check (FFmpegFD.available) ignores --ffmpeg-location and only
+    # searches PATH ("Fixme" in yt_dlp/downloader/external.py), so YouTube range clips failed with
+    # "ffmpeg is not installed". Put our ffmpeg first on PATH for this process.
+    os.environ["PATH"] = FFMPEG_DIR + os.pathsep + os.environ.get("PATH", "")
+
 # Win32 Clipboard Definitions
 CF_HDROP = 15
 GHND = 0x0042
@@ -447,9 +486,7 @@ def copy_file_to_windows_clipboard(file_path):
         user32.SetClipboardData(CF_HDROP, h_global)
         user32.CloseClipboard()
         print(f"📋 [KLIPS] Copied to Windows Clipboard (CF_HDROP): {abs_path}")
-        is_audio = abs_path.lower().endswith((".mp3", ".m4a", ".wav", ".aac"))
-        title = "KLIPS — Ses Panoda! 🎵" if is_audio else "KLIPS — Video Panoda! 📋"
-        notify_user(title, "WhatsApp veya Discord'a doğrudan Ctrl+V yapabilirsiniz.")
+        # No OS notification per copy — the in-page KLIPS capsule already confirms it.
         try:
             cleanup_temp_files()
         except Exception:
@@ -491,9 +528,7 @@ def copy_file_to_macos_clipboard(file_path):
         print(f"⚠️ [KLIPS] macOS clipboard copy failed: {getattr(e, 'stderr', None) or e}")
         return False
 
-    is_audio = abs_path.lower().endswith((".mp3", ".m4a", ".wav", ".aac"))
-    title = "KLIPS — Ses Panoda! 🎵" if is_audio else "KLIPS — Video Panoda! 📋"
-    notify_user(title, "WhatsApp veya Discord'a doğrudan ⌘V yapabilirsiniz.")
+    # No OS notification per copy — the in-page KLIPS capsule already confirms it.
     return True
 
 def copy_file_to_clipboard(file_path):
@@ -888,7 +923,7 @@ def run_ytdlp(args):
     return None
 
 
-def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4"):
+def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None):
     clean_url = (url or "").strip()
     is_mp3 = (str(media_format).lower() == "mp3")
     if is_mp3:
@@ -987,14 +1022,33 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
         cmd.extend(["--download-sections", section_str])
 
     if FFMPEG_PATH:
-        cmd.extend(["--ffmpeg-location", FFMPEG_PATH])
+        cmd.extend(["--ffmpeg-location", FFMPEG_DIR or FFMPEG_PATH])
         if not is_mp3:
             cmd.extend(["--postprocessor-args", "ffmpeg:-movflags +faststart"])
+
+    cookies_path = None
+    if cookies_text:
+        # Session cookies for sites that only serve video to logged-in users (sent by the
+        # extension for that one site). Private temp file, deleted right after the download.
+        try:
+            fd, cookies_path = tempfile.mkstemp(prefix="klips_cookies_", suffix=".txt")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(cookies_text)
+            cmd.extend(["--cookies", cookies_path])
+        except OSError:
+            cookies_path = None
 
     cmd.append(clean_url)
 
     try:
-        out_path = run_ytdlp(cmd)
+        try:
+            out_path = run_ytdlp(cmd)
+        finally:
+            if cookies_path:
+                try:
+                    os.remove(cookies_path)
+                except OSError:
+                    pass
         if out_path and os.path.exists(out_path):
             if is_mp3:
                 return {"path": out_path} if out_path.lower().endswith(".mp3") else None
@@ -1143,7 +1197,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.10",
+                "version": "2.1.11",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 "clip_dir": KLIPS_DIR,
@@ -1227,6 +1281,14 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             start_time = query.get("start_time", [None])[0]
             end_time = query.get("end_time", [None])[0]
             media_format = query.get("format", ["mp4"])[0].lower()
+            cookies_text = None
+            cookies_b64 = query.get("cookies", [None])[0]
+            if cookies_b64:
+                try:
+                    import base64
+                    cookies_text = base64.b64decode(cookies_b64).decode("utf-8", "replace")
+                except Exception:
+                    cookies_text = None
 
             if not url and not dom_src:
                 self.send_response(400)
@@ -1235,7 +1297,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(b'{"error": "No URL or stream provided"}')
                 return
 
-            res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format)
+            res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text)
 
             if isinstance(res, dict) and res.get("error") == "feed_url":
                 self.send_response(200)

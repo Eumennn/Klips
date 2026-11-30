@@ -274,7 +274,8 @@
 }
 
 /* DM & Floating Video Action Buttons (Instagram DM & TikTok DM) */
-.clip-dm-video-wrapper {
+.clip-dm-video-wrapper,
+.clip-generic-wrapper {
   position: absolute !important;
   top: 10px !important;
   right: 10px !important;
@@ -308,7 +309,8 @@
   opacity: 1 !important;
 }
 
-.clip-dm-video-wrapper:hover .clip-dm-action-circle {
+.clip-dm-video-wrapper:hover .clip-dm-action-circle,
+.clip-generic-wrapper:hover .clip-dm-action-circle {
   transform: scale(1.1) !important;
   background: linear-gradient(135deg, #4a1658, #b04b94) !important;
   box-shadow: 0 6px 20px rgba(53, 8, 66, 0.85), 0 0 0 2px rgba(255, 255, 255, 0.45) !important;
@@ -317,6 +319,7 @@
 }
 
 .clip-dm-video-wrapper svg,
+.clip-generic-wrapper svg,
 .clip-dm-action-circle svg,
 .clip-tiktok-action-wrapper svg,
 .clip-tiktok-action-circle svg,

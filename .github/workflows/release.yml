@@ -27,7 +27,7 @@ jobs:
           node-version: "22"
 
       - name: Extension tests (clipboard + drag & drop)
-        run: node --test tests/clipboard.test.cjs tests/drag.test.cjs
+        run: node --test tests/clipboard.test.cjs tests/drag.test.cjs tests/cookies.test.cjs
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5

@@ -40,6 +40,42 @@
     toastTimer = setTimeout(() => { toastEl.style.display = "none"; }, 3500);
   }
 
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function findMediaInput() {
+    // The "Photos & videos" picker of WhatsApp's attach menu
+    return Array.from(document.querySelectorAll("input[type='file']"))
+      .find((i) => /video|image\/\*/i.test(i.getAttribute("accept") || "")) || null;
+  }
+
+  function findAttachButton() {
+    const footer = document.querySelector("#main footer") || document;
+    const icon = footer.querySelector("[data-icon='plus-rounded'], [data-icon='plus'], [data-icon='attach-menu-plus'], [data-icon='clip']");
+    if (icon) return icon.closest("button, div[role='button']") || icon;
+    return footer.querySelector("button[title*='Ekle' i], button[title*='Attach' i], [aria-label*='Ekle' i][role='button'], [aria-label*='Attach' i][role='button'], button[aria-label*='Ekle' i], button[aria-label*='Attach' i]");
+  }
+
+  /**
+   * Most reliable route: give the file to WhatsApp's own "Photos & videos" picker. Setting the
+   * input's files + a change event is exactly what choosing a file in the dialog does, and it
+   * opens WhatsApp's media preview with the Send button.
+   */
+  async function attachViaPicker(file) {
+    let input = findMediaInput();
+    if (!input) {
+      const btn = findAttachButton();
+      if (!btn) return false;
+      btn.click();
+      for (let i = 0; i < 10 && !input; i++) { await wait(80); input = findMediaInput(); }
+    }
+    if (!input) return false;
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+
   function pasteFile(target, file) {
     const dt = new DataTransfer();
     dt.items.add(file);
@@ -65,6 +101,8 @@
       toast("KLIPS: önce bir sohbet açın, sonra videoyu tekrar bırakın.");
       return;
     }
-    pasteFile(composer, file);
+    attachViaPicker(file).then((ok) => {
+      if (!ok) pasteFile(composer, file); // fallback when the attach menu can't be found
+    }).catch(() => pasteFile(composer, file));
   }, true);
 })();
