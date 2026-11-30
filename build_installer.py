@@ -1,14 +1,18 @@
 """
 KLIPS Installer Builder (Windows & macOS)
-1. Compiles clip_helper.py into standalone KLIPSHelper binary (with yt-dlp + FFmpeg + Pillow + pystray)
+1. Compiles clip_helper.py into a standalone KLIPSHelper binary (yt-dlp + FFmpeg bundled)
 2. Stages extension files + KLIPSHelper into build_stage/payload/
-3. Compiles installer.py into standalone KLIPS-Setup-Windows-<ver>.exe or KLIPS-Setup-macOS-<ver>.app/.dmg
+3. Windows: KLIPS-Setup-Windows-v<ver>.exe
+   macOS:   KLIPS-macOS-<arch>.tar.gz   (used by the one-line Terminal installer, docs/install.sh)
+            KLIPS-Setup-macOS-<Arch>-v<ver>.dmg   (graphical setup app)
 """
 
 import os
 import sys
 import json
 import shutil
+import tarfile
+import platform
 import subprocess
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -16,12 +20,16 @@ IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 
 with open(os.path.join(ROOT_DIR, "manifest.json"), "r", encoding="utf-8") as f:
-    VERSION = json.load(f).get("version", "2.1.5")
+    VERSION = json.load(f).get("version", "0.0.0")
 
 BUILD_STAGE = os.path.join(ROOT_DIR, "build_stage")
 DIST_DIR = os.path.join(ROOT_DIR, "dist_release")
 PAYLOAD_DIR = os.path.join(BUILD_STAGE, "payload")
 SEP = ";" if IS_WINDOWS else ":"
+
+# arm64 → Apple silicon, x86_64 → Intel
+MAC_ARCH = platform.machine() if IS_MAC else ""
+MAC_ARCH_LABEL = {"arm64": "AppleSilicon", "x86_64": "Intel"}.get(MAC_ARCH, MAC_ARCH)
 
 
 def run(cmd):
@@ -41,15 +49,12 @@ def build_helper():
     icon_flag = []
     if IS_WINDOWS and os.path.exists(os.path.join(ROOT_DIR, "icons", "icon.ico")):
         icon_flag = ["--icon", os.path.join(ROOT_DIR, "icons", "icon.ico")]
-    elif IS_MAC and os.path.exists(os.path.join(ROOT_DIR, "icons", "icon128.png")):
-        icon_flag = ["--icon", os.path.join(ROOT_DIR, "icons", "icon128.png")]
 
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm",
         "--clean",
         "--onefile",
-        "--windowed",
         "--name", "KLIPSHelper",
         "--distpath", PAYLOAD_DIR,
         "--workpath", os.path.join(BUILD_STAGE, "work_helper"),
@@ -57,14 +62,27 @@ def build_helper():
         "--add-data", f"{os.path.join(ROOT_DIR, 'icons')}{SEP}icons",
         "--collect-all", "imageio_ffmpeg",
         "--collect-all", "yt_dlp",
-        "--hidden-import", "PIL._tkinter_finder",
-        "--hidden-import", "pystray",
-        "--hidden-import", "pystray._win32",
+        "--collect-data", "certifi",
         "--hidden-import", "encodings.idna",
-        *icon_flag,
-        os.path.join(ROOT_DIR, "clip_helper.py"),
+        "--hidden-import", "certifi",
     ]
+    if IS_WINDOWS:
+        # Tray icon + hidden console only on Windows. On macOS the helper is a plain background
+        # binary started by launchd (onefile + --windowed is deprecated there and created a
+        # stray .app next to it).
+        cmd += ["--windowed", "--hidden-import", "PIL._tkinter_finder",
+                "--hidden-import", "pystray", "--hidden-import", "pystray._win32"]
+    cmd += [*icon_flag, os.path.join(ROOT_DIR, "clip_helper.py")]
     run(cmd)
+
+    if IS_MAC:
+        helper = os.path.join(PAYLOAD_DIR, "KLIPSHelper")
+        os.chmod(helper, 0o755)
+        # Ad-hoc signature: required for arm64 binaries to run at all
+        run(["codesign", "--force", "--sign", "-", helper])
+        stray_app = os.path.join(PAYLOAD_DIR, "KLIPSHelper.app")
+        if os.path.exists(stray_app):
+            shutil.rmtree(stray_app, ignore_errors=True)
 
 
 def stage_extension():
@@ -77,6 +95,21 @@ def stage_extension():
             shutil.copytree(src, dst)
         elif os.path.isfile(src):
             shutil.copy2(src, dst)
+
+
+def build_mac_tarball():
+    """KLIPS-macOS-<arch>.tar.gz → KLIPS/KLIPSHelper + KLIPS/extension (modes preserved)."""
+    out = os.path.join(DIST_DIR, f"KLIPS-macOS-{MAC_ARCH}.tar.gz")
+
+    def norm(ti):
+        ti.uid = ti.gid = 0
+        ti.uname = ti.gname = ""
+        return ti
+
+    with tarfile.open(out, "w:gz") as tar:
+        tar.add(os.path.join(PAYLOAD_DIR, "KLIPSHelper"), arcname="KLIPS/KLIPSHelper", filter=norm)
+        tar.add(os.path.join(PAYLOAD_DIR, "extension"), arcname="KLIPS/extension", filter=norm)
+    print(f"Built macOS package: {out}")
 
 
 def build_setup():
@@ -102,7 +135,9 @@ def build_setup():
         print(f"Built Windows Installer: {os.path.join(DIST_DIR, name + '.exe')}")
 
     elif IS_MAC:
-        app_name = "KLIPS Kurulum"
+        build_mac_tarball()
+
+        app_name = "KLIPS Setup"
         icon_flag = ["--icon", os.path.join(ROOT_DIR, "icons", "icon128.png")] if os.path.exists(os.path.join(ROOT_DIR, "icons", "icon128.png")) else []
         cmd = [
             sys.executable, "-m", "PyInstaller",
@@ -111,6 +146,7 @@ def build_setup():
             "--onedir",
             "--windowed",
             "--name", app_name,
+            "--osx-bundle-identifier", "com.klips.setup",
             "--distpath", DIST_DIR,
             "--workpath", os.path.join(BUILD_STAGE, "work_setup"),
             "--specpath", BUILD_STAGE,
@@ -122,25 +158,33 @@ def build_setup():
         run(cmd)
 
         app_bundle = os.path.join(DIST_DIR, f"{app_name}.app")
-        dmg_path = os.path.join(DIST_DIR, f"KLIPS-Setup-macOS-v{VERSION}.dmg")
-        zip_base = os.path.join(DIST_DIR, f"KLIPS-Setup-macOS-v{VERSION}")
-        if os.path.exists(app_bundle):
-            # Ad-hoc sign the app bundle
-            subprocess.run(["codesign", "--force", "--deep", "--sign", "-", app_bundle], check=False)
-            # Create DMG
-            dmg_stage = os.path.join(BUILD_STAGE, "dmg_stage")
-            os.makedirs(dmg_stage, exist_ok=True)
-            shutil.copytree(app_bundle, os.path.join(dmg_stage, f"{app_name}.app"), symlinks=True)
-            run([
-                "hdiutil", "create",
-                "-volname", f"KLIPS v{VERSION}",
-                "-srcfolder", dmg_stage,
-                "-ov", "-format", "UDZO",
-                dmg_path
-            ])
-            print(f"Built macOS DMG: {dmg_path}")
-            # Also create zip for fallback
-            shutil.make_archive(zip_base, "zip", DIST_DIR, f"{app_name}.app")
+        dmg_path = os.path.join(DIST_DIR, f"KLIPS-Setup-macOS-{MAC_ARCH_LABEL}-v{VERSION}.dmg")
+        if not os.path.exists(app_bundle):
+            raise SystemExit("macOS setup app was not produced")
+        run(["codesign", "--force", "--deep", "--sign", "-", app_bundle])
+        run(["codesign", "--verify", "--deep", "--strict", app_bundle])
+
+        dmg_stage = os.path.join(BUILD_STAGE, "dmg_stage")
+        os.makedirs(dmg_stage, exist_ok=True)
+        # ditto keeps symlinks, permissions and the code signature intact
+        # (the old shutil zip fallback dropped them and produced a "damaged" app).
+        run(["ditto", app_bundle, os.path.join(dmg_stage, f"{app_name}.app")])
+        with open(os.path.join(dmg_stage, "Easier: install from Terminal.txt"), "w", encoding="utf-8") as f:
+            f.write(
+                "No security prompts — paste this into Terminal (Applications > Utilities > Terminal):\n\n"
+                "curl -fsSL https://eumennn.github.io/Klips/install.sh | bash\n\n"
+                "If you use KLIPS Setup instead and macOS blocks it: right-click KLIPS Setup > Open,\n"
+                "or System Settings > Privacy & Security > Open Anyway.\n"
+            )
+        run([
+            "hdiutil", "create",
+            "-volname", "KLIPS",
+            "-srcfolder", dmg_stage,
+            "-ov", "-format", "UDZO",
+            dmg_path,
+        ])
+        shutil.rmtree(app_bundle, ignore_errors=True)
+        print(f"Built macOS DMG: {dmg_path}")
 
 
 if __name__ == "__main__":

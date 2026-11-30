@@ -432,6 +432,17 @@
   .shake { animation: shake .3s ease; }
   @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
+  /* macOS one-line install */
+  .mac-cmd[hidden], #dl-btn[hidden], #dl-note[hidden] { display: none !important; }
+  .mac-cmd { display: flex; flex-direction: column; gap: 10px; }
+  .mac-step { font-size: 14px; color: var(--ink-2); }
+  .mac-step b { color: var(--ink); }
+  .cmd-box { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 14px; background: #050505; border: 1px solid var(--line-2); }
+  .cmd-box code { flex: 1; min-width: 0; font: 600 12px/1.45 var(--mono); color: var(--rose); word-break: break-all; user-select: all; }
+  .cmd-box .btn { flex-shrink: 0; }
+  .mac-cmd a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  .faq .k { white-space: normal; word-break: break-all; }
+
   /* Global toast — the same capsule the extension shows */
   .toast { position: fixed; left: 50%; top: 74px; transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 14px; border-radius: 999px; background: rgba(14,14,16,0.95); border: 1px solid var(--line-2); box-shadow: 0 24px 60px -12px rgba(0,0,0,0.85), 0 0 40px rgba(156,63,130,0.25); backdrop-filter: blur(20px); font-size: 13px; font-weight: 600; color: #9ff0c4; animation: toastIn .3s cubic-bezier(.16,1,.3,1); }
   .toast[hidden] { display: none; }
@@ -858,6 +869,13 @@
       </ul>
       <a id="dl-btn" href="https://github.com/Eumennn/Klips/releases/latest" class="btn btn-white" rel="noopener"><svg width="16" height="16"><use href="#g-dl"/></svg><span id="dl-label">Download for Windows</span></a>
       <p class="price-note" id="dl-note">Windows 10 &amp; 11 · If SmartScreen appears, click <b>More info → Run anyway</b>.</p>
+      <div class="mac-cmd" id="mac-cmd" hidden>
+        <p class="mac-step"><b>1.</b> Open <b>Terminal</b> <span class="small">(⌘ Space → “Terminal”)</span></p>
+        <p class="mac-step"><b>2.</b> Paste this and press Return:</p>
+        <div class="cmd-box"><code id="mac-cmd-text">curl -fsSL https://eumennn.github.io/Klips/install.sh | bash</code><button type="button" class="btn btn-white btn-sm" id="mac-cmd-copy">Copy</button></div>
+        <p class="price-note">Works on Apple silicon &amp; Intel, macOS 12+. No files to unzip, no security prompts — it installs KLIPS, starts it at login and opens your extensions page.</p>
+        <p class="price-note">Prefer an app? <a id="dl-mac-arm" href="https://github.com/Eumennn/Klips/releases/latest">Apple silicon .dmg</a> · <a id="dl-mac-intel" href="https://github.com/Eumennn/Klips/releases/latest">Intel .dmg</a></p>
+      </div>
     </div>
     <p class="center small" style="margin-top:18px; position:relative; z-index:2;"><a href="https://github.com/Eumennn/Klips/releases" rel="noopener" style="text-decoration:underline; text-underline-offset:3px;">All releases &amp; changelog</a></p>
   </div>
@@ -873,13 +891,13 @@
       <details><summary>Why is there a desktop app as well as an extension?</summary><div class="ans"><p>Browsers can’t put a video <i>file</i> on your clipboard or convert video. The small KLIPS service does that on your computer and only listens on your own machine (127.0.0.1).</p></div></details>
       <details><summary>How do I install the browser extension?</summary><div class="ans"><ol><li>On the last setup page click <b>Open extensions page</b> (or go to <span class="k">chrome://extensions</span>).</li><li>Turn on <b>Developer mode</b>.</li><li>Click <b>Load unpacked</b> and choose the folder the setup shows. Refresh any open video tabs.</li></ol></div></details>
       <details id="faq-smartscreen"><summary>Windows says “Windows protected your PC”.</summary><div class="ans"><p>SmartScreen warns about apps without a paid code-signing certificate — common for free open-source tools. Click <b>More info → Run anyway</b>.</p></div></details>
-      <details id="faq-gatekeeper"><summary>macOS says the app can’t be opened.</summary><div class="ans"><ol><li>Right-click <b>KLIPS Kurulum</b> and choose <b>Open</b>.</li><li>Still blocked? <b>System Settings → Privacy &amp; Security → Open Anyway</b>.</li><li>“Damaged” message: run <span class="k">xattr -cr "/Applications/KLIPS Kurulum.app"</span> in Terminal.</li></ol></div></details>
+      <details id="faq-gatekeeper"><summary>How do I install on a Mac? / macOS says the app can’t be opened.</summary><div class="ans"><p>The easiest way avoids macOS security prompts entirely: open <b>Terminal</b> and paste</p><p><span class="k">curl -fsSL https://eumennn.github.io/Klips/install.sh | bash</span></p><p>It picks the right build for Apple silicon or Intel, installs KLIPS, starts it at login and opens your extensions page — nothing to unzip.</p><p>Using <b>KLIPS Setup</b> from the .dmg instead? If macOS blocks it, right-click it and choose <b>Open</b>, or go to <b>System Settings → Privacy &amp; Security → Open Anyway</b>.</p></div></details>
       <details><summary>I used “CLIP” before. What changes?</summary><div class="ans"><p>CLIP is now called <b>KLIPS</b>. Run the new setup — it removes the old CLIP service, startup entry and shortcut automatically. Then remove the old CLIP card on your extensions page and load the new KLIPS folder.</p></div></details>
       <details><summary>I don’t see the KLIPS button.</summary><div class="ans"><ol><li>Refresh the page — tabs opened before installing don’t have the extension yet.</li><li>Make sure the extension is enabled.</li><li>Sites change layouts often. Still missing? <a href="https://github.com/Eumennn/Klips/issues" rel="noopener">Open an issue</a> with the page URL.</li></ol></div></details>
-      <details><summary>“KLIPS desktop service is not running”</summary><div class="ans"><p>Open the <b>KLIPS</b> shortcut on your desktop (Windows) or <b>KLIPSHelper</b> in Applications › KLIPS (macOS), or run the setup again.</p></div></details>
+      <details><summary>“KLIPS desktop service is not running”</summary><div class="ans"><p>Open the <b>KLIPS</b> shortcut on your desktop (Windows) or run the Terminal install command again on macOS — it restarts the service and keeps everything else.</p></div></details>
       <details><summary>How long can a clip be?</summary><div class="ans"><p>Short videos are copied whole. On long YouTube videos you pick a range of up to 10 minutes. Some chat apps limit upload size, so shorter clips paste best.</p></div></details>
       <details><summary>What data does KLIPS collect?</summary><div class="ans"><p>None. Clips are processed locally and temporary files are deleted automatically. The only optional message is the feedback form after uninstalling.</p></div></details>
-      <details><summary>How do I uninstall KLIPS?</summary><div class="ans"><p><b>Windows:</b> Settings → Apps → Installed apps → KLIPS → Uninstall. <b>macOS:</b> run <b>Uninstall KLIPS.command</b> in the KLIPS folder. Then remove the extension from your browser.</p></div></details>
+      <details><summary>How do I uninstall KLIPS?</summary><div class="ans"><p><b>Windows:</b> Settings → Apps → Installed apps → KLIPS → Uninstall. <b>macOS:</b> open <b>Uninstall KLIPS.command</b> in ~/Applications/KLIPS, or run <span class="k">curl -fsSL https://eumennn.github.io/Klips/install.sh | bash -s -- --uninstall</span>. Then remove the extension from your browser.</p></div></details>
       <details><summary>Is it legal to copy videos?</summary><div class="ans"><p>KLIPS is meant for personal use, like sharing a clip with friends. You’re responsible for respecting copyright and each platform’s terms.</p></div></details>
     </div>
   </div>
@@ -981,20 +999,30 @@
   } else { $$(".rv").forEach(function (el) { el.classList.add("in"); }); }
 
   /* Downloads: OS toggle + latest GitHub release */
-  var assets = { win: null, mac: null }, tag = null, os = isMac ? "mac" : "win";
-  var dlBtn = $("#dl-btn"), dlLabel = $("#dl-label"), dlNote = $("#dl-note"), heroLink = $(".js-hero-dl");
+  var assets = { win: null, macArm: null, macIntel: null }, tag = null, os = isMac ? "mac" : "win";
+  var dlBtn = $("#dl-btn"), dlLabel = $("#dl-label"), dlNote = $("#dl-note"), heroLink = $(".js-hero-dl"), macCmd = $("#mac-cmd");
   function mb(b) { return b ? " · " + Math.round(b / 1048576) + " MB" : ""; }
   function renderOS() {
     $$("[data-os]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-os") === os)); });
-    var a = assets[os];
+    var mac = os === "mac";
+    // macOS: the one-line Terminal install is the primary path (no Gatekeeper, nothing to unzip)
+    dlBtn.hidden = mac; dlNote.hidden = mac; macCmd.hidden = !mac;
+    var a = assets.win;
     dlBtn.href = a ? a.browser_download_url : "https://github.com/" + REPO + "/releases/latest";
-    dlLabel.textContent = os === "mac" ? (a || !tag ? "Download for macOS" : "See macOS releases") : "Download for Windows";
-    dlNote.innerHTML = os === "mac"
-      ? "macOS 12+" + mb(a && a.size) + " · First launch: <b>right-click → Open</b>."
-      : "Windows 10 &amp; 11" + mb(a && a.size) + " · If SmartScreen appears, click <b>More info → Run anyway</b>.";
+    dlLabel.textContent = "Download for Windows";
+    dlNote.innerHTML = "Windows 10 &amp; 11" + mb(a && a.size) + " · If SmartScreen appears, click <b>More info → Run anyway</b>.";
+    if (assets.macArm) $("#dl-mac-arm").href = assets.macArm.browser_download_url;
+    if (assets.macIntel) $("#dl-mac-intel").href = assets.macIntel.browser_download_url;
   }
+  $("#mac-cmd-copy").addEventListener("click", function () {
+    var b = this, text = $("#mac-cmd-text").textContent;
+    var done = function () { b.textContent = "Copied ✓"; setTimeout(function () { b.textContent = "Copy"; }, 1800); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { selectCmd(); });
+    else selectCmd();
+    function selectCmd() { var r = document.createRange(); r.selectNodeContents($("#mac-cmd-text")); var s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Press ⌘C"; }
+  });
   $$("[data-os]").forEach(function (b) { b.addEventListener("click", function () { os = b.getAttribute("data-os"); renderOS(); }); });
-  $(".js-hero-label").textContent = isMobile ? "Get KLIPS for your computer" : (isMac ? "Download for macOS — free" : "Download for Windows — free");
+  $(".js-hero-label").textContent = isMobile ? "Get KLIPS for your computer" : (isMac ? "Install on macOS — free" : "Download for Windows — free");
   renderOS();
   fetch("https://api.github.com/repos/" + REPO + "/releases/latest")
     .then(function (r) { return r.ok ? r.json() : null; })
@@ -1005,10 +1033,11 @@
       var list = rel.assets || [];
       var find = function (res) { for (var i = 0; i < res.length; i++) { var hit = list.filter(function (x) { return res[i].test(x.name); })[0]; if (hit) return hit; } return null; };
       assets.win = find([/windows.*\.exe$/i, /\.exe$/i]);
-      assets.mac = find([/macos.*\.dmg$/i, /\.dmg$/i, /macos.*\.zip$/i]);
+      assets.macArm = find([/macos-applesilicon.*\.dmg$/i, /macos(?!.*intel).*\.dmg$/i]);
+      assets.macIntel = find([/macos-intel.*\.dmg$/i]);
       renderOS();
-      var mine = assets[isMac ? "mac" : "win"];
-      if (!isMobile && mine) heroLink.href = mine.browser_download_url;
+      // Windows: hero goes straight to the .exe. macOS: hero goes to the Terminal command card.
+      if (!isMobile && !isMac && assets.win) heroLink.href = assets.win.browser_download_url;
     })
     .catch(function () {});
 

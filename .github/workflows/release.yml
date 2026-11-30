@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -23,7 +24,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller pywebview
+          pip install -r requirements.txt certifi pyinstaller pywebview
 
       - name: Build Windows Installer
         run: python build_installer.py
@@ -35,7 +36,15 @@ jobs:
           path: dist_release/*.exe
 
   build-macos:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15          # Apple silicon (arm64)
+            arch: arm64
+          - runner: macos-15-intel    # Intel (x86_64)
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -48,20 +57,45 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install yt-dlp imageio-ffmpeg Pillow pyinstaller pywebview
+          pip install -r requirements.txt certifi pyinstaller pywebview
 
-      - name: Build macOS Installer
+      - name: Build macOS packages
         run: python build_installer.py
 
-      - name: Upload macOS artifact
+      - name: Smoke test — helper starts and answers on 127.0.0.1:48123
+        run: |
+          set -e
+          mkdir -p smoke && tar -xzf dist_release/KLIPS-macOS-${{ matrix.arch }}.tar.gz -C smoke
+          file smoke/KLIPS/KLIPSHelper
+          test -f smoke/KLIPS/extension/manifest.json
+          smoke/KLIPS/KLIPSHelper --yt-dlp --version
+          smoke/KLIPS/KLIPSHelper > smoke/helper.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fs http://127.0.0.1:48123/health | grep -q "KLIPS Helper"; then echo "helper OK"; break; fi
+            sleep 1
+          done
+          curl -fs http://127.0.0.1:48123/health || { cat smoke/helper.log; exit 1; }
+          pkill -f KLIPSHelper || true
+
+      - name: Smoke test — one-line installer (local package)
+        run: |
+          pkill -f KLIPSHelper || true
+          KLIPS_TARBALL="$PWD/dist_release/KLIPS-macOS-${{ matrix.arch }}.tar.gz" bash docs/install.sh
+          test -x "$HOME/Applications/KLIPS/KLIPSHelper"
+          test -f "$HOME/Applications/KLIPS/extension/manifest.json"
+          bash docs/install.sh --uninstall
+          test ! -e "$HOME/Applications/KLIPS"
+
+      - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: macos-installer
+          name: macos-${{ matrix.arch }}
           path: |
             dist_release/*.dmg
-            dist_release/*.zip
+            dist_release/*.tar.gz
 
   release:
+    if: startsWith(github.ref, 'refs/tags/')
     needs: [build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
@@ -75,5 +109,6 @@ jobs:
         with:
           files: |
             artifacts/windows-installer/*
-            artifacts/macos-installer/*
+            artifacts/macos-arm64/*
+            artifacts/macos-x86_64/*
           generate_release_notes: true

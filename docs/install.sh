@@ -1,0 +1,146 @@
+#!/bin/bash
+# KLIPS — one-line installer for macOS
+#   curl -fsSL https://eumennn.github.io/Klips/install.sh | bash
+#
+# Downloads the KLIPS desktop service + browser extension for this Mac's CPU,
+# installs them into ~/Applications/KLIPS, starts the service at login and opens
+# your browser's extensions page. Nothing to unzip, no Gatekeeper prompts
+# (files fetched with curl are not quarantined). Uninstall:
+#   curl -fsSL https://eumennn.github.io/Klips/install.sh | bash -s -- --uninstall
+set -euo pipefail
+
+REPO="Eumennn/Klips"
+APP_DIR="$HOME/Applications/KLIPS"
+LABEL="com.klips.helper"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+PORT=48123
+UID_NUM="$(id -u)"
+
+bold=$'\033[1m'; dim=$'\033[2m'; green=$'\033[32m'; red=$'\033[31m'; pink=$'\033[35m'; reset=$'\033[0m'
+step() { printf "%s›%s %s\n" "$pink" "$reset" "$1"; }
+ok()   { printf "%s✓%s %s\n" "$green" "$reset" "$1"; }
+die()  { printf "%s✗ %s%s\n" "$red" "$1" "$reset" >&2; exit 1; }
+
+[ "$(uname -s)" = "Darwin" ] || die "This installer is for macOS. On Windows, download the .exe from https://eumennn.github.io/Klips/"
+
+stop_service() {
+  launchctl bootout "gui/$UID_NUM/$LABEL" 2>/dev/null || true
+  launchctl bootout "gui/$UID_NUM/com.clip.helper" 2>/dev/null || true   # pre-rename installs
+  pkill -f KLIPSHelper 2>/dev/null || true
+  pkill -f CLIPHelper 2>/dev/null || true
+  local pids; pids="$(lsof -ti tcp:$PORT 2>/dev/null || true)"
+  [ -n "$pids" ] && kill $pids 2>/dev/null || true
+}
+
+remove_legacy() {
+  rm -f "$HOME/Library/LaunchAgents/com.clip.helper.plist"
+  [ -L "$HOME/Desktop/CLIP" ] && rm -f "$HOME/Desktop/CLIP"
+  if [ -x "$HOME/Applications/CLIP/CLIPHelper" ]; then rm -rf "$HOME/Applications/CLIP"; fi
+  rm -rf "$HOME/Library/Application Support/CLIP"
+}
+
+if [ "${1:-}" = "--uninstall" ]; then
+  printf "\n%sUninstalling KLIPS…%s\n" "$bold" "$reset"
+  stop_service; remove_legacy
+  rm -f "$PLIST"
+  [ -L "$HOME/Desktop/KLIPS" ] && rm -f "$HOME/Desktop/KLIPS"
+  rm -rf "$APP_DIR" "$HOME/Library/Application Support/KLIPS"
+  ok "KLIPS removed. Also click Remove on the KLIPS card in your browser's extensions page."
+  [ -z "${CI:-}" ] && open "https://eumennn.github.io/Klips/?uninstalled=1" 2>/dev/null || true
+  exit 0
+fi
+
+case "$(uname -m)" in
+  arm64)  ARCH="arm64";  ARCH_NAME="Apple silicon" ;;
+  x86_64) ARCH="x86_64"; ARCH_NAME="Intel" ;;
+  *) die "Unsupported CPU: $(uname -m)" ;;
+esac
+# Intel shell running under Rosetta on an Apple silicon Mac → still install the native build
+if [ "$ARCH" = "x86_64" ] && [ "$(sysctl -in sysctl.proc_translated 2>/dev/null || echo 0)" = "1" ]; then
+  ARCH="arm64"; ARCH_NAME="Apple silicon"
+fi
+
+printf "\n%sKLIPS for macOS%s %s(%s)%s\n\n" "$bold" "$reset" "$dim" "$ARCH_NAME" "$reset"
+
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+URL="https://github.com/$REPO/releases/latest/download/KLIPS-macOS-$ARCH.tar.gz"
+
+if [ -n "${KLIPS_TARBALL:-}" ]; then
+  step "Using local package $KLIPS_TARBALL"
+  cp "$KLIPS_TARBALL" "$TMP/klips.tar.gz"
+else
+  step "Downloading KLIPS…"
+  curl -fL --progress-bar "$URL" -o "$TMP/klips.tar.gz" || die "Download failed ($URL). Check your connection and try again."
+fi
+tar -xzf "$TMP/klips.tar.gz" -C "$TMP" || die "The download looks damaged. Please try again."
+[ -x "$TMP/KLIPS/KLIPSHelper" ] && [ -f "$TMP/KLIPS/extension/manifest.json" ] || die "The download is incomplete. Please try again."
+
+step "Stopping any running KLIPS / CLIP service…"
+stop_service; remove_legacy
+
+step "Installing to $APP_DIR"
+mkdir -p "$APP_DIR"
+rm -rf "$APP_DIR/extension" "$APP_DIR/KLIPSHelper"
+cp -R "$TMP/KLIPS/extension" "$APP_DIR/extension"
+cp "$TMP/KLIPS/KLIPSHelper" "$APP_DIR/KLIPSHelper"
+chmod +x "$APP_DIR/KLIPSHelper"
+xattr -dr com.apple.quarantine "$APP_DIR" 2>/dev/null || true
+codesign --force --sign - "$APP_DIR/KLIPSHelper" >/dev/null 2>&1 || true
+
+cat > "$APP_DIR/Uninstall KLIPS.command" <<'UNINSTALL'
+#!/bin/bash
+curl -fsSL https://eumennn.github.io/Klips/install.sh | bash -s -- --uninstall
+UNINSTALL
+chmod +x "$APP_DIR/Uninstall KLIPS.command"
+
+step "Starting KLIPS at login…"
+mkdir -p "$HOME/Library/LaunchAgents"
+cat > "$PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>$APP_DIR/KLIPSHelper</string></array>
+  <key>WorkingDirectory</key><string>$APP_DIR</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>$APP_DIR/klips_helper.log</string>
+  <key>StandardErrorPath</key><string>$APP_DIR/klips_helper.log</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+</dict>
+</plist>
+PLIST
+launchctl bootstrap "gui/$UID_NUM" "$PLIST" 2>/dev/null || launchctl load -w "$PLIST" 2>/dev/null || true
+launchctl enable "gui/$UID_NUM/$LABEL" 2>/dev/null || true
+
+step "Waiting for the KLIPS service…"
+healthy=0
+for _ in $(seq 1 40); do
+  if curl -fs "http://127.0.0.1:$PORT/health" 2>/dev/null | grep -q "KLIPS Helper"; then healthy=1; break; fi
+  sleep 0.5
+done
+if [ "$healthy" = "1" ]; then ok "KLIPS service is running"; else
+  printf "%s!%s The service hasn't answered yet (first start can take ~20s). Log: %s\n" "$red" "$reset" "$APP_DIR/klips_helper.log"
+fi
+
+mkdir -p "$HOME/Library/Application Support/KLIPS"
+printf '{"installDir": "%s", "version": "latest", "via": "install.sh"}\n' "$APP_DIR" > "$HOME/Library/Application Support/KLIPS/install.json"
+
+# Open the extensions page in the first Chromium browser we find
+EXT_DIR="$APP_DIR/extension"
+printf "%s" "$EXT_DIR" | pbcopy 2>/dev/null || true
+BROWSER=""; EXT_URL="chrome://extensions"
+for pair in "Google Chrome:chrome://extensions" "Brave Browser:brave://extensions" "Microsoft Edge:edge://extensions" "Arc:chrome://extensions" "Vivaldi:vivaldi://extensions" "Opera:opera://extensions"; do
+  app="${pair%%:*}"; url="${pair#*:}"
+  if [ -d "/Applications/$app.app" ] || [ -d "$HOME/Applications/$app.app" ]; then BROWSER="$app"; EXT_URL="$url"; break; fi
+done
+[ -n "$BROWSER" ] && [ -z "${CI:-}" ] && open -a "$BROWSER" "$EXT_URL" 2>/dev/null || true
+
+printf "\n%s✓ KLIPS is installed.%s Last step — add the extension:\n\n" "$green$bold" "$reset"
+printf "  1. In %s, open %s%s%s\n" "${BROWSER:-Chrome, Brave or Edge}" "$bold" "$EXT_URL" "$reset"
+printf "  2. Turn on %sDeveloper mode%s (top right)\n" "$bold" "$reset"
+printf "  3. Click %sLoad unpacked%s, press %s⌘⇧G%s, paste with %s⌘V%s and press Return:\n" "$bold" "$reset" "$bold" "$reset" "$bold" "$reset"
+printf "     %s%s%s   %s(already copied)%s\n\n" "$pink" "$EXT_DIR" "$reset" "$dim" "$reset"
+printf "%sUninstall any time:%s open \"%s/Uninstall KLIPS.command\"\n\n" "$dim" "$reset" "$APP_DIR"

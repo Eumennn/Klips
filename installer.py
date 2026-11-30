@@ -18,7 +18,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.6"
+APP_VERSION = "2.1.7"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
@@ -702,6 +702,11 @@ class InstallerAPI:
                     raise RuntimeError("KLIPSHelper is still running and could not be replaced. Quit it from the tray and retry.")
                 if IS_MAC:
                     os.chmod(target_helper, 0o755)
+                    # Files copied out of a downloaded (quarantined) app can inherit the quarantine
+                    # flag; launchd then refuses to start the unsigned helper. Clear it and re-apply
+                    # an ad-hoc signature so the binary runs on Apple silicon.
+                    subprocess.run(["xattr", "-dr", "com.apple.quarantine", target_dir], capture_output=True)
+                    subprocess.run(["codesign", "--force", "--sign", "-", target_helper], capture_output=True)
             elif IS_FROZEN:
                 raise RuntimeError("KLIPSHelper is missing from this installer package.")
             else:

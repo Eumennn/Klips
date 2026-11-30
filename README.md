@@ -6,27 +6,30 @@ KLIPS turns any YouTube Short, TikTok, Instagram Reel, or X video into a ready-t
 
 ## Installation
 
-1. Download the latest installer for your OS from the [website](https://eumennn.github.io/Klips/) or [GitHub Releases](https://github.com/Eumennn/Klips/releases/latest):
-   - **Windows:** `KLIPS-Setup-Windows-v*.exe`
-   - **macOS:** `KLIPS-Setup-macOS-v*.dmg`
-2. Run the setup wizard — it installs the background media service (`KLIPSHelper`) and stages the browser extension automatically (no Python or manual dependencies required).
-3. At the final step, open your Chromium browser's extensions page (`chrome://extensions`, `brave://extensions`, or `edge://extensions`), enable **Developer Mode**, click **Load unpacked**, and select the installed `extension` folder.
-   - If you already loaded the extension previously, click **Reload** on the extension card.
+### macOS (Apple silicon & Intel) — one line, nothing to unzip
 
-On Windows, you can pause, resume, or exit the service anytime from the system tray icon. On macOS, `KLIPSHelper` runs silently in the background via LaunchAgent.
+Open **Terminal** (⌘ Space → "Terminal") and paste:
 
-### Windows SmartScreen & macOS Gatekeeper Notice
+```bash
+curl -fsSL https://eumennn.github.io/Klips/install.sh | bash
+```
 
-Because KLIPS is a free, open-source project and is not signed with a paid Microsoft/Apple code-signing certificate, your OS may show a standard warning on first launch:
+It downloads the right build for your Mac, installs KLIPS into `~/Applications/KLIPS`, starts it at login and opens your browser's extensions page. No Gatekeeper prompts (files fetched with `curl` aren't quarantined).
 
-- **Windows ("Windows protected your PC" blue SmartScreen popup):**
-  1. Click **More info**.
-  2. Click **Run anyway** to launch `KLIPS-Setup-Windows-v*.exe`.
-- **macOS ("cannot be opened because the developer cannot be verified" / Gatekeeper):**
-  1. Open the `.dmg` and drag **KLIPS Setup** (or the app) out, then **Right-click (or Control-click) → Open** instead of double-clicking.
-  2. If macOS still blocks it, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
-  3. *(Optional Terminal fallback if macOS marks an unsigned app as damaged)*: run `xattr -cr "/Applications/KLIPS Kurulum.app"` (or the extracted `.app` path).
+Prefer an app? Download `KLIPS-Setup-macOS-AppleSilicon-v*.dmg` or `KLIPS-Setup-macOS-Intel-v*.dmg` from [Releases](https://github.com/Eumennn/Klips/releases/latest). If macOS blocks **KLIPS Setup**, right-click → **Open**, or **System Settings → Privacy & Security → Open Anyway**.
 
+Uninstall: open `~/Applications/KLIPS/Uninstall KLIPS.command`, or run
+`curl -fsSL https://eumennn.github.io/Klips/install.sh | bash -s -- --uninstall`
+
+### Windows
+
+1. Download `KLIPS-Setup-Windows-v*.exe` from the [website](https://eumennn.github.io/Klips/) or [Releases](https://github.com/Eumennn/Klips/releases/latest).
+2. If SmartScreen says "Windows protected your PC", click **More info → Run anyway** (KLIPS isn't signed with a paid certificate).
+3. Follow the setup wizard. Pause or quit the service anytime from the tray icon.
+
+### Add the browser extension (both platforms)
+
+Open `chrome://extensions` (or `brave://` / `edge://`), turn on **Developer mode**, click **Load unpacked** and choose the installed `extension` folder (on macOS: press ⌘⇧G and paste `~/Applications/KLIPS/extension`). Already added? Click **Reload** on the KLIPS card.
 ## How to Use
 
 - Click the **KLIPS** button next to any video on YouTube Shorts, TikTok, Instagram Reels, or X.

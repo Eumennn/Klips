@@ -51,6 +51,16 @@ IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_LINUX = sys.platform.startswith("linux")
 
+# A frozen Python on macOS has no usable system CA store, so every HTTPS request (yt-dlp,
+# direct stream downloads) failed with CERTIFICATE_VERIFY_FAILED. Point OpenSSL at certifi.
+if IS_FROZEN or IS_MAC:
+    try:
+        import certifi
+        os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+        os.environ.setdefault("REQUESTS_CA_BUNDLE", certifi.where())
+    except Exception:
+        pass
+
 # Suppress console window flashes for all subprocess calls on Windows
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
 _SUBPROCESS_FLAGS = {"creationflags": CREATE_NO_WINDOW} if IS_WINDOWS else {}
@@ -222,6 +232,12 @@ if not FFMPEG_PATH:
 
 if not FFMPEG_PATH:
     print("⚠️ [KLIPS] FFmpeg not found, falling back to progressive streams.")
+elif not IS_WINDOWS and not os.access(FFMPEG_PATH, os.X_OK):
+    # Bundled as a data file, the FFmpeg binary can be extracted without its exec bit on macOS
+    try:
+        os.chmod(FFMPEG_PATH, 0o755)
+    except OSError:
+        pass
 
 # Win32 Clipboard Definitions
 CF_HDROP = 15
@@ -1077,7 +1093,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.6",
+                "version": "2.1.7",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 "clip_dir": KLIPS_DIR

@@ -1,12 +1,16 @@
 /**
- * KLIPS Uninstall Feedback -> GitHub Issues Proxy (Cloudflare Worker)
+ * KLIPS feedback → PRIVATE GitHub repository (Cloudflare Worker)
  *
- * Secret required in Cloudflare Worker Settings -> Variables and Secrets:
- *   GITHUB_TOKEN : Fine-grained GitHub PAT with `Issues: Read & Write` on Eumennn/Klips
+ * Feedback used to be filed as issues on the public Eumennn/Klips repo, so anyone could read
+ * what users wrote. It now goes to a separate PRIVATE repository, and the worker refuses to
+ * post if that repository is not private.
+ *
+ * Configuration (Cloudflare → Worker → Settings → Variables and Secrets):
+ *   FEEDBACK_REPO : "owner/name" of a PRIVATE repo, e.g. "Eumennn/klips-feedback" (wrangler.toml [vars])
+ *   GITHUB_TOKEN  : secret — fine-grained PAT with "Issues: Read and write" (+ "Metadata: Read")
+ *                   on FEEDBACK_REPO only
  */
 
-const REPO_OWNER = "Eumennn";
-const REPO_NAME = "Klips";
 const ALLOWED_ORIGINS = new Set([
   "https://eumennn.github.io",
   "http://localhost:8080",
@@ -26,9 +30,20 @@ function corsHeaders(origin) {
 function jsonResponse(body, status, origin) {
   return new Response(JSON.stringify(body), {
     status,
+    headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
+  });
+}
+
+function gh(env, path, init = {}) {
+  return fetch(`https://api.github.com${path}`, {
+    ...init,
     headers: {
+      "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
+      "Accept": "application/vnd.github+json",
       "Content-Type": "application/json",
-      ...corsHeaders(origin),
+      "User-Agent": "KLIPS-Feedback-Worker",
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(init.headers || {}),
     },
   });
 }
@@ -40,12 +55,15 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
-
     if (request.method !== "POST") {
       return jsonResponse({ ok: false, error: "Method not allowed" }, 405, origin);
     }
+    if (!ALLOWED_ORIGINS.has(origin)) {
+      return jsonResponse({ ok: false, error: "Forbidden" }, 403, origin);
+    }
 
-    if (!env.GITHUB_TOKEN) {
+    const repo = String(env.FEEDBACK_REPO || "").trim();
+    if (!env.GITHUB_TOKEN || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
       return jsonResponse({ ok: false, error: "Server not configured" }, 500, origin);
     }
 
@@ -68,41 +86,36 @@ export default {
       return jsonResponse({ ok: false, error: "Please select a reason or enter a note." }, 400, origin);
     }
 
-    const rawTitle = `[Feedback] ${reasons.length ? reasons.join(", ") : "User Feedback"}`;
-    const title = rawTitle.slice(0, 120);
+    // Fail safe: never write user feedback into a repository anyone can read.
+    const repoRes = await gh(env, `/repos/${repo}`);
+    if (!repoRes.ok) {
+      return jsonResponse({ ok: false, error: "Feedback storage unavailable" }, 502, origin);
+    }
+    const repoInfo = await repoRes.json();
+    if (repoInfo.private !== true) {
+      return jsonResponse({ ok: false, error: "Feedback storage is not private" }, 500, origin);
+    }
 
+    const title = `[Feedback] ${reasons.length ? reasons.join(", ") : "User feedback"}`.slice(0, 120);
     const body = [
-      isUninstall ? "### Uninstall Feedback" : "### User Feedback",
+      isUninstall ? "### Uninstall feedback" : "### Feedback",
       `- **Version:** \`${version}\``,
       `- **Platform:** \`${platform}\``,
-      `- **Tags / Reasons:** ${reasons.length ? reasons.join(", ") : "_Not specified_"}`,
+      `- **Reasons:** ${reasons.length ? reasons.join(", ") : "_Not specified_"}`,
       "",
       "### Details",
       note || "_No additional comments._",
     ].join("\n");
 
-    const ghRes = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/issues`, {
+    const ghRes = await gh(env, `/repos/${repo}/issues`, {
       method: "POST",
-      headers: {
-        "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
-        "Accept": "application/vnd.github+json",
-        "Content-Type": "application/json",
-        "User-Agent": "KLIPS-Feedback-Worker",
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
-      body: JSON.stringify({
-        title,
-        body,
-        labels: isUninstall ? ["feedback", "uninstall"] : ["feedback"],
-      }),
+      body: JSON.stringify({ title, body, labels: isUninstall ? ["feedback", "uninstall"] : ["feedback"] }),
     });
 
     if (!ghRes.ok) {
-      const errText = await ghRes.text();
-      return jsonResponse({ ok: false, error: `GitHub API ${ghRes.status}: ${errText}` }, 502, origin);
+      // Don't leak GitHub API details to the browser
+      return jsonResponse({ ok: false, error: "Could not store feedback" }, 502, origin);
     }
-
-    const created = await ghRes.json();
-    return jsonResponse({ ok: true, number: created.number }, 201, origin);
+    return jsonResponse({ ok: true }, 201, origin);
   },
 };
