@@ -2195,11 +2195,12 @@
     dragBtn.addEventListener("dragstart", (e) => {
       dragBtn.classList.add("dragging");
       if (dragFile.file) {
-        // A real File: accepted when dropped into web apps and into other tabs
+        // A real File: some targets accept it directly
         e.dataTransfer.items.add(dragFile.file);
-        // Lets KLIPS' WhatsApp Web bridge recognise the drop and paste the file into the chat
-        e.dataTransfer.setData("application/x-klips-clip", filename);
       }
+      // Chrome often drops page-made Files on the way to another tab, but keeps custom types.
+      // KLIPS' drop bridge on chat sites reads this and fetches the clip from the local helper itself.
+      if (videoUrl) e.dataTransfer.setData("application/x-klips-clip", JSON.stringify({ name: filename, url: videoUrl, mime: isAudio ? "audio/mpeg" : "video/mp4" }));
       const dataMime = isAudio ? "audio/mpeg" : "video/mp4";
       // Chrome-only: lets a drop onto the desktop / a folder save the file
       if (videoUrl) e.dataTransfer.setData("DownloadURL", `${dataMime}:${filename}:${videoUrl}`);

@@ -876,13 +876,14 @@
         <li>Long-video range picker (up to 10 min)</li>
         <li>Runs locally — no account, no tracking</li>
       </ul>
-      <a id="dl-btn" href="https://github.com/Eumennn/Klips/releases/latest" class="btn btn-white" rel="noopener"><svg width="16" height="16"><use href="#g-dl"/></svg><span id="dl-label">Download for Windows</span></a>
-      <p class="price-note" id="dl-note">Windows 10 &amp; 11 · If SmartScreen appears, click <b>More info → Run anyway</b>.</p>
       <div class="mac-cmd" id="win-cmd">
-        <p class="mac-step"><b>Or skip the download:</b> open <b>PowerShell</b> <span class="small">(Start → “PowerShell”)</span> and paste:</p>
+        <p class="mac-step"><b>1.</b> Open <b>PowerShell</b> <span class="small">(Start → “PowerShell”)</span></p>
+        <p class="mac-step"><b>2.</b> Paste this and press Enter:</p>
         <div class="cmd-box"><code id="win-cmd-text">irm https://eumennn.github.io/Klips/install.ps1 | iex</code><button type="button" class="btn btn-white btn-sm" data-copy="#win-cmd-text">Copy</button></div>
-        <p class="price-note">No setup wizard, no SmartScreen screen — installs KLIPS, starts it with Windows and opens your extensions page.</p>
+        <p class="price-note">Installs KLIPS, starts it with Windows and opens your extensions page — no setup wizard, no SmartScreen screen. Only paste commands from sites you trust: <a href="https://github.com/Eumennn/Klips/blob/main/docs/install.ps1" rel="noopener">read the script first</a>.</p>
       </div>
+      <a id="dl-btn" href="https://github.com/Eumennn/Klips/releases/latest" class="btn btn-dark" rel="noopener"><svg width="16" height="16"><use href="#g-dl"/></svg><span id="dl-label">Download for Windows</span></a>
+      <p class="price-note" id="dl-note">Prefer a setup app? Windows 10 &amp; 11 · If SmartScreen appears, click <b>More info → Run anyway</b>.</p>
       <div class="mac-cmd" id="mac-cmd" hidden>
         <p class="mac-step"><b>1.</b> Open <b>Terminal</b> <span class="small">(⌘ Space → “Terminal”)</span></p>
         <p class="mac-step"><b>2.</b> Paste this and press Return:</p>
@@ -1037,7 +1038,7 @@
     var a = assets.win;
     dlBtn.href = a ? a.browser_download_url : "https://github.com/" + REPO + "/releases/latest";
     dlLabel.textContent = "Download for Windows";
-    dlNote.innerHTML = "Windows 10 &amp; 11" + mb(a && a.size) + " · If SmartScreen appears, click <b>More info → Run anyway</b>.";
+    dlNote.innerHTML = "Prefer a setup app? Windows 10 &amp; 11" + mb(a && a.size) + " · If SmartScreen appears, click <b>More info → Run anyway</b>.";
     if (assets.macArm) $("#dl-mac-arm").href = assets.macArm.browser_download_url;
     if (assets.macIntel) $("#dl-mac-intel").href = assets.macIntel.browser_download_url;
   }

@@ -84,7 +84,8 @@ async function injectIntoExistingTabs() {
   // WhatsApp Web tabs that were already open: add the drop bridge so dragging a clip in works
   // without reloading WhatsApp.
   try {
-    const waTabs = await chrome.tabs.query({ url: ["https://web.whatsapp.com/*"] });
+    const bridge = chrome.runtime.getManifest().content_scripts.find((c) => (c.js || []).includes("content/drop-bridge.js"));
+    const waTabs = await chrome.tabs.query({ url: bridge ? bridge.matches : ["https://web.whatsapp.com/*"] });
     for (const tab of waTabs) {
       if (!tab.id) continue;
       chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content/drop-bridge.js"] }).catch(() => {});
