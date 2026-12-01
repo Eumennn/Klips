@@ -129,6 +129,30 @@ jobs:
           if (-not $r.success) { throw "clip failed" }
           Stop-Process -Id $p.Id -Force
 
+      - name: Package for the one-line installer (KLIPS-Windows-x64.zip)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pkg/KLIPS, dist_release | Out-Null
+          Copy-Item build_stage/payload/KLIPSHelper.exe pkg/KLIPS/
+          Copy-Item build_stage/payload/extension pkg/KLIPS/extension -Recurse
+          Compress-Archive -Path pkg/KLIPS -DestinationPath dist_release/KLIPS-Windows-x64.zip -Force
+          Get-Item dist_release/KLIPS-Windows-x64.zip | Select Name, Length
+
+      - name: Smoke test - one-line installer (local package)
+        shell: powershell
+        run: |
+          $env:KLIPS_ZIP = (Resolve-Path dist_release/KLIPS-Windows-x64.zip).Path
+          $env:CI = "1"
+          Get-Content docs/install.ps1 -Raw | Invoke-Expression
+          if (-not (Test-Path "$env:LOCALAPPDATA\KLIPS\KLIPSHelper.exe")) { throw "helper not installed" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\KLIPS\extension\manifest.json")) { throw "extension not installed" }
+          $h = Invoke-RestMethod http://127.0.0.1:48123/health -TimeoutSec 5
+          "health: $($h | ConvertTo-Json -Compress)"
+          $env:KLIPS_UNINSTALL = "1"
+          Get-Content docs/install.ps1 -Raw | Invoke-Expression
+          Start-Sleep 1
+          if (Test-Path "$env:LOCALAPPDATA\KLIPS") { throw "uninstall left files" }
+
       - name: Build Windows Installer
         run: python build_installer.py --stage setup
 
@@ -169,7 +193,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist_release/*.exe
+          files: |
+            dist_release/*.exe
+            dist_release/KLIPS-Windows-x64.zip
           generate_release_notes: true
 
       - name: Upload Windows artifact (manual runs)
@@ -177,7 +203,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer
-          path: dist_release/*.exe
+          path: |
+            dist_release/*.exe
+            dist_release/KLIPS-Windows-x64.zip
 
   # Firefox (and forks: Zen, LibreWolf, Waterfox, Floorp) only install add-ons signed by Mozilla.
   # With the AMO_JWT_ISSUER / AMO_JWT_SECRET secrets (free AMO API keys) the add-on is signed as

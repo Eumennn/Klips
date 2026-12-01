@@ -1,0 +1,170 @@
+# KLIPS - one-line installer for Windows
+#   irm https://eumennn.github.io/Klips/install.ps1 | iex
+#
+# Downloads the KLIPS desktop service + browser extension, installs them into
+# %LOCALAPPDATA%\KLIPS (same place as the setup wizard), starts the service at sign-in and
+# opens your browser's extensions page. No wizard, no SmartScreen screen.
+# Uninstall:
+#   $env:KLIPS_UNINSTALL = 1; irm https://eumennn.github.io/Klips/install.ps1 | iex
+# (or run "Uninstall KLIPS.cmd" in the install folder)
+
+& {
+  $ErrorActionPreference = "Stop"
+  $ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest is 10x faster without the progress bar
+  try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+
+  $Repo     = "Eumennn/Klips"
+  $AppDir   = Join-Path $env:LOCALAPPDATA "KLIPS"
+  $Helper   = Join-Path $AppDir "KLIPSHelper.exe"
+  $ExtDir   = Join-Path $AppDir "extension"
+  $RunKey   = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+  $UninstKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\KLIPS"
+  $StateDir = Join-Path $env:APPDATA "KLIPS"
+  $Shortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) "KLIPS.lnk"
+  $ZipUrl   = "https://github.com/$Repo/releases/latest/download/KLIPS-Windows-x64.zip"
+  $XpiUrl   = "https://github.com/$Repo/releases/latest/download/KLIPS-Firefox.xpi"
+
+  function Step($t) { Write-Host "> " -ForegroundColor Magenta -NoNewline; Write-Host $t }
+  function Ok($t)   { Write-Host "OK " -ForegroundColor Green -NoNewline; Write-Host $t }
+  function Fail($t) { Write-Host "x $t" -ForegroundColor Red; throw "KLIPS install stopped." }
+
+  function Stop-Klips {
+    Get-Process KLIPSHelper, CLIPHelper -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 400
+  }
+
+  if ($env:KLIPS_UNINSTALL) {
+    Remove-Item Env:\KLIPS_UNINSTALL -ErrorAction SilentlyContinue
+    Step "Removing KLIPS"
+    Stop-Klips
+    Remove-ItemProperty -Path $RunKey -Name "KLIPS_Companion" -ErrorAction SilentlyContinue
+    Remove-Item $UninstKey -Recurse -ErrorAction SilentlyContinue
+    Remove-Item $Shortcut, (Join-Path $StateDir "install.json") -Force -ErrorAction SilentlyContinue
+    Remove-Item $AppDir -Recurse -Force -ErrorAction SilentlyContinue
+    Ok "KLIPS removed. Also click Remove on the KLIPS card in your browser's extensions page."
+    return
+  }
+
+  Write-Host ""
+  Write-Host "KLIPS" -ForegroundColor Magenta -NoNewline; Write-Host " - copy videos, not links"
+  Write-Host ""
+
+  # 1. Download
+  $tmp = Join-Path $env:TEMP ("klips-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+  New-Item -ItemType Directory -Force $tmp | Out-Null
+  $zip = Join-Path $tmp "klips.zip"
+  if ($env:KLIPS_ZIP) {
+    Copy-Item $env:KLIPS_ZIP $zip   # CI / local test package
+  } else {
+    Step "Downloading KLIPS"
+    try { Invoke-WebRequest $ZipUrl -OutFile $zip -UseBasicParsing } catch { Fail "Download failed: $($_.Exception.Message)" }
+  }
+  Step "Unpacking"
+  Expand-Archive $zip -DestinationPath $tmp -Force
+  $src = Join-Path $tmp "KLIPS"
+  if (-not (Test-Path (Join-Path $src "KLIPSHelper.exe"))) { Fail "The package is incomplete." }
+
+  # 2. Install (same folder as the setup wizard, so an already-added extension keeps working)
+  Step "Installing to $AppDir"
+  Stop-Klips
+  New-Item -ItemType Directory -Force $AppDir | Out-Null
+  if (Test-Path $ExtDir) { Remove-Item $ExtDir -Recurse -Force }
+  Copy-Item (Join-Path $src "extension") $ExtDir -Recurse -Force
+  Copy-Item (Join-Path $src "KLIPSHelper.exe") $Helper -Force
+  Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+
+  $version = (Get-Content (Join-Path $ExtDir "manifest.json") -Raw | ConvertFrom-Json).version
+
+  # Start at sign-in, desktop shortcut, entry in Settings > Apps, uninstall script
+  Set-ItemProperty -Path $RunKey -Name "KLIPS_Companion" -Value "`"$Helper`""
+  $uninstallCmd = Join-Path $AppDir "Uninstall KLIPS.cmd"
+  Set-Content -Path $uninstallCmd -Encoding ASCII -Value @(
+    "@echo off",
+    "taskkill /F /IM KLIPSHelper.exe >nul 2>&1",
+    "reg delete `"HKCU\Software\Microsoft\Windows\CurrentVersion\Run`" /v KLIPS_Companion /f >nul 2>&1",
+    "reg delete `"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\KLIPS`" /f >nul 2>&1",
+    "del /f /q `"%USERPROFILE%\Desktop\KLIPS.lnk`" >nul 2>&1",
+    "del /f /q `"%APPDATA%\KLIPS\install.json`" >nul 2>&1",
+    "echo KLIPS removed. Also click Remove on the KLIPS card in your browser's extensions page.",
+    "cd /d `"%TEMP%`"",
+    "(goto) 2>nul & rmdir /s /q `"$AppDir`""
+  )
+  try {
+    New-Item -Path $UninstKey -Force | Out-Null
+    Set-ItemProperty $UninstKey -Name DisplayName -Value "KLIPS - Copy videos, not links"
+    Set-ItemProperty $UninstKey -Name DisplayVersion -Value $version
+    Set-ItemProperty $UninstKey -Name Publisher -Value "KLIPS"
+    Set-ItemProperty $UninstKey -Name InstallLocation -Value $AppDir
+    Set-ItemProperty $UninstKey -Name UninstallString -Value "cmd /c `"$uninstallCmd`""
+    Set-ItemProperty $UninstKey -Name DisplayIcon -Value (Join-Path $ExtDir "icons\icon.ico")
+    New-ItemProperty $UninstKey -Name NoModify -Value 1 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty $UninstKey -Name NoRepair -Value 1 -PropertyType DWord -Force | Out-Null
+  } catch {}
+  try {
+    $ws = New-Object -ComObject WScript.Shell
+    $lnk = $ws.CreateShortcut($Shortcut)
+    $lnk.TargetPath = $Helper; $lnk.WorkingDirectory = $AppDir
+    $ico = Join-Path $ExtDir "icons\icon.ico"; if (Test-Path $ico) { $lnk.IconLocation = $ico }
+    $lnk.Save()
+  } catch {}
+  New-Item -ItemType Directory -Force $StateDir | Out-Null
+  @{ installDir = $AppDir; version = $version; via = "install.ps1" } | ConvertTo-Json | Set-Content (Join-Path $StateDir "install.json") -Encoding UTF8
+
+  # 3. Start the service
+  Step "Starting the KLIPS service"
+  try {
+    Start-Process -FilePath $Helper -WorkingDirectory $AppDir | Out-Null
+  } catch {
+    $code = 0; $e = $_.Exception
+    while ($e) { if ($e -is [ComponentModel.Win32Exception]) { $code = $e.NativeErrorCode }; $e = $e.InnerException }
+    if ($code -eq 4551 -or $code -eq 1260 -or "$($_.Exception.Message)" -match "4551|Application Control|Uygulama Denetimi") {
+      Write-Host ""
+      Write-Host "Windows Smart App Control blocked KLIPS." -ForegroundColor Yellow
+      Write-Host "KLIPS isn't code-signed yet, and Smart App Control blocks every unsigned app."
+      Write-Host "KLIPS is installed - to run it: Windows Security > App & browser control >"
+      Write-Host "Smart App Control settings > Off, then run this command again."
+      Write-Host ""
+      return
+    }
+    Fail "Could not start KLIPS: $($_.Exception.Message)"
+  }
+  $healthy = $false
+  for ($i = 0; $i -lt 40; $i++) {
+    try { $h = Invoke-RestMethod "http://127.0.0.1:48123/health" -TimeoutSec 2; if ($h.service -eq "KLIPS Helper") { $healthy = $true; break } } catch {}
+    Start-Sleep -Milliseconds 500
+  }
+  if ($healthy) { Ok "KLIPS service is running" } else { Write-Host "! The service hasn't answered yet (first start can take ~20 s)." -ForegroundColor Yellow }
+
+  # 4. Open the browser's extensions page (or the signed add-on for Firefox-based browsers)
+  if ($env:CI) { Ok "Installed (CI)"; return }
+  Set-Clipboard -Value $ExtDir -ErrorAction SilentlyContinue
+  $browserExe = $null; $progId = ""
+  try {
+    $progId = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice" -ErrorAction Stop).ProgId
+    $cmd = (Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\$progId\shell\open\command" -ErrorAction Stop).'(default)'
+    if ($cmd -match '^"([^"]+)"') { $browserExe = $Matches[1] } else { $browserExe = ($cmd -split ' ')[0] }
+  } catch {}
+  $name = if ($browserExe) { [IO.Path]::GetFileNameWithoutExtension($browserExe).ToLower() } else { "" }
+  $gecko = @("firefox", "zen", "librewolf", "waterfox", "floorp")
+  $schemes = @{ chrome = "chrome://extensions"; brave = "brave://extensions"; msedge = "edge://extensions"; vivaldi = "vivaldi://extensions"; opera = "opera://extensions"; launcher = "opera://extensions"; arc = "chrome://extensions" }
+
+  Write-Host ""
+  if ($gecko -contains $name) {
+    Start-Process $browserExe $XpiUrl
+    Write-Host "KLIPS is installed." -ForegroundColor Green -NoNewline; Write-Host " Last step - add the extension:"
+    Write-Host "  Your browser just opened the KLIPS add-on - click " -NoNewline; Write-Host "Add" -ForegroundColor White -NoNewline; Write-Host " when it asks."
+    Write-Host "  Nothing happened? Open this link there: $XpiUrl" -ForegroundColor DarkGray
+  } else {
+    $url = "chrome://extensions"
+    if ($schemes.ContainsKey($name)) { $url = $schemes[$name]; try { Start-Process $browserExe $url } catch {} }
+    Write-Host "KLIPS is installed." -ForegroundColor Green -NoNewline; Write-Host " Last step - add the extension:"
+    Write-Host "  1. Open " -NoNewline; Write-Host $url -ForegroundColor White -NoNewline; Write-Host " (opened for you if possible)"
+    Write-Host "  2. Turn on " -NoNewline; Write-Host "Developer mode" -ForegroundColor White
+    Write-Host "  3. Click " -NoNewline; Write-Host "Load unpacked" -ForegroundColor White -NoNewline; Write-Host ", paste with Ctrl+V and choose the folder:"
+    Write-Host "     $ExtDir" -ForegroundColor Magenta -NoNewline; Write-Host "   (path copied)" -ForegroundColor DarkGray
+    Write-Host "  Firefox / Zen? Open $XpiUrl and click Add." -ForegroundColor DarkGray
+  }
+  Write-Host ""
+  Write-Host "Uninstall any time: Settings > Apps > KLIPS, or run `"$uninstallCmd`"" -ForegroundColor DarkGray
+  Write-Host ""
+}
