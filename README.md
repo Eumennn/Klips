@@ -33,7 +33,7 @@ Uninstall: **Settings → Apps → KLIPS**.
 Prefer a setup app? Download `KLIPS-Setup-Windows-v*.exe` from [Releases](https://github.com/Eumennn/Klips/releases/latest). If SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
 
 > **⚠️ Smart App Control (Windows 11)**
-> If you see `WinError 4551` or "Smart App Control blocked KLIPS": this Windows 11 feature blocks **every** app that isn't code-signed, and KLIPS isn't signed yet. We've applied for free open-source code signing ([docs/SIGNING.md](docs/SIGNING.md)), and signed builds will fix this for everyone. There's no "run anyway" option, and KLIPS doesn't try to get around it.
+> If you see `WinError 4551` or "Smart App Control blocked KLIPS": this Windows 11 feature blocks **every** app that isn't code-signed, and KLIPS isn't signed yet. Signed builds are on the way ([docs/SIGNING.md](docs/SIGNING.md)) and will fix this for everyone. There's no "run anyway" option, and KLIPS doesn't try to get around it.
 > To use KLIPS before then: **Windows Security → App & browser control → Smart App Control settings → Off**, then run the install again. On some Windows versions it can't be turned back on without resetting Windows, so decide for yourself. Most PCs already have it off.
 
 ### Add the browser extension (both platforms)
@@ -45,10 +45,6 @@ Open `chrome://extensions` (or `brave://` / `edge://`), turn on **Developer mode
 - On standard horizontal YouTube videos, click **Clip** next to the Like button and pick your start/end range.
 - Once **Copied to clipboard** appears, press `Ctrl+V` (`⌘V` on Mac) in any app that accepts file pasting.
 - Use the **Download** button in the popup to save a copy directly, or **Folder** to view cached temporary clips.
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (Windows builds, once approval comes through). Committers, reviewers and approvers: [Eumennn](https://github.com/Eumennn). Details: [docs/SIGNING.md](docs/SIGNING.md).
 
 ## Disclaimer
 
