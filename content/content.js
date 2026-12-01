@@ -797,7 +797,12 @@
       let postCard = null;
       let videoEl = null;
       let parent = likeBtn.parentElement;
+      // A post card never contains another post's Like button. Stopping there keeps a PHOTO post
+      // from borrowing the video of the reel/post next to it (the button used to show on photos).
+      const bigLikes = (el) => Array.from(el.querySelectorAll("svg[aria-label='Beğen'], svg[aria-label='Like'], svg[aria-label='Beğenmekten Vazgeç'], svg[aria-label='Unlike']"))
+        .filter(s => !s.closest("ul, [role='list'], form") && (s.getBoundingClientRect().width || 24) >= 20).length;
       for (let i = 0; i < 16 && parent && parent !== document.body; i++) {
+        if (bigLikes(parent) > 1) break;
         const vids = parent.querySelectorAll("video");
         if (vids.length === 1) {
           postCard = parent;
@@ -808,8 +813,12 @@
         parent = parent.parentElement;
       }
 
-      // Strictly ignore photo posts or non-video containers
-      if (!videoEl) return;
+      // Photo posts: no button (and remove one left over from an earlier, looser scan)
+      if (!videoEl) {
+        const b = findInstagramActionBar(likeBtn);
+        if (b) b.row.querySelectorAll(":scope > .clip-reels-action-wrapper").forEach(x => x.remove());
+        return;
+      }
 
       // Find Instagram's own action BAR (the flex container whose children are Like, Comment,
       // Share…) and the bar item that holds Like. KLIPS becomes a sibling item of that bar.
@@ -2416,7 +2425,22 @@
     { name: "dailymotion", host: /(^|\.)dailymotion\.com$/ },
     { name: "streamable", host: /(^|\.)streamable\.com$/ },
     { name: "9gag", host: /(^|\.)9gag\.com$/, linkRe: /\/gag\/\w+/ },
-    { name: "linkedin", host: /(^|\.)linkedin\.com$/, linkRe: /\/(posts|feed\/update)\// },
+    {
+      name: "linkedin", host: /(^|\.)linkedin\.com$/,
+      // LinkedIn plays a plain MP4 from its CDN (dms.licdn.com) — the most reliable source.
+      media: (el) => {
+        const v = el.tagName === "VIDEO" ? el : el.querySelector("video");
+        const src = v && (v.currentSrc || v.src || (v.querySelector("source") || {}).src);
+        return src && /^https:\/\/[^/]*licdn\.com\//.test(src) ? src : null;
+      },
+      // Otherwise the post itself: feed cards carry their activity URN
+      permalink: (el) => {
+        const card = el.closest("[data-urn*='activity'], [data-id*='activity'], [data-urn*='ugcPost']");
+        const urn = card && (card.getAttribute("data-urn") || card.getAttribute("data-id"));
+        return urn ? `https://www.linkedin.com/feed/update/${urn}/` : null;
+      },
+      linkRe: /\/(posts|feed\/update)\//,
+    },
   ];
 
   function genericSite() {
@@ -2494,6 +2518,77 @@
     }
   }
 
+  /* ==========================================================================
+     Stories (Instagram /stories/…, TikTok story viewer)
+     One KLIPS button on the story that is playing, below the viewer's own top controls.
+     Story pages need the logged-in session, so the background passes the browser's cookies for
+     these URLs to the local helper (and to nowhere else).
+     ========================================================================== */
+  function handleStories() {
+    const host = window.location.hostname;
+    const isIg = host.includes("instagram.com");
+    const isTt = host.includes("tiktok.com");
+    if (!isIg && !isTt) return;
+    const path = window.location.pathname;
+    const onStoryPage = isIg ? /^\/stories\//.test(path) : /\/story\//.test(path);
+
+    let candidates = Array.from(document.querySelectorAll("video"));
+    if (isIg) {
+      if (!onStoryPage) candidates = [];
+    } else {
+      candidates = candidates.filter(v => onStoryPage || v.closest("[data-e2e*='story' i], [class*='Story'], [class*='story-']"));
+    }
+    // The story that is playing: the largest visible video (side previews are small)
+    let active = null;
+    let bestArea = 0;
+    for (const v of candidates) {
+      const r = v.getBoundingClientRect();
+      if (r.width < 150 || r.height < 250 || r.bottom <= 0 || r.top >= window.innerHeight) continue;
+      if (r.width * r.height > bestArea) { bestArea = r.width * r.height; active = v; }
+    }
+
+    // Remove story buttons that no longer sit on the playing story
+    document.querySelectorAll(".clip-story-wrapper").forEach(w => {
+      if (!active || !w.parentElement || !w.parentElement.contains(active)) w.remove();
+    });
+    if (!active) return;
+
+    // Container that covers the video exactly
+    let container = active.parentElement;
+    const vr = active.getBoundingClientRect();
+    while (container && container.parentElement && container.parentElement !== document.body) {
+      const pr = container.parentElement.getBoundingClientRect();
+      if (Math.abs(pr.width - vr.width) < 4 && Math.abs(pr.height - vr.height) < 4) container = container.parentElement;
+      else break;
+    }
+    if (!container || container === document.body) return;
+    if (container.querySelector(":scope > .clip-story-wrapper")) return;
+    if (window.getComputedStyle(container).position === "static") container.style.position = "relative";
+
+    const btnWrapper = document.createElement("div");
+    btnWrapper.className = "clip-generic-wrapper clip-story-wrapper";
+    if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
+    btnWrapper.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+    btnWrapper.setAttribute("role", "button");
+    btnWrapper.setAttribute("aria-label", "KLIPS — Hikâyeyi panoya kopyala");
+    btnWrapper.innerHTML = `<div class="clip-dm-action-circle">${ICONS.scissors}</div>`;
+
+    // Story viewers pause / skip on press — keep our presses to ourselves
+    const stopEarly = (e) => { e.stopPropagation(); e.stopImmediatePropagation(); };
+    for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend"]) {
+      btnWrapper.addEventListener(t, stopEarly, { capture: true });
+    }
+    btnWrapper.addEventListener("click", (e) => {
+      e.preventDefault();
+      stopEarly(e);
+      const url = isIg ? window.location.href.split("?")[0] : (findTikTokVideoUrl(container) || window.location.href);
+      console.log("⚡ [KLIPS] story resolved URL:", url);
+      triggerCapture(btnWrapper, active, isIg ? "instagram" : "tiktok", url);
+    }, { capture: true });
+
+    container.appendChild(btnWrapper);
+  }
+
   function scanAll() {
     if (!isExtensionAlive()) { teardown(); return; }
     handleUrlChange();
@@ -2524,6 +2619,7 @@
     try { handleYouTubeWatch(); } catch (e) { console.warn("[KLIPS] YouTube Watch err:", e); }
     try { handleInstagramDM(); } catch (e) { console.warn("[KLIPS] Instagram DM err:", e); }
     try { handleGenericVideoSites(); } catch (e) { console.warn("[KLIPS] Generic sites err:", e); }
+    try { handleStories(); } catch (e) { console.warn("[KLIPS] Stories err:", e); }
   }
 
   // Initial delayed scan

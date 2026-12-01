@@ -290,6 +290,12 @@
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
+/* Stories: below the viewer's progress bars and its pause / mute / menu buttons */
+.clip-story-wrapper {
+  top: 72px !important;
+  right: 12px !important;
+}
+
 .clip-dm-action-circle {
   width: 38px !important;
   height: 38px !important;

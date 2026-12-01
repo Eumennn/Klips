@@ -427,8 +427,10 @@ const COOKIE_SITES = /(^|\.)(reddit\.com|facebook\.com|threads\.(net|com)|vimeo\
 
 async function cookiesParamFor(url) {
   try {
-    const host = new URL(url).hostname;
-    if (!COOKIE_SITES.test(host) || !chrome.cookies || !chrome.cookies.getAll) return "";
+    const { hostname: host, pathname } = new URL(url);
+    // Stories are only visible to a logged-in account (Instagram / TikTok); posts keep their own path.
+    const isStory = /(^|\.)(instagram|tiktok)\.com$/i.test(host) && /\/stories?\//i.test(pathname);
+    if ((!COOKIE_SITES.test(host) && !isStory) || !chrome.cookies || !chrome.cookies.getAll) return "";
     const cookies = await chrome.cookies.getAll({ url });
     if (!cookies.length) return "";
     const lines = ["# Netscape HTTP Cookie File"];
