@@ -15,8 +15,15 @@
  */
 (function () {
   "use strict";
-  if (window.__KLIPS_DROP_BRIDGE__) return;
-  window.__KLIPS_DROP_BRIDGE__ = true;
+  // When KLIPS is updated or reloaded, the copy already running in an open tab loses its link to
+  // the extension (chrome.runtime disappears). Each copy therefore gets a token: the newest copy
+  // takes over, and older or disconnected copies step aside instead of grabbing the drop and failing.
+  const TOKEN = Math.random().toString(36).slice(2);
+  window.__KLIPS_DROP_BRIDGE__ = TOKEN;
+  const alive = () => {
+    try { return !!(chrome && chrome.runtime && chrome.runtime.id); } catch (_) { return false; }
+  };
+  const inCharge = () => window.__KLIPS_DROP_BRIDGE__ === TOKEN && alive();
 
   const MARKER = "application/x-klips-clip";
   const IS_WHATSAPP = location.hostname === "web.whatsapp.com";
@@ -54,6 +61,7 @@
 
   function fetchClip(info) {
     return new Promise((resolve, reject) => {
+      if (!alive()) return reject(new Error("KLIPS güncellendi — bu sekmeyi yenileyin (F5)"));
       try {
         chrome.runtime.sendMessage({ action: "FETCH_CLIP_FILE", url: info.url }, (res) => {
           if (chrome.runtime.lastError || !res || !res.success) {
@@ -198,7 +206,7 @@
 
   // ---------- events ----------
   window.addEventListener("dragover", (e) => {
-    if (replaying) return;
+    if (replaying || !inCharge()) return;
     const dt = e.dataTransfer;
     if (hasMarker(dt) || (IS_WHATSAPP && typesOf(dt).includes("Files"))) {
       e.preventDefault();
@@ -207,7 +215,7 @@
   }, true);
 
   window.addEventListener("drop", (e) => {
-    if (replaying) return;
+    if (replaying || !inCharge()) return;
     const dt = e.dataTransfer;
     const info = hasMarker(dt) ? readMarker(dt) : null;
     const media = droppedMedia(dt);

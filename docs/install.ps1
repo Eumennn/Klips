@@ -174,7 +174,6 @@
 
   # 4. Open the browser's extensions page (or the signed add-on for Firefox-based browsers)
   if ($env:CI) { Ok "Installed (CI)"; return }
-  Set-Clipboard -Value $ExtDir -ErrorAction SilentlyContinue
   $browserExe = $null; $progId = ""
   $assoc = "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https"
   # Newer Windows 11 builds keep the real choice in UserChoiceLatest\ProgId; UserChoice can be stale
@@ -200,9 +199,11 @@
     if ($schemes.ContainsKey($name)) { $url = $schemes[$name]; try { Start-Process $browserExe $url } catch {} }
     Write-Host "KLIPS is installed." -ForegroundColor Green -NoNewline; Write-Host " Last step - add the extension:"
     Write-Host "  1. Open " -NoNewline; Write-Host $url -ForegroundColor White -NoNewline; Write-Host " (opened for you if possible)"
-    Write-Host "  2. Turn on " -NoNewline; Write-Host "Developer mode" -ForegroundColor White
-    Write-Host "  3. Click " -NoNewline; Write-Host "Load unpacked" -ForegroundColor White -NoNewline; Write-Host ", paste with Ctrl+V and choose the folder:"
-    Write-Host "     $ExtDir" -ForegroundColor Magenta -NoNewline; Write-Host "   (path copied)" -ForegroundColor DarkGray
+    Write-Host "  2. Turn on " -NoNewline; Write-Host "Developer mode" -ForegroundColor White -NoNewline; Write-Host " (top right)"
+    Write-Host "  3. Drag the selected " -NoNewline; Write-Host "extension" -ForegroundColor White -NoNewline; Write-Host " folder from the File Explorer window onto that page"
+    Write-Host "     (already added KLIPS before? just click Reload on its card instead)" -ForegroundColor DarkGray
+    # File Explorer with the extension folder selected: dragging it is easier than the "Load unpacked" dialog
+    try { Start-Process explorer.exe "/select,`"$ExtDir`"" } catch {}
     $geckoInstalled = $false
     foreach ($root in "HKCU:\Software\Clients\StartMenuInternet", "HKLM:\Software\Clients\StartMenuInternet") {
       if (Get-ChildItem $root -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match "firefox|zen|librewolf|waterfox|floorp" }) { $geckoInstalled = $true }
