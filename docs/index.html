@@ -878,10 +878,15 @@
       </ul>
       <a id="dl-btn" href="https://github.com/Eumennn/Klips/releases/latest" class="btn btn-white" rel="noopener"><svg width="16" height="16"><use href="#g-dl"/></svg><span id="dl-label">Download for Windows</span></a>
       <p class="price-note" id="dl-note">Windows 10 &amp; 11 · If SmartScreen appears, click <b>More info → Run anyway</b>.</p>
+      <div class="mac-cmd" id="win-cmd">
+        <p class="mac-step"><b>Or skip the download:</b> open <b>PowerShell</b> <span class="small">(Start → “PowerShell”)</span> and paste:</p>
+        <div class="cmd-box"><code id="win-cmd-text">irm https://eumennn.github.io/Klips/install.ps1 | iex</code><button type="button" class="btn btn-white btn-sm" data-copy="#win-cmd-text">Copy</button></div>
+        <p class="price-note">No setup wizard, no SmartScreen screen — installs KLIPS, starts it with Windows and opens your extensions page.</p>
+      </div>
       <div class="mac-cmd" id="mac-cmd" hidden>
         <p class="mac-step"><b>1.</b> Open <b>Terminal</b> <span class="small">(⌘ Space → “Terminal”)</span></p>
         <p class="mac-step"><b>2.</b> Paste this and press Return:</p>
-        <div class="cmd-box"><code id="mac-cmd-text">curl -fsSL https://eumennn.github.io/Klips/install.sh | bash</code><button type="button" class="btn btn-white btn-sm" id="mac-cmd-copy">Copy</button></div>
+        <div class="cmd-box"><code id="mac-cmd-text">curl -fsSL https://eumennn.github.io/Klips/install.sh | bash</code><button type="button" class="btn btn-white btn-sm" id="mac-cmd-copy" data-copy="#mac-cmd-text">Copy</button></div>
         <p class="price-note">Works on Apple silicon &amp; Intel, macOS 12+. No files to unzip, no security prompts — it installs KLIPS, starts it at login and opens your extensions page.</p>
         <p class="price-note">Prefer an app? <a id="dl-mac-arm" href="https://github.com/Eumennn/Klips/releases/latest">Apple silicon .dmg</a> · <a id="dl-mac-intel" href="https://github.com/Eumennn/Klips/releases/latest">Intel .dmg</a></p>
       </div>
@@ -1028,7 +1033,7 @@
     $$("[data-os]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-os") === os)); });
     var mac = os === "mac";
     // macOS: the one-line Terminal install is the primary path (no Gatekeeper, nothing to unzip)
-    dlBtn.hidden = mac; dlNote.hidden = mac; macCmd.hidden = !mac;
+    dlBtn.hidden = mac; dlNote.hidden = mac; macCmd.hidden = !mac; $("#win-cmd").hidden = mac;
     var a = assets.win;
     dlBtn.href = a ? a.browser_download_url : "https://github.com/" + REPO + "/releases/latest";
     dlLabel.textContent = "Download for Windows";
@@ -1036,13 +1041,13 @@
     if (assets.macArm) $("#dl-mac-arm").href = assets.macArm.browser_download_url;
     if (assets.macIntel) $("#dl-mac-intel").href = assets.macIntel.browser_download_url;
   }
-  $("#mac-cmd-copy").addEventListener("click", function () {
-    var b = this, text = $("#mac-cmd-text").textContent;
+  $$("[data-copy]").forEach(function (btn) { btn.addEventListener("click", function () {
+    var b = this, codeEl = $(b.getAttribute("data-copy")), text = codeEl.textContent;
     var done = function () { b.textContent = "Copied ✓"; setTimeout(function () { b.textContent = "Copy"; }, 1800); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { selectCmd(); });
     else selectCmd();
-    function selectCmd() { var r = document.createRange(); r.selectNodeContents($("#mac-cmd-text")); var s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Press ⌘C"; }
-  });
+    function selectCmd() { var r = document.createRange(); r.selectNodeContents(codeEl); var s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = isMac ? "Press ⌘C" : "Press Ctrl+C"; }
+  }); });
   $$("[data-os]").forEach(function (b) { b.addEventListener("click", function () { os = b.getAttribute("data-os"); renderOS(); }); });
   $(".js-hero-label").textContent = isMobile ? "Get KLIPS for your computer" : (isMac ? "Install on macOS — free" : "Download for Windows — free");
   renderOS();
