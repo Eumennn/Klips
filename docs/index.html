@@ -877,9 +877,9 @@
         <li>Runs locally — no account, no tracking</li>
       </ul>
       <div class="mac-cmd" id="win-cmd">
-        <p class="mac-step"><b>1.</b> Open <b>PowerShell</b> <span class="small">(Start → “PowerShell”)</span></p>
+        <p class="mac-step"><b>1.</b> Open <b>Terminal</b> <span class="small">(Start → “Terminal”, “PowerShell” or “cmd” — any works)</span></p>
         <p class="mac-step"><b>2.</b> Paste this and press Enter:</p>
-        <div class="cmd-box"><code id="win-cmd-text">irm https://eumennn.github.io/Klips/install.ps1 | iex</code><button type="button" class="btn btn-white btn-sm" data-copy="#win-cmd-text">Copy</button></div>
+        <div class="cmd-box"><code id="win-cmd-text">powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"</code><button type="button" class="btn btn-white btn-sm" data-copy="#win-cmd-text">Copy</button></div>
         <p class="price-note">Installs KLIPS, starts it with Windows and opens your extensions page — no setup wizard, no SmartScreen screen. Only paste commands from sites you trust: <a href="https://github.com/Eumennn/Klips/blob/main/docs/install.ps1" rel="noopener">read the script first</a>.</p>
       </div>
       <a id="dl-btn" href="https://github.com/Eumennn/Klips/releases/latest" class="btn btn-dark" rel="noopener"><svg width="16" height="16"><use href="#g-dl"/></svg><span id="dl-label">Download for Windows</span></a>

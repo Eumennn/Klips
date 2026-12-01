@@ -1,11 +1,12 @@
 # KLIPS - one-line installer for Windows
-#   irm https://eumennn.github.io/Klips/install.ps1 | iex
+#   powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"
+# (works from Command Prompt, PowerShell and Windows Terminal; in PowerShell the part inside the quotes is enough)
 #
 # Downloads the KLIPS desktop service + browser extension, installs them into
 # %LOCALAPPDATA%\KLIPS (same place as the setup wizard), starts the service at sign-in and
 # opens your browser's extensions page. No wizard, no SmartScreen screen.
 # Uninstall:
-#   $env:KLIPS_UNINSTALL = 1; irm https://eumennn.github.io/Klips/install.ps1 | iex
+#   powershell -c "$env:KLIPS_UNINSTALL = 1; irm https://eumennn.github.io/Klips/install.ps1 | iex"
 # (or run "Uninstall KLIPS.cmd" in the install folder)
 
 & {
