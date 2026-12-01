@@ -449,7 +449,7 @@
   .cmd-box { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 14px; background: #050505; border: 1px solid var(--line-2); }
   .cmd-box code { flex: 1; min-width: 0; font: 600 12px/1.45 var(--mono); color: var(--rose); word-break: break-all; user-select: all; }
   .price-card .cmd-box .btn { flex: none; width: auto; min-width: 64px; }
-  .mac-cmd a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  .mac-cmd a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
   .faq .k { white-space: normal; word-break: break-all; }
 
   /* Global toast — the same capsule the extension shows */
@@ -877,14 +877,13 @@
         <li>Runs locally — no account, no tracking</li>
       </ul>
       <div class="mac-cmd" id="win-cmd">
-        <p class="mac-step"><b>1.</b> Open <b>Terminal</b> <span class="small">(Start → “Terminal”, “PowerShell” or “cmd” — any works)</span></p>
+        <p class="mac-step"><b>1.</b> Open <b>Terminal</b> <span class="small">(Start → “Terminal”)</span></p>
         <p class="mac-step"><b>2.</b> Paste this and press Enter:</p>
         <div class="cmd-box"><code id="win-cmd-text">powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"</code><button type="button" class="btn btn-white btn-sm" data-copy="#win-cmd-text">Copy</button></div>
-        <p class="price-note">Installs KLIPS, starts it with Windows and opens your extensions page — no setup wizard, no SmartScreen screen. Only paste commands from sites you trust: <a href="https://github.com/Eumennn/Klips/blob/main/docs/install.ps1" rel="noopener">read the script first</a>.</p>
-        <p class="price-note">Windows 11 with <b>Smart App Control</b> on blocks KLIPS until our builds are code-signed — <a href="#faq-sac">what to do</a>.</p>
+        <p class="price-note"><a href="https://github.com/Eumennn/Klips/blob/main/docs/install.ps1" rel="noopener">Read the script</a> · <a href="#faq-sac">Blocked by Smart App Control?</a> · <a id="dl-exe" href="https://github.com/Eumennn/Klips/releases/latest" rel="noopener">Setup app (.exe)</a></p>
       </div>
-      <a id="dl-btn" href="https://github.com/Eumennn/Klips/releases/latest" class="btn btn-dark" rel="noopener"><svg width="16" height="16"><use href="#g-dl"/></svg><span id="dl-label">Download for Windows</span></a>
-      <p class="price-note" id="dl-note">Prefer a setup app? Windows 10 &amp; 11 · If SmartScreen appears, click <b>More info → Run anyway</b>.</p>
+      <a id="dl-btn" href="https://github.com/Eumennn/Klips/releases/latest" class="btn btn-dark" rel="noopener" hidden><svg width="16" height="16"><use href="#g-dl"/></svg><span id="dl-label">Download for Windows</span></a>
+      <p class="price-note" id="dl-note" hidden></p>
       <div class="mac-cmd" id="mac-cmd" hidden>
         <p class="mac-step"><b>1.</b> Open <b>Terminal</b> <span class="small">(⌘ Space → “Terminal”)</span></p>
         <p class="mac-step"><b>2.</b> Paste this and press Return:</p>
@@ -1036,11 +1035,12 @@
     $$("[data-os]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-os") === os)); });
     var mac = os === "mac";
     // macOS: the one-line Terminal install is the primary path (no Gatekeeper, nothing to unzip)
-    dlBtn.hidden = mac; dlNote.hidden = mac; macCmd.hidden = !mac; $("#win-cmd").hidden = mac;
+    // Windows: the one-line install is the only big path; the setup .exe is a small link under it
+    dlBtn.hidden = true; dlNote.hidden = true; macCmd.hidden = !mac; $("#win-cmd").hidden = mac;
     var a = assets.win;
     dlBtn.href = a ? a.browser_download_url : "https://github.com/" + REPO + "/releases/latest";
-    dlLabel.textContent = "Download for Windows";
-    dlNote.innerHTML = "Prefer a setup app? Windows 10 &amp; 11" + mb(a && a.size) + " · If SmartScreen appears, click <b>More info → Run anyway</b>.";
+    $("#dl-exe").href = dlBtn.href;
+    $("#dl-exe").textContent = "Setup app (.exe" + (a && a.size ? ", " + Math.round(a.size / 1048576) + " MB" : "") + ")";
     if (assets.macArm) $("#dl-mac-arm").href = assets.macArm.browser_download_url;
     if (assets.macIntel) $("#dl-mac-intel").href = assets.macIntel.browser_download_url;
   }
@@ -1052,7 +1052,7 @@
     function selectCmd() { var r = document.createRange(); r.selectNodeContents(codeEl); var s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = isMac ? "Press ⌘C" : "Press Ctrl+C"; }
   }); });
   $$("[data-os]").forEach(function (b) { b.addEventListener("click", function () { os = b.getAttribute("data-os"); renderOS(); }); });
-  $(".js-hero-label").textContent = isMobile ? "Get KLIPS for your computer" : (isMac ? "Install on macOS — free" : "Download for Windows — free");
+  $(".js-hero-label").textContent = isMobile ? "Get KLIPS for your computer" : (isMac ? "Install on macOS — free" : "Install on Windows — free");
   renderOS();
   fetch("https://api.github.com/repos/" + REPO + "/releases/latest")
     .then(function (r) { return r.ok ? r.json() : null; })
