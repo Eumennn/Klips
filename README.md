@@ -21,12 +21,20 @@ Prefer an app? Download `KLIPS-Setup-macOS-AppleSilicon-v*.dmg` or `KLIPS-Setup-
 Uninstall: open `~/Applications/KLIPS/Uninstall KLIPS.command`, or run
 `curl -fsSL https://eumennn.github.io/Klips/install.sh | bash -s -- --uninstall`
 
-### Windows
+### Windows — one line (Terminal, PowerShell or Command Prompt)
 
-1. Download `KLIPS-Setup-Windows-v*.exe` from the [website](https://eumennn.github.io/Klips/) or [Releases](https://github.com/Eumennn/Klips/releases/latest).
-2. If SmartScreen says "Windows protected your PC", click **More info → Run anyway** (KLIPS isn't signed with a paid certificate).
-3. Follow the setup wizard. Pause or quit the service anytime from the tray icon.
-4. If you see `WinError 4551`, Windows **Smart App Control** has blocked unsigned programs. Signed builds are on the way ([docs/SIGNING.md](docs/SIGNING.md)). Until then: Windows Security → App & browser control → Smart App Control settings → **Off**, then click **Try again**.
+```
+powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"
+```
+
+It installs KLIPS into `%LOCALAPPDATA%\KLIPS`, starts it with Windows and opens your browser's extensions page. Before you paste a command from the internet, check what it does: [read the script](docs/install.ps1).
+Uninstall: **Settings → Apps → KLIPS**.
+
+Prefer a setup app? Download `KLIPS-Setup-Windows-v*.exe` from [Releases](https://github.com/Eumennn/Klips/releases/latest). If SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
+
+> **⚠️ Smart App Control (Windows 11)**
+> If you see `WinError 4551` or "Smart App Control blocked KLIPS": this Windows 11 feature blocks **every** app that isn't code-signed, and KLIPS isn't signed yet. We've applied for free open-source code signing ([docs/SIGNING.md](docs/SIGNING.md)), and signed builds will fix this for everyone. There's no "run anyway" option, and KLIPS doesn't try to get around it.
+> To use KLIPS before then: **Windows Security → App & browser control → Smart App Control settings → Off**, then run the install again. On some Windows versions it can't be turned back on without resetting Windows, so decide for yourself. Most PCs already have it off.
 
 ### Add the browser extension (both platforms)
 
