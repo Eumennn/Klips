@@ -886,6 +886,7 @@
         <p class="price-note">Prefer an app? <a id="dl-mac-arm" href="https://github.com/Eumennn/Klips/releases/latest">Apple silicon .dmg</a> · <a id="dl-mac-intel" href="https://github.com/Eumennn/Klips/releases/latest">Intel .dmg</a></p>
       </div>
     </div>
+    <p class="center small" id="dl-firefox-row" hidden style="margin-top:16px; position:relative; z-index:2;">Firefox, Zen or LibreWolf? <a id="dl-firefox" href="#" style="text-decoration:underline; text-underline-offset:3px;">Install the Firefox add-on</a> — the desktop service above is still needed.</p>
     <div class="support-card rv" data-donate hidden>
       <span class="app-icon" aria-hidden="true"><svg width="17" height="17"><use href="#g-heart"/></svg></span>
       <div><b>Keep KLIPS free</b><span class="s">Community-built and open source. Tips cover code signing and hosting.</span></div>
@@ -1056,6 +1057,8 @@
       assets.win = find([/windows.*\.exe$/i, /\.exe$/i]);
       assets.macArm = find([/macos-applesilicon.*\.dmg$/i, /macos(?!.*intel).*\.dmg$/i]);
       assets.macIntel = find([/macos-intel.*\.dmg$/i]);
+      var ff = find([/firefox.*\.xpi$/i]);
+      if (ff) { $("#dl-firefox").href = ff.browser_download_url; $("#dl-firefox-row").hidden = false; }
       renderOS();
       // Windows: hero goes straight to the .exe. macOS: hero goes to the Terminal command card.
       if (!isMobile && !isMac && assets.win) heroLink.href = assets.win.browser_download_url;

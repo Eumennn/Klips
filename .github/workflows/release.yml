@@ -179,6 +179,54 @@ jobs:
           name: windows-installer
           path: dist_release/*.exe
 
+  # Firefox (and forks: Zen, LibreWolf, Waterfox, Floorp) only install add-ons signed by Mozilla.
+  # With the AMO_JWT_ISSUER / AMO_JWT_SECRET secrets (free AMO API keys) the add-on is signed as
+  # "unlisted" (self-distributed) and attached as KLIPS-Firefox.xpi + firefox-updates.json, which
+  # the manifest's update_url points at so installed copies update themselves.
+  firefox:
+    runs-on: ubuntu-latest
+    env:
+      SIGN_FIREFOX: ${{ secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Stage the extension
+        run: |
+          mkdir -p ffext
+          cp -r manifest.json background content popup icons ffext/
+          echo "VERSION=$(node -p 'require("./manifest.json").version')" >> "$GITHUB_ENV"
+
+      - name: Lint for Firefox (web-ext)
+        run: npx --yes web-ext@8 lint --source-dir ffext --warnings-as-errors=false --self-hosted
+
+      - name: Sign with Mozilla (unlisted)
+        if: env.SIGN_FIREFOX == 'true'
+        timeout-minutes: 30
+        run: |
+          npx --yes web-ext@8 sign --source-dir ffext --artifacts-dir ff-out --channel unlisted \
+            --api-key "${{ secrets.AMO_JWT_ISSUER }}" --api-secret "${{ secrets.AMO_JWT_SECRET }}" \
+            --approval-timeout 1500000
+          mkdir -p dist_ff
+          cp ff-out/*.xpi dist_ff/KLIPS-Firefox.xpi
+          cat > dist_ff/firefox-updates.json <<EOF
+          {"addons":{"klips@eumennn.github.io":{"updates":[{"version":"${VERSION}","update_link":"https://github.com/Eumennn/Klips/releases/download/v${VERSION}/KLIPS-Firefox.xpi"}]}}}
+          EOF
+          cat dist_ff/firefox-updates.json
+
+      - name: Attach Firefox add-on to the release
+        if: env.SIGN_FIREFOX == 'true' && startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist_ff/KLIPS-Firefox.xpi
+            dist_ff/firefox-updates.json
+
   macos:
     strategy:
       fail-fast: false

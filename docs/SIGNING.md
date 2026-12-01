@@ -43,6 +43,20 @@ If the policy requires manual approval, each release waits for approval on the S
 > signed, but under Smart App Control the unsigned DLLs inside can still be blocked. In that case
 > the alternative is a paid certificate in your own name (for example Certum Open Source).
 
+## Firefox add-on (Mozilla signing, free)
+
+Firefox and its forks (Zen, LibreWolf, Waterfox, Floorp) only install add-ons signed by Mozilla.
+
+1. Sign in to <https://addons.mozilla.org> with a Firefox account.
+2. <https://addons.mozilla.org/developers/addon/api/key/> → **Generate new credentials**.
+3. GitHub → Settings → Secrets and variables → Actions → add two **secrets**:
+   `AMO_JWT_ISSUER` (the "JWT issuer") and `AMO_JWT_SECRET` (the "JWT secret").
+
+On every release the `firefox` job signs the add-on as *unlisted*: it is not published on the AMO
+store, only signed. The job then attaches `KLIPS-Firefox.xpi` and `firefox-updates.json`. Installed
+copies update themselves through that JSON file. The site and the setup wizard show the
+"Install for Firefox" link as soon as the `.xpi` is in the release.
+
 ## Code signing policy
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by

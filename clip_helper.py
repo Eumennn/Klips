@@ -1186,7 +1186,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             # Chrome/Brave often send NO Origin header for GETs from an extension service worker
             # that has host permission; websites always send theirs. So: no Origin or an
             # extension Origin counts, any web Origin does not.
-            if ext_ver and (not origin or origin.startswith(("chrome-extension://", "extension://"))):
+            if ext_ver and (not origin or origin.startswith(("chrome-extension://", "moz-extension://", "extension://"))):
                 EXTENSION_LAST_SEEN = time.time()
                 EXTENSION_VERSION = ext_ver[:20]
             self.send_response(200)

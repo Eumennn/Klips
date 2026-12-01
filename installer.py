@@ -35,6 +35,7 @@ LAUNCH_AGENT_LABEL = "com.klips.helper"
 LAUNCH_AGENT_DIR = os.path.expanduser("~/Library/LaunchAgents")
 LAUNCH_AGENT_PLIST = os.path.join(LAUNCH_AGENT_DIR, LAUNCH_AGENT_LABEL + ".plist")
 HELPER_PORT = 48123
+FIREFOX_XPI_URL = "https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Firefox.xpi"
 
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
 _SUBPROCESS_FLAGS = {"creationflags": CREATE_NO_WINDOW} if IS_WINDOWS else {}
@@ -618,6 +619,35 @@ class InstallerAPI:
         url, name = open_chromium_extensions()
         copy_to_clipboard(url)
         return {"url": url, "browser": name}
+
+    def open_firefox_addon(self):
+        """Open the signed KLIPS add-on in Firefox (or a fork): Firefox then asks to install it."""
+        url = FIREFOX_XPI_URL
+        exe = None
+        if IS_WINDOWS:
+            pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+            pf86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
+            la = os.environ.get("LOCALAPPDATA", "")
+            for p in (os.path.join(pf, r"Mozilla Firefox\firefox.exe"), os.path.join(pf86, r"Mozilla Firefox\firefox.exe"),
+                      os.path.join(la, r"Mozilla Firefox\firefox.exe"), os.path.join(pf, r"Zen Browser\zen.exe"),
+                      os.path.join(pf, r"LibreWolf\librewolf.exe"), os.path.join(pf, r"Waterfox\waterfox.exe"),
+                      os.path.join(pf, r"Floorp\floorp.exe")):
+                if os.path.exists(p):
+                    exe = p
+                    break
+            try:
+                if exe:
+                    subprocess.Popen([exe, url])
+                    return {"ok": True, "browser": os.path.splitext(os.path.basename(exe))[0].capitalize()}
+            except OSError:
+                pass
+        elif IS_MAC:
+            for app in ("Firefox", "Zen", "Zen Browser", "LibreWolf", "Waterfox", "Floorp"):
+                if os.path.exists(f"/Applications/{app}.app"):
+                    subprocess.Popen(["open", "-a", app, url])
+                    return {"ok": True, "browser": app}
+        copy_to_clipboard(url)
+        return {"ok": False, "url": url}
 
     def recheck_health(self):
         return check_health()
@@ -1252,6 +1282,17 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
             </div>
           </div>
         </div>
+        <div class="card gstep" style="margin-top:10px;">
+          <span class="gnum">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+          </span>
+          <div class="gbody">
+            <div class="gtitle">Using Firefox?</div>
+            <div class="gdesc">Skip the steps above — Firefox, Zen, LibreWolf and Waterfox install KLIPS in one click.</div>
+            <div class="gactions"><button class="btn sm" id="ff-btn">Install for Firefox</button></div>
+            <div class="hint" id="ff-hint"></div>
+          </div>
+        </div>
       </div>
 
       <div class="footer">
@@ -1478,6 +1519,12 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   }
 
   /* ---------- finish page actions ---------- */
+  $("ff-btn").onclick = async () => {
+    const res = await api().open_firefox_addon();
+    $("ff-hint").textContent = res.ok
+      ? "Opened " + res.browser + " — click “Add” when it asks to install KLIPS."
+      : "Firefox not found automatically — open Firefox and paste the link (copied): " + res.url;
+  };
   $("open-ext-btn").onclick = async () => {
     const res = await api().open_extensions();
     $("ext-hint").textContent = res.browser
