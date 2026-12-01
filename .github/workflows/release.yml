@@ -227,6 +227,13 @@ jobs:
             dist_ff/KLIPS-Firefox.xpi
             dist_ff/firefox-updates.json
 
+      - name: Upload Firefox add-on (manual runs)
+        if: env.SIGN_FIREFOX == 'true' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v4
+        with:
+          name: firefox-addon
+          path: dist_ff/
+
   macos:
     strategy:
       fail-fast: false
