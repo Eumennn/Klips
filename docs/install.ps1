@@ -88,6 +88,7 @@
   $version = (Get-Content (Join-Path $ExtDir "manifest.json") -Raw | ConvertFrom-Json).version
 
   # Start at sign-in, desktop shortcut, entry in Settings > Apps, uninstall script
+  if (-not (Test-Path $RunKey)) { New-Item -Path $RunKey -Force | Out-Null }   # missing on some fresh profiles
   Set-ItemProperty -Path $RunKey -Name "KLIPS_Companion" -Value "`"$Helper`""
   $uninstallCmd = Join-Path $AppDir "Uninstall KLIPS.cmd"
   Set-Content -Path $uninstallCmd -Encoding ASCII -Value @(
