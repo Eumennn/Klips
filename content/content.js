@@ -1170,12 +1170,28 @@
   }
 
   /**
+   * Timer-style mask for the range inputs: keep only digits and fill them from the right as
+   * SS, then MM, then H — "2" → 00:02, "130" → 01:30, "0200" (colon deleted from 02:00) → 02:00.
+   */
+  function maskTimeDigits(value) {
+    const d = String(value).replace(/\D/g, "").replace(/^0+/, "").slice(-6);
+    const ss = d.slice(-2).padStart(2, "0");
+    const mm = d.slice(-4, -2).padStart(2, "0");
+    const hh = d.slice(0, -4);
+    return hh ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  /**
    * Helper: Parse MM:SS or HH:MM:SS or raw seconds to float seconds
    */
   function parseTimeToSeconds(str) {
     if (typeof str === "number") return str;
     if (!str) return 0;
-    const parts = str.trim().split(":").map(p => parseFloat(p) || 0);
+    const t = String(str).trim();
+    // Digits only (colon deleted, or typed like a timer): last two digits are seconds,
+    // the two before are minutes — "200" is 2:00, never 200 seconds.
+    if (/^\d{3,6}$/.test(t)) return parseTimeToSeconds(maskTimeDigits(t));
+    const parts = t.split(":").map(p => parseFloat(p) || 0);
     if (parts.length === 3) {
       return parts[0] * 3600 + parts[1] * 60 + parts[2];
     } else if (parts.length === 2) {
@@ -1608,14 +1624,22 @@
       updateSummary();
     });
 
-    startInp.addEventListener("input", () => {
-      presetPills.forEach(p => p.classList.remove("active"));
-      updateSummary();
-    });
-    endInp.addEventListener("input", () => {
-      presetPills.forEach(p => p.classList.remove("active"));
-      updateSummary();
-    });
+    // Timer-style inputs: the colon can't be lost, so the minutes never turn into seconds
+    for (const inp of [startInp, endInp]) {
+      inp.setAttribute("inputmode", "numeric");
+      inp.addEventListener("input", () => {
+        const masked = maskTimeDigits(inp.value);
+        if (inp.value !== masked) {
+          inp.value = masked;
+          inp.setSelectionRange(masked.length, masked.length);
+        }
+        presetPills.forEach(p => p.classList.remove("active"));
+        updateSummary();
+      });
+      // 00:75 → 01:15 once the user leaves the field
+      inp.addEventListener("blur", () => { inp.value = formatTime(parseTimeToSeconds(inp.value)); updateSummary(); });
+      inp.addEventListener("focus", () => inp.select());
+    }
 
     // Submit Action
     submitBtn.addEventListener("click", () => {
