@@ -273,7 +273,10 @@
   .price-card .btn { width: 100%; }
   .price-note { font-size: 12px; color: var(--ink-3); text-align: center; line-height: 1.5; }
   .support-card { position: relative; z-index: 2; width: min(380px, 100%); margin: 16px auto 0; padding: 14px 14px 14px 16px; border-radius: 22px; background: rgba(18,18,20,0.88); border: 1px solid var(--line-2); backdrop-filter: blur(24px); display: flex; align-items: center; gap: 12px; text-align: left; }
-  .support-card .cup { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: rgba(255,255,255,0.06); border: 1px solid var(--line-2); font-size: 19px; }
+  .support-card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; background: linear-gradient(135deg, rgba(255,140,60,0.55), rgba(109,31,126,0.35) 45%, rgba(255,255,255,0.06) 75%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  .support-card .app-icon { width: 38px; height: 38px; border-radius: 11px; }
+  .support-card .app-icon svg { color: #fff; }
+  .support-card .btn svg { color: #c2185b; }
   .support-card b { display: block; font-size: 14px; }
   .support-card span.s { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.4; }
   .support-card .btn { margin-left: auto; flex: none; }
@@ -884,9 +887,9 @@
       </div>
     </div>
     <div class="support-card rv" data-donate hidden>
-      <span class="cup" aria-hidden="true">☕</span>
-      <div><b>Keep KLIPS free</b><span class="s">A community project with open-source code. Tips pay for code signing and the domain.</span></div>
-      <a class="btn btn-white btn-sm" data-donate-link href="#" target="_blank" rel="noopener">Support</a>
+      <span class="app-icon" aria-hidden="true"><svg width="17" height="17"><use href="#g-heart"/></svg></span>
+      <div><b>Keep KLIPS free</b><span class="s">Community-built and open source. Tips cover code signing and hosting.</span></div>
+      <a class="btn btn-white btn-sm" data-donate-link href="#" target="_blank" rel="noopener"><svg width="13" height="13" aria-hidden="true"><use href="#g-heart"/></svg>Support</a>
     </div>
     <p class="center small" style="margin-top:18px; position:relative; z-index:2;"><a href="https://github.com/Eumennn/Klips/releases" rel="noopener" style="text-decoration:underline; text-underline-offset:3px;">All releases &amp; changelog</a></p>
     <p class="center small" id="code-signing" style="margin-top:8px; position:relative; z-index:2; opacity:.75;">Free code signing for Windows builds provided by <a href="https://about.signpath.io" rel="noopener" style="text-decoration:underline; text-underline-offset:3px;">SignPath.io</a>, certificate by <a href="https://signpath.org" rel="noopener" style="text-decoration:underline; text-underline-offset:3px;">SignPath Foundation</a>.</p>
@@ -948,7 +951,7 @@
       </div>
       <div class="foot-col"><h4>Product</h4><a href="#how">How it works</a><a href="#features">Features</a><a href="#pricing">Download</a><a href="#faq">FAQ</a></div>
       <div class="foot-col"><h4>Project</h4><a href="https://github.com/Eumennn/Klips" rel="noopener">GitHub</a><a href="https://github.com/Eumennn/Klips/releases" rel="noopener">Releases</a><a href="https://github.com/Eumennn/Klips/issues" rel="noopener">Report a bug</a></div>
-      <div class="foot-col"><h4>Support</h4><a href="#faq-smartscreen">Windows warning</a><a href="#faq-gatekeeper">macOS warning</a><button type="button" data-open-feedback>Send feedback</button><a data-donate data-donate-link hidden href="#" target="_blank" rel="noopener">☕ Support KLIPS</a></div>
+      <div class="foot-col"><h4>Support</h4><a href="#faq-smartscreen">Windows warning</a><a href="#faq-gatekeeper">macOS warning</a><button type="button" data-open-feedback>Send feedback</button><a data-donate data-donate-link hidden href="#" target="_blank" rel="noopener">Support KLIPS</a></div>
     </div>
     <div class="foot-bottom"><span>© 2026 KLIPS · Open source</span><span>v<span class="js-version">2.1.6</span></span></div>
   </div>
