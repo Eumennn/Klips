@@ -349,7 +349,7 @@ def stop_running_helper():
 def configure_autostart(helper_path, enable=True):
     if IS_WINDOWS:
         import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:  # Run key can be missing on fresh profiles
             if enable:
                 winreg.SetValueEx(key, APP_REG_NAME, 0, winreg.REG_SZ, f'"{helper_path}"')
             else:
@@ -503,7 +503,7 @@ def migrate_legacy_install():
         try:
             import winreg
             try:
-                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+                with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:  # Run key can be missing on fresh profiles
                     winreg.DeleteValue(key, "CLIP_Companion")
             except OSError:
                 pass
