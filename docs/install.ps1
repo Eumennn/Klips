@@ -125,21 +125,45 @@
 
   # 3. Start the service
   Step "Starting the KLIPS service"
-  try {
-    Start-Process -FilePath $Helper -WorkingDirectory $AppDir | Out-Null
-  } catch {
-    $code = 0; $e = $_.Exception
-    while ($e) { if ($e -is [ComponentModel.Win32Exception]) { $code = $e.NativeErrorCode }; $e = $e.InnerException }
-    if ($code -eq 4551 -or $code -eq 1260 -or "$($_.Exception.Message)" -match "4551|Application Control|Uygulama Denetimi") {
-      Write-Host ""
-      Write-Host "Windows Smart App Control blocked KLIPS." -ForegroundColor Yellow
-      Write-Host "KLIPS isn't code-signed yet, and Smart App Control blocks every unsigned app."
-      Write-Host "KLIPS is installed - to run it: Windows Security > App & browser control >"
-      Write-Host "Smart App Control settings > Off, then run this command again."
-      Write-Host ""
+  # Returns "ok", or "blocked" when Windows Smart App Control refuses to run the (unsigned) helper
+  function Start-Helper {
+    try {
+      Start-Process -FilePath $Helper -WorkingDirectory $AppDir | Out-Null
+      return "ok"
+    } catch {
+      $code = 0; $e = $_.Exception
+      while ($e) { if ($e -is [ComponentModel.Win32Exception]) { $code = $e.NativeErrorCode }; $e = $e.InnerException }
+      if ($code -eq 4551 -or $code -eq 1260 -or "$($_.Exception.Message)" -match "4551|Application Control|Uygulama Denetimi") { return "blocked" }
+      Fail "Could not start KLIPS: $($_.Exception.Message)"
+    }
+  }
+
+  $started = Start-Helper
+  if ($started -eq "blocked") {
+    $sacPath = "Windows Security > App & browser control > Smart App Control settings > Off"
+    Write-Host ""
+    Write-Host "Windows Smart App Control blocked KLIPS." -ForegroundColor Yellow
+    Write-Host "Smart App Control blocks every app that isn't code-signed, and KLIPS isn't signed yet."
+    Write-Host "KLIPS is installed. It will only run if YOU turn Smart App Control off:"
+    Write-Host "  $sacPath" -ForegroundColor White
+    Write-Host "Note: on some Windows versions it can't be turned back on without resetting Windows." -ForegroundColor DarkGray
+    Write-Host "Your choice - KLIPS never changes this setting itself." -ForegroundColor DarkGray
+    Write-Host ""
+    if ($env:CI) { return }
+    Set-Clipboard -Value $sacPath -ErrorAction SilentlyContinue
+    $answer = Read-Host "Open the Windows Security page for it now? [Y/n]"
+    if ($answer -match '^(n|no|h|hayir)$') {
+      Write-Host "OK - nothing changed. Run the install command again whenever you like." -ForegroundColor DarkGray
       return
     }
-    Fail "Could not start KLIPS: $($_.Exception.Message)"
+    try { Start-Process "windowsdefender://appbrowser" } catch { Write-Host "Open it from Start > Windows Security (the steps are copied to your clipboard)." }
+    Write-Host "Click 'Smart App Control settings' there and choose Off." -ForegroundColor White
+    Read-Host "When it's off, press Enter to start KLIPS (or close this window to stop)" | Out-Null
+    $started = Start-Helper
+    if ($started -eq "blocked") {
+      Write-Host "Still blocked - Smart App Control is on. Nothing changed; run the install again after turning it off." -ForegroundColor Yellow
+      return
+    }
   }
   $healthy = $false
   for ($i = 0; $i -lt 90; $i++) {   # first start unpacks ~65 MB, can take a while on slow disks
