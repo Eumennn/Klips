@@ -29,8 +29,18 @@
   function Fail($t) { Write-Host "x $t" -ForegroundColor Red; throw "KLIPS install stopped." }
 
   function Stop-Klips {
-    Get-Process KLIPSHelper, CLIPHelper -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Milliseconds 400
+    $procs = @(Get-Process KLIPSHelper, CLIPHelper -ErrorAction SilentlyContinue)
+    if ($procs.Count) {
+      $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+      $procs | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    }
+    Start-Sleep -Milliseconds 500   # let Windows release the file locks
+  }
+  function Remove-Dir($dir) {
+    for ($i = 0; $i -lt 10 -and (Test-Path $dir); $i++) {
+      Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+      if (Test-Path $dir) { Start-Sleep -Milliseconds 700 }
+    }
   }
 
   if ($env:KLIPS_UNINSTALL) {
@@ -40,7 +50,8 @@
     Remove-ItemProperty -Path $RunKey -Name "KLIPS_Companion" -ErrorAction SilentlyContinue
     Remove-Item $UninstKey -Recurse -ErrorAction SilentlyContinue
     Remove-Item $Shortcut, (Join-Path $StateDir "install.json") -Force -ErrorAction SilentlyContinue
-    Remove-Item $AppDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Dir $AppDir
+    if (Test-Path $AppDir) { Write-Host "! Some files are still in use - delete $AppDir after a restart." -ForegroundColor Yellow }
     Ok "KLIPS removed. Also click Remove on the KLIPS card in your browser's extensions page."
     return
   }
@@ -68,7 +79,7 @@
   Step "Installing to $AppDir"
   Stop-Klips
   New-Item -ItemType Directory -Force $AppDir | Out-Null
-  if (Test-Path $ExtDir) { Remove-Item $ExtDir -Recurse -Force }
+  Remove-Dir $ExtDir
   Copy-Item (Join-Path $src "extension") $ExtDir -Recurse -Force
   Copy-Item (Join-Path $src "KLIPSHelper.exe") $Helper -Force
   Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
@@ -129,7 +140,7 @@
     Fail "Could not start KLIPS: $($_.Exception.Message)"
   }
   $healthy = $false
-  for ($i = 0; $i -lt 40; $i++) {
+  for ($i = 0; $i -lt 90; $i++) {   # first start unpacks ~65 MB, can take a while on slow disks
     try { $h = Invoke-RestMethod "http://127.0.0.1:48123/health" -TimeoutSec 2; if ($h.service -eq "KLIPS Helper") { $healthy = $true; break } } catch {}
     Start-Sleep -Milliseconds 500
   }

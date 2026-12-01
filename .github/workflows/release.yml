@@ -143,15 +143,19 @@ jobs:
         run: |
           $env:KLIPS_ZIP = (Resolve-Path dist_release/KLIPS-Windows-x64.zip).Path
           $env:CI = "1"
-          Get-Content docs/install.ps1 -Raw | Invoke-Expression
+          try { Get-Content docs/install.ps1 -Raw -Encoding UTF8 | Invoke-Expression }
+          catch { $m = ("$($_.Exception.Message) | at: $($_.InvocationInfo.PositionMessage)" -replace "`r?`n", " "); "::error::INSTALL: $m"; throw }
+          Get-ChildItem "$env:LOCALAPPDATA\KLIPS" | Select Name, Length | Format-Table | Out-String
           if (-not (Test-Path "$env:LOCALAPPDATA\KLIPS\KLIPSHelper.exe")) { throw "helper not installed" }
           if (-not (Test-Path "$env:LOCALAPPDATA\KLIPS\extension\manifest.json")) { throw "extension not installed" }
-          $h = Invoke-RestMethod http://127.0.0.1:48123/health -TimeoutSec 5
+          $h = $null
+          for ($i = 0; $i -lt 60 -and -not $h; $i++) { try { $h = Invoke-RestMethod http://127.0.0.1:48123/health -TimeoutSec 2 } catch { Start-Sleep 1 } }
+          if (-not $h) { "::error::helper did not answer; processes: $((Get-Process | ? Name -like '*KLIPS*' | % Name) -join ',')"; throw "helper did not answer" }
           "health: $($h | ConvertTo-Json -Compress)"
           $env:KLIPS_UNINSTALL = "1"
-          Get-Content docs/install.ps1 -Raw | Invoke-Expression
-          Start-Sleep 1
-          if (Test-Path "$env:LOCALAPPDATA\KLIPS") { throw "uninstall left files" }
+          try { Get-Content docs/install.ps1 -Raw -Encoding UTF8 | Invoke-Expression }
+          catch { "::error::UNINSTALL: $($_.Exception.Message -replace "`r?`n", " ")"; throw }
+          if (Test-Path "$env:LOCALAPPDATA\KLIPS") { "::error::uninstall left: $((Get-ChildItem "$env:LOCALAPPDATA\KLIPS" -Recurse | Select -First 8 | % Name) -join ',')"; throw "uninstall left files" }
 
       - name: Build Windows Installer
         run: python build_installer.py --stage setup
