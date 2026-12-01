@@ -150,8 +150,12 @@
   if ($env:CI) { Ok "Installed (CI)"; return }
   Set-Clipboard -Value $ExtDir -ErrorAction SilentlyContinue
   $browserExe = $null; $progId = ""
+  $assoc = "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https"
+  # Newer Windows 11 builds keep the real choice in UserChoiceLatest\ProgId; UserChoice can be stale
+  foreach ($k in @("$assoc\UserChoiceLatest\ProgId", "$assoc\UserChoiceLatest", "$assoc\UserChoice")) {
+    try { $v = (Get-ItemProperty $k -ErrorAction Stop).ProgId; if ($v) { $progId = $v; break } } catch {}
+  }
   try {
-    $progId = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice" -ErrorAction Stop).ProgId
     $cmd = (Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\$progId\shell\open\command" -ErrorAction Stop).'(default)'
     if ($cmd -match '^"([^"]+)"') { $browserExe = $Matches[1] } else { $browserExe = ($cmd -split ' ')[0] }
   } catch {}
@@ -173,7 +177,11 @@
     Write-Host "  2. Turn on " -NoNewline; Write-Host "Developer mode" -ForegroundColor White
     Write-Host "  3. Click " -NoNewline; Write-Host "Load unpacked" -ForegroundColor White -NoNewline; Write-Host ", paste with Ctrl+V and choose the folder:"
     Write-Host "     $ExtDir" -ForegroundColor Magenta -NoNewline; Write-Host "   (path copied)" -ForegroundColor DarkGray
-    Write-Host "  Firefox / Zen? Open $XpiUrl and click Add." -ForegroundColor DarkGray
+    $geckoInstalled = $false
+    foreach ($root in "HKCU:\Software\Clients\StartMenuInternet", "HKLM:\Software\Clients\StartMenuInternet") {
+      if (Get-ChildItem $root -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match "firefox|zen|librewolf|waterfox|floorp" }) { $geckoInstalled = $true }
+    }
+    if ($geckoInstalled) { Write-Host "  Also using Firefox or Zen? Open $XpiUrl there and click Add." -ForegroundColor DarkGray }
   }
   Write-Host ""
   Write-Host "Uninstall any time: Settings > Apps > KLIPS, or run `"$uninstallCmd`"" -ForegroundColor DarkGray

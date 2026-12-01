@@ -238,11 +238,20 @@ def open_chromium_extensions():
 
         # 2. The user's default HTTPS browser
         try:
-            with winreg.OpenKey(
-                winreg.HKEY_CURRENT_USER,
-                r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice",
-            ) as k:
-                prog_id, _ = winreg.QueryValueEx(k, "ProgId")
+            # Newer Windows 11 builds keep the real choice in UserChoiceLatest\ProgId;
+            # the old UserChoice key can still say Edge.
+            prog_id = None
+            assoc = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https"
+            for sub in (assoc + r"\UserChoiceLatest\ProgId", assoc + r"\UserChoiceLatest", assoc + r"\UserChoice"):
+                try:
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, sub) as k:
+                        prog_id, _ = winreg.QueryValueEx(k, "ProgId")
+                    if prog_id:
+                        break
+                except OSError:
+                    continue
+            if not prog_id:
+                raise OSError("no default browser")
             for root, sub in (
                 (winreg.HKEY_CURRENT_USER, rf"Software\Classes\{prog_id}\shell\open\command"),
                 (winreg.HKEY_CLASSES_ROOT, rf"{prog_id}\shell\open\command"),
