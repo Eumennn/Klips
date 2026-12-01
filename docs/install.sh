@@ -147,6 +147,33 @@ for pair in "Google Chrome:chrome://extensions" "Brave Browser:brave://extension
   app="${pair%%:*}"; url="${pair#*:}"
   if [ -d "/Applications/$app.app" ] || [ -d "$HOME/Applications/$app.app" ]; then BROWSER="$app"; EXT_URL="$url"; break; fi
 done
+
+# Firefox-based browsers (Zen, Firefox, LibreWolf, Waterfox, Floorp) can't load an unpacked folder —
+# they install the Mozilla-signed add-on in one click instead. Used when the default browser is one
+# of them, or when no Chromium browser is installed.
+XPI_URL="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Firefox.xpi"
+GECKO=""
+for app in "Zen" "Zen Browser" "Firefox" "Firefox Developer Edition" "Firefox Nightly" "LibreWolf" "Waterfox" "Floorp"; do
+  if [ -d "/Applications/$app.app" ] || [ -d "$HOME/Applications/$app.app" ]; then GECKO="$app"; break; fi
+done
+DEFAULT_ID=$(defaults read com.apple.LaunchServices/com.apple.launchservices.secure LSHandlers 2>/dev/null \
+  | awk '/LSHandlerRoleAll/ {r=$3} /LSHandlerURLScheme = https;/ {print r}' | head -n 1 | tr -d '";' | tr 'A-Z' 'a-z' || true)
+USE_GECKO=""
+if [ -n "$GECKO" ]; then
+  case "$DEFAULT_ID" in *zen*|*mozilla*|*firefox*|*librewolf*|*waterfox*|*floorp*) USE_GECKO=1 ;; esac
+  if [ -z "$BROWSER" ]; then USE_GECKO=1; fi
+fi
+
+if [ -n "$USE_GECKO" ]; then
+  [ -z "${CI:-}" ] && open -a "$GECKO" "$XPI_URL" 2>/dev/null || true
+  printf "\n%s✓ KLIPS is installed.%s Last step — add the extension:\n\n" "$green$bold" "$reset"
+  printf "  %s just opened the KLIPS add-on — click %sAdd%s when it asks.\n" "$GECKO" "$bold" "$reset"
+  printf "  Nothing happened? Open this link in %s:\n     %s%s%s\n\n" "$GECKO" "$pink" "$XPI_URL" "$reset"
+  if [ -n "$BROWSER" ]; then printf "%sIn %s instead: extensions page → Developer mode → Load unpacked → %s%s\n" "$dim" "$BROWSER" "$EXT_DIR" "$reset"; fi
+  printf "%sUninstall any time:%s open \"%s/Uninstall KLIPS.command\"\n\n" "$dim" "$reset" "$APP_DIR"
+  exit 0
+fi
+
 [ -n "$BROWSER" ] && [ -z "${CI:-}" ] && open -a "$BROWSER" "$EXT_URL" 2>/dev/null || true
 
 printf "\n%s✓ KLIPS is installed.%s Last step — add the extension:\n\n" "$green$bold" "$reset"
@@ -154,4 +181,5 @@ printf "  1. In %s, open %s%s%s\n" "${BROWSER:-Chrome, Brave or Edge}" "$bold" "
 printf "  2. Turn on %sDeveloper mode%s (top right)\n" "$bold" "$reset"
 printf "  3. Click %sLoad unpacked%s, press %s⌘⇧G%s, paste with %s⌘V%s and press Return:\n" "$bold" "$reset" "$bold" "$reset" "$bold" "$reset"
 printf "     %s%s%s   %s(already copied)%s\n\n" "$pink" "$EXT_DIR" "$reset" "$dim" "$reset"
+if [ -n "$GECKO" ]; then printf "%sUsing %s? Open this link there and click Add: %s%s\n" "$dim" "$GECKO" "$XPI_URL" "$reset"; fi
 printf "%sUninstall any time:%s open \"%s/Uninstall KLIPS.command\"\n\n" "$dim" "$reset" "$APP_DIR"
