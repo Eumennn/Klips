@@ -481,9 +481,46 @@ def copy_file_to_windows_clipboard(file_path):
 
         kernel32.GlobalUnlock(h_global)
 
+        def global_from_bytes(data):
+            h = kernel32.GlobalAlloc(GHND, len(data))
+            p = kernel32.GlobalLock(h)
+            ctypes.memmove(p, data, len(data))
+            kernel32.GlobalUnlock(h)
+            return h
+
+        # The other formats File Explorer puts on the clipboard for "Copy". Some apps (Electron
+        # apps like Discord among them) look for these instead of the bare file list and otherwise
+        # fall back to pasting only the file name.
+        extra = []
+        user32.RegisterClipboardFormatW.argtypes = [wintypes.LPCWSTR]
+        user32.RegisterClipboardFormatW.restype = wintypes.UINT
+        # "Preferred DropEffect" = DROPEFFECT_COPY
+        extra.append((user32.RegisterClipboardFormatW("Preferred DropEffect"), (1).to_bytes(4, "little")))
+        extra.append((user32.RegisterClipboardFormatW("FileNameW"), (abs_path + "\0").encode("utf-16le")))
+        try:
+            # "Shell IDList Array" (CIDA): parent = desktop (empty ID list), child = the file's absolute ID list
+            shell32 = ctypes.windll.shell32
+            shell32.ILCreateFromPathW.argtypes = [wintypes.LPCWSTR]
+            shell32.ILCreateFromPathW.restype = ctypes.c_void_p
+            shell32.ILGetSize.argtypes = [ctypes.c_void_p]
+            shell32.ILGetSize.restype = wintypes.UINT
+            shell32.ILFree.argtypes = [ctypes.c_void_p]
+            pidl = shell32.ILCreateFromPathW(abs_path)
+            if pidl:
+                size = shell32.ILGetSize(pidl)
+                pidl_bytes = ctypes.string_at(pidl, size)
+                shell32.ILFree(pidl)
+                header = (1).to_bytes(4, "little") + (12).to_bytes(4, "little") + (14).to_bytes(4, "little")
+                extra.append((user32.RegisterClipboardFormatW("Shell IDList Array"), header + b"\0\0" + pidl_bytes))
+        except Exception as e:
+            print(f"⚠️ [KLIPS] Shell IDList Array skipped: {e}")
+
         user32.OpenClipboard(None)
         user32.EmptyClipboard()
         user32.SetClipboardData(CF_HDROP, h_global)
+        for fmt, data in extra:
+            if fmt:
+                user32.SetClipboardData(fmt, global_from_bytes(data))
         user32.CloseClipboard()
         print(f"📋 [KLIPS] Copied to Windows Clipboard (CF_HDROP): {abs_path}")
         # No OS notification per copy — the in-page KLIPS capsule already confirms it.
@@ -685,6 +722,51 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False):
         return file_path
 
     return file_path
+
+CHAT_LIMIT_MB = 9.5      # Discord's free upload limit is 10 MB; WhatsApp sends videos over ~16 MB as documents
+CHAT_FIT_MAX_SECONDS = 120
+
+
+def fit_for_chat(file_path):
+    """Chat apps treat big videos as plain files (WhatsApp: 'preview not available', sent as a
+    document) or refuse them (Discord over 10 MB). Short clips over the limit are re-encoded to fit:
+    720p, bitrate from the duration. Long clips are left as they are. Returns the path to use."""
+    try:
+        if not FFMPEG_PATH or not file_path.lower().endswith(".mp4") or not os.path.exists(file_path):
+            return file_path
+        if os.path.getsize(file_path) <= CHAT_LIMIT_MB * 1024 * 1024:
+            return file_path
+        probe = subprocess.run([FFMPEG_PATH, "-i", file_path], capture_output=True, text=True, errors="ignore", **_SUBPROCESS_FLAGS).stderr or ""
+        m = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", probe)
+        if not m:
+            return file_path
+        duration = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+        if duration <= 0 or duration > CHAT_FIT_MAX_SECONDS:
+            return file_path
+        audio_kbps = 96
+        total_kbps = (CHAT_LIMIT_MB * 8192) / duration * 0.92   # 8% headroom for container overhead
+        video_kbps = int(max(300, min(5000, total_kbps - audio_kbps)))
+        out = os.path.join(os.path.dirname(file_path), f"chat_{os.path.basename(file_path)}")
+        subprocess.run([
+            FFMPEG_PATH, "-y", "-i", file_path,
+            # long side at most 1280 px, even dimensions
+            "-vf", "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2",
+            "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+            "-b:v", f"{video_kbps}k", "-maxrate", f"{int(video_kbps * 1.3)}k", "-bufsize", f"{video_kbps * 2}k",
+            "-c:a", "aac", "-b:a", f"{audio_kbps}k",
+            "-movflags", "+faststart", out,
+        ], capture_output=True, check=True, **_SUBPROCESS_FLAGS)
+        if os.path.exists(out) and 15000 < os.path.getsize(out) < os.path.getsize(file_path):
+            print(f"⚡ [KLIPS] Shrunk for chat apps: {os.path.getsize(file_path) >> 20} MB -> {os.path.getsize(out) / 1048576:.1f} MB")
+            try:
+                os.remove(file_path)
+            except OSError:
+                pass
+            return out
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Could not shrink the clip for chat apps: {e}")
+    return file_path
+
 
 def is_instagram_cdn_url(url):
     try:
@@ -1289,7 +1371,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.22",
+                "version": "2.1.23",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # (no clip folder path here: /health is readable by any web page, and the path
@@ -1402,7 +1484,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 return
 
             if res and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
-                saved_path = res["path"]
+                saved_path = fit_for_chat(res["path"])
                 filename = os.path.basename(saved_path)
                 clipboard_copied = copy_file_to_clipboard(saved_path)
                 resp = {
