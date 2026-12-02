@@ -2321,7 +2321,15 @@
 
     dragBtn.addEventListener("dragend", (e) => {
       dragBtn.classList.remove("dragging");
-      if (e.dataTransfer && e.dataTransfer.dropEffect !== "none") {
+      // Dropped outside the browser window (Discord / WhatsApp / Telegram desktop apps): a browser
+      // can hand those apps only the file NAME, never the real file — but the clip is already on
+      // the clipboard, so Ctrl+V/⌘V pastes the video there.
+      const outside = e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight;
+      if (outside) {
+        statusSpan.innerHTML = `<span>Masaüstü uygulamasında sürükleme yerine ${PASTE_KEY} yap — video panoda</span>`;
+        startDismissTimer(capsule, targetWrapper, 7000);
+        return;
+      } else if (e.dataTransfer && e.dataTransfer.dropEffect !== "none") {
         statusSpan.innerHTML = `${ICONS.check} <span>Bırakıldı</span>`;
       } else {
         // Dropped somewhere that refused the browser-made file (e.g. another site): explain the way that works

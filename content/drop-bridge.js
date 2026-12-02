@@ -162,17 +162,16 @@
     return true;
   }
   async function deliverWhatsApp(file, composer) {
-    const previewing = waitForPreview(2500);
+    // Paste first: it's the route a real Ctrl+V takes, and WhatsApp opens it as a VIDEO.
+    // Handing the file to the attach picker sometimes made WhatsApp treat it as a document
+    // ("preview not available"), so the picker is only the fallback.
+    const pasted = waitForPreview(2500);
+    pasteFile(composer, file);
+    if (await pasted) return true;
+    const picked = waitForPreview(2500);
     let handed = false;
     try { handed = await attachViaPicker(file); } catch (_) {}
-    if (!handed) pasteFile(composer, file);
-    let ok = await previewing;
-    if (!ok && handed) {
-      const second = waitForPreview(2000);
-      pasteFile(composer, file);
-      ok = await second;
-    }
-    return ok;
+    return handed ? await picked : false;
   }
 
   // ---------- other chat apps ----------
