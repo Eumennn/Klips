@@ -840,8 +840,15 @@
       if (!bar) return;
       const targetUnit = bar.item;
 
-      // Already injected in this bar?
-      if (bar.row.querySelector(":scope > .clip-reels-action-wrapper")) return;
+      // Already injected in this bar? Move it past a count it ended up in front of (older builds,
+      // or Instagram rendering the count after we inserted).
+      const existing = bar.row.querySelector(":scope > .clip-reels-action-wrapper");
+      if (existing) {
+        let after = existing;
+        while (after.nextElementSibling && isCountItem(after.nextElementSibling)) after = after.nextElementSibling;
+        if (after !== existing) after.insertAdjacentElement("afterend", existing);
+        return;
+      }
 
       const btnWrapper = document.createElement("div");
       btnWrapper.className = "clip-reels-action-wrapper";
@@ -895,7 +902,12 @@
         // last match: "Repost / Yeniden paylaş" also contains "paylaş" and comes BEFORE Send
         const sendItem = icons.filter(isSend).pop();
         const nonSave = icons.filter(ch => !isSave(ch));
-        const anchor = sendItem || nonSave[nonSave.length - 1] || targetUnit;
+        let anchor = sendItem || nonSave[nonSave.length - 1] || targetUnit;
+        // Instagram shows counts ("3,1 B") as separate items right after an icon: skip them, so
+        // KLIPS never lands between the Send icon and its count.
+        while (anchor.nextElementSibling && anchor.nextElementSibling !== btnWrapper && isCountItem(anchor.nextElementSibling)) {
+          anchor = anchor.nextElementSibling;
+        }
         anchor.insertAdjacentElement("afterend", btnWrapper);
       } else {
         btnWrapper.classList.add("clip-column");
@@ -903,6 +915,13 @@
         targetUnit.insertAdjacentElement("beforebegin", btnWrapper);
       }
     });
+  }
+
+  /** An action-bar item that only shows a number ("677", "3,1 B", "12K"): no icon of its own. */
+  function isCountItem(el) {
+    if (!el || el.classList.contains("clip-reels-action-wrapper") || el.querySelector("svg, img")) return false;
+    const text = (el.textContent || "").trim();
+    return text.length > 0 && text.length <= 12 && /^[\d.,]+\s*[A-Za-zÇĞİÖŞÜçğıöşü]{0,3}$/.test(text);
   }
 
   /**

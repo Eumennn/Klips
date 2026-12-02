@@ -129,8 +129,12 @@ if (chrome.runtime.onStartup) {
   chrome.runtime.onStartup.addListener(() => { scheduleHelperPing(); getHelperHealth().catch(() => {}); });
 }
 
+// LinkedIn video sources per tab: { mp4, mp4At, hls, hlsAt }
+const linkedinStreams = new Map();
+
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabMediaStreams.delete(tabId);
+  linkedinStreams.delete(tabId);
 });
 
 /**
@@ -148,6 +152,18 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
           if (url.includes(".mp4") || url.includes("mime_type=video_mp4") || url.includes("/video/tos/")) {
             tabMediaStreams.set(tabId, { videoUrl: url, platform: "tiktok", timestamp: Date.now() });
           }
+        } else if (/^https:\/\/[^/]*\.licdn\.com\//i.test(url)) {
+          // LinkedIn plays most feed videos through Media Source (blob:), fed by an HLS playlist
+          // or a plain MP4 from dms.licdn.com. Keep the latest of each for this tab.
+          const path = url.split("?")[0].toLowerCase();
+          const rec = linkedinStreams.get(tabId) || {};
+          if (path.endsWith(".m3u8")) {
+            // the master playlist comes first; variant playlists follow — keep the first of a burst
+            if (!rec.hls || Date.now() - rec.hlsAt > 4000) { rec.hls = url; rec.hlsAt = Date.now(); }
+          } else if (/\/playlist\/vid\//.test(path) && !/\.(ts|m4s|aac|vtt)$/.test(path) && !/audio/.test(path)) {
+            rec.mp4 = url; rec.mp4At = Date.now();
+          }
+          linkedinStreams.set(tabId, rec);
         } else if (url.includes("cdninstagram.com") || url.includes("fbcdn.net")) {
           // STRICT FILTER: reject audio-only streams and segments
           // Instagram marks sound streams only inside the base64 "efg" parameter (vencode_tag)
@@ -183,7 +199,8 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
         "*://*.ibytedtos.com/*",
         "*://*.myqcloud.com/*",
         "*://*.cdninstagram.com/*",
-        "*://*.fbcdn.net/*"
+        "*://*.fbcdn.net/*",
+        "*://*.licdn.com/*"
       ]
     }
   );
@@ -212,6 +229,22 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     }
   }
 
+  // LinkedIn: the player is usually a blob: fed by MP4 or HLS from dms.licdn.com. Use the stream
+  // the page loaded last: a progressive MP4 goes in as dom_src; an HLS playlist becomes the URL
+  // yt-dlp downloads (the post URL itself needs a login and is often not recognised).
+  let helperTarget = cleanUrl;
+  if (platform === "linkedin" && !isMp3 && (!effectiveDomSrc || effectiveDomSrc.startsWith("blob:")) && tabId && linkedinStreams.has(tabId)) {
+    const rec = linkedinStreams.get(tabId);
+    const fresh = (t) => t && Date.now() - t < 120000;
+    if (rec.mp4 && fresh(rec.mp4At) && (!rec.hls || rec.mp4At >= rec.hlsAt)) {
+      effectiveDomSrc = rec.mp4;
+    } else if (rec.hls && fresh(rec.hlsAt)) {
+      helperTarget = rec.hls;
+      effectiveDomSrc = null;
+    }
+    console.log("⚡ [KLIPS] LinkedIn stream:", (effectiveDomSrc || helperTarget).slice(0, 90));
+  }
+
   // Filter out invalid/segmented/audio domSrc
   if (effectiveDomSrc) {
     const low = effectiveDomSrc.toLowerCase();
@@ -226,7 +259,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     if (health) {
       console.log(`⚡ [KLIPS] Using local KLIPS Helper service on port 48123 (Range: ${startTime}-${endTime}, Format: ${format})...`);
       
-      let helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(cleanUrl)}&dom_src=${encodeURIComponent(effectiveDomSrc || "")}&format=${encodeURIComponent(format || "mp4")}`;
+      let helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(helperTarget)}&dom_src=${encodeURIComponent(effectiveDomSrc || "")}&format=${encodeURIComponent(format || "mp4")}`;
       if (startTime !== undefined && startTime !== null && endTime !== undefined && endTime !== null) {
         helperUrl += `&start_time=${encodeURIComponent(startTime)}&end_time=${encodeURIComponent(endTime)}`;
       }
@@ -477,6 +510,7 @@ function detectPlatform(url) {
     if (host.includes("tiktok.com")) return "tiktok";
     if (host.includes("instagram.com")) return "instagram";
     if (/(?:^|\.)(?:twitter|x)\.com$/.test(host)) return "x";
+    if (/(?:^|\.)linkedin\.com$/.test(host)) return "linkedin";
     if (host.includes("youtube.com") || host.includes("youtu.be")) return "shorts";
     return "other";
   } catch {
