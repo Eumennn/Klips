@@ -78,6 +78,8 @@
 
   # 2. Install (same folder as the setup wizard, so an already-added extension keeps working)
   Step "Installing to $AppDir"
+  # Already installed? Then the browser already has the extension loaded from this folder: it only needs Reload.
+  $wasInstalled = Test-Path (Join-Path $ExtDir "manifest.json")
   Stop-Klips
   New-Item -ItemType Directory -Force $AppDir | Out-Null
   Remove-Dir $ExtDir
@@ -197,13 +199,30 @@
   } else {
     $url = "chrome://extensions"
     if ($schemes.ContainsKey($name)) { $url = $schemes[$name]; try { Start-Process $browserExe $url } catch {} }
-    Write-Host "KLIPS is installed." -ForegroundColor Green -NoNewline; Write-Host " Last step - add the extension:"
-    Write-Host "  1. Open " -NoNewline; Write-Host $url -ForegroundColor White -NoNewline; Write-Host " (opened for you if possible)"
-    Write-Host "  2. Turn on " -NoNewline; Write-Host "Developer mode" -ForegroundColor White -NoNewline; Write-Host " (top right)"
-    Write-Host "  3. Drag the selected " -NoNewline; Write-Host "extension" -ForegroundColor White -NoNewline; Write-Host " folder from the File Explorer window onto that page"
-    Write-Host "     (already added KLIPS before? just click Reload on its card instead)" -ForegroundColor DarkGray
-    # File Explorer with the extension folder selected: dragging it is easier than the "Load unpacked" dialog
-    try { Start-Process explorer.exe "/select,`"$ExtDir`"" } catch {}
+    if ($wasInstalled) {
+      # Update: the extension is already loaded from this folder; the browser only has to reload it
+      Set-Clipboard -Value $url -ErrorAction SilentlyContinue
+      Write-Host "KLIPS is updated." -ForegroundColor Green -NoNewline; Write-Host " Last step:"
+      Write-Host "  On " -NoNewline; Write-Host $url -ForegroundColor White -NoNewline; Write-Host " (opened for you; address copied) click " -NoNewline
+      Write-Host "Reload (circular arrow)" -ForegroundColor White -NoNewline; Write-Host " on the KLIPS card."
+      Write-Host "  Then refresh the tabs you use KLIPS on (F5)." -ForegroundColor DarkGray
+      Write-Host "  No KLIPS card there? Turn on Developer mode and drag this folder onto the page: $ExtDir" -ForegroundColor DarkGray
+    }
+    if (-not $wasInstalled) {
+      # The KLIPS folder (not the extension folder itself) goes to the clipboard: pasted into the
+      # "Load unpacked" dialog it shows the extension folder, which is then selected - pasting the
+      # extension folder itself opened it and the dialog picked the wrong folder.
+      Set-Clipboard -Value $AppDir -ErrorAction SilentlyContinue
+      Write-Host "KLIPS is installed." -ForegroundColor Green -NoNewline; Write-Host " Last step - add the extension:"
+      Write-Host "  1. Open " -NoNewline; Write-Host $url -ForegroundColor White -NoNewline; Write-Host " (opened for you if possible)"
+      Write-Host "  2. Turn on " -NoNewline; Write-Host "Developer mode" -ForegroundColor White -NoNewline; Write-Host " (top right)"
+      Write-Host "  3. Drag the selected " -NoNewline; Write-Host "extension" -ForegroundColor White -NoNewline; Write-Host " folder from the File Explorer window onto that page"
+      Write-Host "     Or: Load unpacked > paste (Ctrl+V) into the address bar > Enter > select " -NoNewline -ForegroundColor DarkGray
+      Write-Host "extension" -NoNewline; Write-Host " > Select Folder" -ForegroundColor DarkGray
+      Write-Host "     Location (copied): $AppDir" -ForegroundColor Magenta
+      # File Explorer with the extension folder selected: dragging it is easier than the "Load unpacked" dialog
+      try { Start-Process explorer.exe "/select,`"$ExtDir`"" } catch {}
+    }
     $geckoInstalled = $false
     foreach ($root in "HKCU:\Software\Clients\StartMenuInternet", "HKLM:\Software\Clients\StartMenuInternet") {
       if (Get-ChildItem $root -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match "firefox|zen|librewolf|waterfox|floorp" }) { $geckoInstalled = $true }
