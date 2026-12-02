@@ -254,9 +254,12 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   }
 
   // 1. Primary Engine: Local KLIPS Helper Companion (port 48123)
+  let helperOnline = false;
+  let helperError = null;
   try {
     const health = await getHelperHealth();
     if (health) {
+      helperOnline = true;
       console.log(`⚡ [KLIPS] Using local KLIPS Helper service on port 48123 (Range: ${startTime}-${endTime}, Format: ${format})...`);
       
       let helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(helperTarget)}&dom_src=${encodeURIComponent(effectiveDomSrc || "")}&format=${encodeURIComponent(format || "mp4")}`;
@@ -310,6 +313,9 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     }
   } catch (e) {
     console.warn("[KLIPS] Local helper request failed:", e);
+    helperError = e && e.name === "TimeoutError"
+      ? "Video çok uzun sürdü ve kopyalanamadı. Daha kısa bir video deneyin."
+      : null;
   }
 
   if (IS_MAC || isMp3) {
@@ -339,6 +345,12 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       }
     } catch (_) {}
 
+    // The desktop service is running but couldn't put this video on the clipboard either. Don't
+    // hand back a bare URL: the page would fall back to a browser download, which looks like
+    // "KLIPS downloads instead of copying". (That download is only for when the service is off.)
+    if (helperOnline) {
+      return { success: false, error: helperError || "Bu video kopyalanamadı. Videoyu oynatıp sayfayı yenileyin, sonra tekrar deneyin." };
+    }
     return result;
   }
 

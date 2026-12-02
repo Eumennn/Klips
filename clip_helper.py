@@ -811,9 +811,10 @@ def merge_audio_track(video_file, audio_url, headers):
     return None
 
 
-def download_direct_stream(video_url, filename_prefix="clip", audio_url=None):
+def download_direct_stream(video_url, filename_prefix="clip", audio_url=None, referer=None):
     """Downloads direct progressive stream URL (e.g. from Instagram CDN or TikTok CDN).
-    audio_url: separate sound stream of the same clip (Instagram stories) to merge in."""
+    audio_url: separate sound stream of the same clip (Instagram stories) to merge in.
+    referer: the page the video plays on; some CDNs (LinkedIn's dms.licdn.com) refuse requests without it."""
     if not is_valid_progressive_video_url(video_url):
         return None
     try:
@@ -834,6 +835,12 @@ def download_direct_stream(video_url, filename_prefix="clip", audio_url=None):
             headers["Origin"] = "https://www.instagram.com"
         elif is_tiktok:
             headers["Referer"] = "https://www.tiktok.com/"
+        elif "licdn.com" in clean_url.lower():
+            headers["Referer"] = "https://www.linkedin.com/"
+            headers["Origin"] = "https://www.linkedin.com"
+        elif referer and referer.startswith("https://"):
+            parts = urllib.parse.urlsplit(referer)
+            headers["Referer"] = f"{parts.scheme}://{parts.netloc}/"
 
         clean_name = f"{filename_prefix}_{uuid.uuid4().hex}.mp4"
         target_file = os.path.join(KLIPS_DIR, clean_name)
@@ -1075,7 +1082,7 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     # Twitter streams in browser are always .m4s fragments and Instagram has audio-only streams
     if not is_mp3 and not is_twitter and not is_instagram and dom_src and is_valid_progressive_video_url(dom_src) and not has_time_range:
         print("⚡ [KLIPS] Direct progressive HTTP stream provided, downloading directly...")
-        res = download_direct_stream(dom_src, "direct_video")
+        res = download_direct_stream(dom_src, "direct_video", referer=clean_url)
         if res:
             return res
 
@@ -1175,6 +1182,10 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
         cmd.extend(["--ffmpeg-location", FFMPEG_DIR or FFMPEG_PATH])
         if not is_mp3:
             cmd.extend(["--postprocessor-args", "ffmpeg:-movflags +faststart"])
+
+    if "licdn.com" in clean_url.lower():
+        # LinkedIn's video CDN (HLS playlists / MP4) wants to see linkedin.com as the referrer
+        cmd.extend(["--referer", "https://www.linkedin.com/"])
 
     cookies_path = None
     if cookies_text:
@@ -1371,7 +1382,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.25",
+                "version": "2.1.26",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # (no clip folder path here: /health is readable by any web page, and the path
