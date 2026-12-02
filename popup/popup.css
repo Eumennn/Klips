@@ -271,6 +271,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   font-size: 11px; font-weight: 600;
 }
 .clip-row:hover .row-btn { background: #fff; color: #000; }
+.row-btn.done, .clip-row:hover .row-btn.done { background: rgba(52, 199, 89, 0.18); color: #7ef0b0; }
+.row-btn.failed, .clip-row:hover .row-btn.failed { background: rgba(255, 69, 58, 0.18); color: #ff8a80; }
 
 /* ---------- Footer ---------- */
 .app-footer {

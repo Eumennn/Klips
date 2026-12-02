@@ -2255,8 +2255,8 @@
     statusSpan.className = "clip-island-status";
     if (clipboardReady) {
       statusSpan.innerHTML = isAudio
-        ? `${ICONS.check} <span>Ses Panoda (${PASTE_KEY})</span>`
-        : `${ICONS.check} <span>Panoda Hazır (${PASTE_KEY})</span>`;
+        ? `${ICONS.check} <span>Ses panoda — ${PASTE_KEY}</span>`
+        : `${ICONS.check} <span>Panoda — ${PASTE_KEY} ile yapıştır</span>`;
     } else {
       statusSpan.textContent = filePath ? "Dosya hazır, panoya kopyalanamadı" : "Dosya hazır";
     }
@@ -2293,15 +2293,19 @@
     // (WhatsApp Web, Discord…) — only onto the desktop / a folder. So this control:
     //   • click  → shows the real file selected in Explorer/Finder, from where it drags anywhere
     //   • drag   → still works for dropping onto the desktop or into a folder
-    dragBtn.innerHTML = `${ICONS.drag} <span class="clip-drag-label">Sürükle</span>`;
+    dragBtn.innerHTML = `${ICONS.drag} <span class="clip-drag-label">Web'e sürükle</span>`;
     dragBtn.setAttribute("role", "button");
     dragBtn.setAttribute("tabindex", "0");
     const dragLabel = dragBtn.querySelector(".clip-drag-label");
     const dragFile = preloadedFile || { file: null, state: "none" };
     const syncDragState = () => {
       dragBtn.classList.toggle("loading", dragFile.state === "loading");
-      dragLabel.textContent = dragFile.state === "loading" ? "Hazırlanıyor…" : "Sürükle";
-      dragBtn.title = `Tıkla: dosya ${FILE_EXPLORER_NAME}'nde seçili açılır — oradan istediğin sohbete veya sekmeye sürükle. Masaüstüne doğrudan da sürükleyebilirsin.`;
+      // "Web'e sürükle": dragging works into web chats (WhatsApp Web, Discord, Telegram Web…) and
+      // onto the desktop; desktop APPS only get the file name from a browser, so they use Ctrl+V.
+      dragLabel.textContent = dragFile.state === "loading" ? "Hazırlanıyor…" : "Web'e sürükle";
+      dragBtn.title = `Sürükle: WhatsApp Web, Discord, Telegram Web gibi sekmelere bırak. ` +
+        `Masaüstü uygulamalarında (Discord, WhatsApp uygulaması) ${PASTE_KEY} yap — video zaten panoda. ` +
+        `Tıkla: dosya ${FILE_EXPLORER_NAME}'nde seçili açılır.`;
     };
     dragFile.onchange = syncDragState;
     syncDragState();
@@ -2352,7 +2356,7 @@
         statusSpan.innerHTML = `${ICONS.check} <span>Bırakıldı</span>`;
       } else {
         // Dropped somewhere that refused the browser-made file (e.g. another site): explain the way that works
-        statusSpan.innerHTML = `<span>Sohbete: ${PASTE_KEY} ya da “Sürükle”ye tıkla → dosyadan sürükle</span>`;
+        statusSpan.innerHTML = `<span>Sohbete: ${PASTE_KEY} ya da “Web'e sürükle”ye tıkla → dosyadan sürükle</span>`;
       }
       startDismissTimer(capsule, targetWrapper, 4000);
     });

@@ -80,11 +80,45 @@ jobs:
         if: env.SIGN == 'true'
         run: python tools/unsigned_binaries.py restore signed/deps
 
+      # Unsigned exes are judged by reputation (Smart App Control / SmartScreen), and every rebuild
+      # is a new file with none. When the helper's inputs are unchanged, reuse the exact
+      # KLIPSHelper.exe of the newest earlier release that recorded the same fingerprint.
+      - name: Reuse the previous KLIPSHelper if its code is unchanged
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tools/helper_hash.py | Out-File -Encoding ascii -NoNewline helper-hash.txt
+          $hash = (Get-Content helper-hash.txt -Raw).Trim()
+          "helper fingerprint: $hash"
+          $reused = $false
+          try {
+            $releases = gh api "repos/${{ github.repository }}/releases?per_page=15" | ConvertFrom-Json
+            foreach ($rel in $releases) {
+              if ($rel.tag_name -eq "${{ github.ref_name }}") { continue }
+              $hashAsset = $rel.assets | Where-Object name -eq "helper-hash.txt"
+              $zipAsset = $rel.assets | Where-Object name -eq "KLIPS-Windows-x64.zip"
+              if (-not $hashAsset -or -not $zipAsset) { continue }
+              $prev = (Invoke-RestMethod $hashAsset.browser_download_url).Trim()
+              "release $($rel.tag_name): $prev"
+              if ($prev -ne $hash) { break }   # newest earlier release differs → rebuild
+              Invoke-WebRequest $zipAsset.browser_download_url -OutFile prev.zip
+              Expand-Archive prev.zip -DestinationPath prev -Force
+              python build_installer.py --stage extension
+              Copy-Item prev/KLIPS/KLIPSHelper.exe build_stage/payload/KLIPSHelper.exe -Force
+              "Reusing KLIPSHelper.exe from $($rel.tag_name) (unchanged code, keeps its reputation)"
+              $reused = $true
+              break
+            }
+          } catch { "reuse check failed, building instead: $($_.Exception.Message)" }
+          "HELPER_REUSED=$($reused.ToString().ToLower())" >> $env:GITHUB_ENV
+
       - name: Build KLIPSHelper
+        if: env.HELPER_REUSED != 'true'
         run: python build_installer.py --stage helper
 
       - name: Upload KLIPSHelper for signing
-        if: env.SIGN == 'true'
+        if: env.SIGN == 'true' && env.HELPER_REUSED != 'true'
         id: helper-upload
         uses: actions/upload-artifact@v4
         with:
@@ -92,7 +126,7 @@ jobs:
           path: build_stage/payload/KLIPSHelper.exe
 
       - name: Sign KLIPSHelper (SignPath)
-        if: env.SIGN == 'true'
+        if: env.SIGN == 'true' && env.HELPER_REUSED != 'true'
         uses: signpath/github-action-submit-signing-request@v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -106,7 +140,7 @@ jobs:
           output-artifact-directory: signed/helper
 
       - name: Use the signed KLIPSHelper
-        if: env.SIGN == 'true'
+        if: env.SIGN == 'true' && env.HELPER_REUSED != 'true'
         shell: pwsh
         run: |
           Copy-Item signed/helper/KLIPSHelper.exe build_stage/payload/KLIPSHelper.exe -Force
@@ -200,6 +234,7 @@ jobs:
           files: |
             dist_release/*.exe
             dist_release/KLIPS-Windows-x64.zip
+            helper-hash.txt
           generate_release_notes: true
 
       - name: Upload Windows artifact (manual runs)

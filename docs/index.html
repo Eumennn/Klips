@@ -257,6 +257,11 @@
   .island .ib { width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,0.08); display: inline-flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0; }
   .island .drag { padding: 5px 12px; border-radius: 999px; background: rgba(109,31,126,0.25); border: 1px solid rgba(208,123,181,0.6); color: #fff; font-size: 12px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .platform-chips { max-width: 440px; }
+  .demo-video figure { margin: clamp(36px, 6vw, 64px) auto 0; max-width: 880px; }
+  .demo-video video { display: block; width: 100%; border-radius: 22px; border: 1px solid var(--line-2); background: #000; box-shadow: 0 40px 100px rgba(0,0,0,0.6); }
+  .demo-video figcaption { margin-top: 10px; text-align: center; font-size: 13px; color: var(--ink-3); }
+  .demo-video[hidden] { display: none !important; }
   .chip { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line-2); font-size: 13px; color: var(--ink-2); background: rgba(255,255,255,0.03); }
 
   /* ---------- Pricing (free) ---------- */
@@ -530,11 +535,11 @@
 <header class="hero" id="top">
   <div class="glow" aria-hidden="true"></div>
   <div class="wrap hero-inner">
-    <span class="badge"><b>NEW</b><span>v<span class="js-version">2.1.6</span><span class="long"> · Native buttons on TikTok, Reels, Shorts &amp; X</span></span></span>
+    <span class="badge"><b>NEW</b><span>v<span class="js-version">2.1.6</span><span class="long"> · Stories, LinkedIn &amp; Reddit</span></span></span>
     <h1 class="h1">Copy videos.<br>Not links.</h1>
-    <p class="lede">KLIPS turns any YouTube Short, TikTok, Instagram Reel or X video into a real file on your clipboard — paste it straight into Discord or WhatsApp with <span class="k js-paste">Ctrl+V</span>.</p>
+    <p class="lede">KLIPS turns any TikTok, Instagram Reel or Story, YouTube Short, X, Reddit or LinkedIn video into a real file on your clipboard — paste it straight into Discord or WhatsApp with <span class="k js-paste">Ctrl+V</span>.</p>
     <a href="#pricing" class="btn btn-white js-hero-dl"><svg width="16" height="16"><use href="#g-dl"/></svg><span class="js-hero-label">Download KLIPS — free</span></a>
-    <div class="hero-meta"><span>Windows &amp; macOS</span><span class="hide-sm">·</span><span>Chrome, Brave, Edge, Opera, Arc</span><span class="hide-sm">·</span><span class="hide-sm">Open source</span></div>
+    <div class="hero-meta"><span>Windows &amp; macOS</span><span class="hide-sm">·</span><span>Chrome, Brave, Edge, Firefox, Zen</span><span class="hide-sm">·</span><span class="hide-sm">Open source</span></div>
   </div>
 
   <div class="wrap hero-shot rv">
@@ -566,10 +571,18 @@
   </div>
 </header>
 
+<!-- Real screen recording (docs/demo.mp4). Hidden until the file exists. -->
+<div class="wrap demo-video" id="demo-video" hidden>
+  <figure>
+    <video src="demo.mp4" muted loop playsinline autoplay preload="metadata" aria-label="KLIPS copying a TikTok and pasting it into WhatsApp"></video>
+    <figcaption>Real recording — copy on TikTok, paste in WhatsApp.</figcaption>
+  </figure>
+</div>
+
 <!-- Stats strip (KLIPS-specific) -->
 <div class="wrap">
   <div class="stats rv">
-    <div><b>4</b><span>platforms, one button</span></div>
+    <div><b>15+</b><span>sites, one button</span></div>
     <div><b>0</b><span>accounts, ads or watermarks</span></div>
     <div><b>100%</b><span>processed on your computer</span></div>
     <div><b>10 min</b><span>max range on long videos</span></div>
@@ -793,12 +806,15 @@
 
       <article class="card split rev rv">
         <div class="visual vis-bg-warm"><div class="vis-center" style="flex-direction:column;">
-          <div class="seg" style="width:220px;" role="group" aria-label="Format"><button type="button" data-fmt="mp4" aria-pressed="true">MP4 Video</button><button type="button" data-fmt="mp3" aria-pressed="false">MP3 Audio</button></div>
-          <div class="chips" id="fmt-chips"><span class="chip">H.264</span><span class="chip">AAC</span><span class="chip">fast-start</span><span class="chip">plays inline</span></div>
+          <div class="chips platform-chips" aria-label="Supported sites">
+            <span class="chip">TikTok</span><span class="chip">Instagram</span><span class="chip">Stories</span><span class="chip">YouTube</span><span class="chip">Shorts</span><span class="chip">X</span>
+            <span class="chip">Reddit</span><span class="chip">LinkedIn</span><span class="chip">Facebook</span><span class="chip">Threads</span><span class="chip">Twitch clips</span><span class="chip">Kick</span>
+            <span class="chip">Bluesky</span><span class="chip">Pinterest</span><span class="chip">Tumblr</span><span class="chip">Vimeo</span><span class="chip">Dailymotion</span><span class="chip">Streamable</span><span class="chip">9GAG</span>
+          </div>
         </div></div>
         <div class="card-text">
-          <h3 class="h3">Video or just the sound. <span class="dim">One toggle for MP3.</span></h3>
-          <p>Grab a song, a quote or a podcast moment as audio — it pastes as a file just the same.</p>
+          <h3 class="h3">Wherever you watch. <span class="dim">Feeds, Reels, Stories, posts and DMs.</span></h3>
+          <p>The KLIPS button shows up right on the video. Need just the sound? Switch the popup to MP3.</p>
         </div>
       </article>
 
@@ -906,7 +922,7 @@
     <div class="section-head rv"><h2 class="h2" id="s8">Frequently asked<br>questions</h2></div>
     <div class="faq rv">
       <details><summary>Is KLIPS really free?</summary><div class="ans"><p>Yes. No clip limits, no watermarks, no subscription and no account. The extension and the desktop service are open source on <a href="https://github.com/Eumennn/Klips" rel="noopener">GitHub</a>.</p></div></details>
-      <details><summary>Which sites and browsers are supported?</summary><div class="ans"><p><b>Sites:</b> YouTube (Shorts and regular videos), TikTok, Instagram and X — plus Reddit, Facebook, Threads, Bluesky, Tumblr, Pinterest, Twitch, Kick, Vimeo, Dailymotion, Streamable, 9GAG and LinkedIn (a KLIPS button appears on the video). Sites that only show video to logged-in users work when you are logged in there.</p><p><b>Browsers:</b> Chrome, Brave, Edge, Opera, Vivaldi and Arc. Firefox and Safari aren’t supported yet.</p></div></details>
+      <details><summary>Which sites and browsers are supported?</summary><div class="ans"><p><b>Sites:</b> YouTube (Shorts and regular videos), TikTok, Instagram (Reels, posts and Stories) and X — plus Reddit, Facebook, Threads, Bluesky, Tumblr, Pinterest, Twitch, Kick, Vimeo, Dailymotion, Streamable, 9GAG and LinkedIn (a KLIPS button appears on the video). Sites that only show video to logged-in users work when you are logged in there.</p><p><b>Browsers:</b> Chrome, Brave, Edge, Opera, Vivaldi and Arc, plus Firefox, Zen, LibreWolf and Waterfox (one-click signed add-on). Safari isn’t supported yet.</p></div></details>
       <details><summary>Why is there a desktop app as well as an extension?</summary><div class="ans"><p>Browsers can’t put a video <i>file</i> on your clipboard or convert video. The small KLIPS service does that on your computer and only listens on your own machine (127.0.0.1).</p></div></details>
       <details><summary>How do I install the browser extension?</summary><div class="ans"><ol><li>On the last setup page click <b>Open extensions page</b> (or go to <span class="k">chrome://extensions</span>).</li><li>Turn on <b>Developer mode</b>.</li><li>Click <b>Load unpacked</b> and choose the folder the setup shows. Refresh any open video tabs.</li></ol></div></details>
       <details id="faq-sac"><summary>Windows says “Smart App Control blocked” KLIPS (WinError 4551).</summary><div class="ans"><p><b>Smart App Control</b> is a Windows 11 feature that blocks every app without a code-signing certificate. KLIPS isn’t code-signed yet. Signed builds are on the way and will fix this for everyone. There is no “run anyway” option, and KLIPS won’t try to get around it.</p><p>Until then, if you want to use KLIPS: <b>Windows Security → App &amp; browser control → Smart App Control settings → Off</b>, then run the install command again. On some Windows versions Smart App Control can’t be turned back on without resetting Windows, so decide for yourself. Most PCs have it off already.</p></div></details>
@@ -1380,16 +1396,12 @@
   });
   renderTrim(); renderHead();
 
-  /* Format card */
-  var chipSets = { mp4: ["H.264", "AAC", "fast-start", "plays inline"], mp3: ["MP3", "192 kbps", "audio only", "any length clip"] };
-  $$("[data-fmt]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      var k = b.getAttribute("data-fmt");
-      $$("[data-fmt]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-      var box = $("#fmt-chips"); box.innerHTML = "";
-      chipSets[k].forEach(function (t) { var c = document.createElement("span"); c.className = "chip"; c.textContent = t; box.appendChild(c); });
-    });
-  });
+  /* Real demo recording: docs/demo.mp4 — the section stays hidden until that file exists */
+  var demoVid = $("#demo-video video");
+  if (demoVid) {
+    demoVid.addEventListener("loadeddata", function () { $("#demo-video").hidden = false; });
+    demoVid.addEventListener("error", function () { $("#demo-video").remove(); });
+  }
 
   /* Popup: real link detection */
   var popUrl = $("#pop-url"), popHint = $("#pop-hint"), popPlat = $("#pop-plat"), popGo = $("#pop-go"), popFmt = "mp4";

@@ -331,6 +331,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   async function loadHistory() {
     const { clipHistory = [] } = await chrome.storage.local.get("clipHistory");
     historyList.innerHTML = "";
+    const historyLabel = document.querySelector(".history-label");
+    if (historyLabel) historyLabel.textContent = clipHistory.length ? `Son Klipler · ${clipHistory.length}` : "Son Klipler";
 
     if (clipHistory.length === 0) {
       historyList.innerHTML = `
@@ -367,19 +369,30 @@ document.addEventListener("DOMContentLoaded", async () => {
       title.title = title.textContent;
 
       const copyBtn = row.querySelector(".row-btn");
+      // One click puts the clip back on the clipboard right here in the list (no view switch,
+      // no alert box): the button itself says what happened.
       async function copyFromHistory(event) {
         event.stopPropagation();
         if (copyBtn.disabled) return;
         copyBtn.disabled = true;
+        copyBtn.textContent = "…";
         try {
           currentResolvedData = await recopyClip(item);
-          inputSection.style.display = "none";
-          showReadyVideo(currentResolvedData);
-          loadHistory();
+          copyBtn.textContent = "✓ Panoda";
+          copyBtn.classList.add("done");
+          row.title = `Panoda — ${IS_MAC ? "⌘V" : "Ctrl+V"} ile yapıştır`;
         } catch (error) {
-          alert(error.message);
+          copyBtn.textContent = "Olmadı";
+          copyBtn.classList.add("failed");
+          row.title = error.message;
+          const time = row.querySelector(".row-time");
+          if (time) time.textContent = error.message;
         } finally {
-          copyBtn.disabled = false;
+          setTimeout(() => {
+            copyBtn.textContent = "Kopyala";
+            copyBtn.classList.remove("done", "failed");
+            copyBtn.disabled = false;
+          }, 2200);
         }
       }
       row.addEventListener("click", copyFromHistory);
