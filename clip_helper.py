@@ -1170,13 +1170,37 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self.send_response(200)
-        self.send_cors_headers()
+        origin = self.headers.get("Origin") or ""
+        if origin.startswith(("chrome-extension://", "moz-extension://", "extension://")):
+            # Only the extension may send X-KLIPS-Client; a web page's preflight is not approved
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-KLIPS-Client")
+        else:
+            self.send_cors_headers()
         self.end_headers()
+
+    def host_ok(self):
+        """DNS-rebinding guard: a page on evil.example re-pointed to 127.0.0.1 still sends
+        Host: evil.example. Only our own address is served."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        return host in (f"127.0.0.1:{PORT}", f"localhost:{PORT}", "127.0.0.1", "localhost")
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
 
-        if parsed.path in PRIVILEGED_PATHS and not is_trusted_origin(self.headers.get("Origin")):
+        if not self.host_ok():
+            self.send_response(403)
+            self.end_headers()
+            return
+
+        # Privileged calls also need the X-KLIPS-Client header. A web page can make a GET without
+        # an Origin header (<img src=…>, no-cors fetch) but can't add a custom header without a
+        # CORS preflight, which this server never approves for it. The extension (host
+        # permission, no CORS) and local tools (curl) can send it.
+        if parsed.path in PRIVILEGED_PATHS and (
+            not is_trusted_origin(self.headers.get("Origin")) or self.headers.get("X-KLIPS-Client") != "1"
+        ):
             self.send_response(403)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -1203,10 +1227,11 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.21",
+                "version": "2.1.22",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
-                "clip_dir": KLIPS_DIR,
+                # (no clip folder path here: /health is readable by any web page, and the path
+                #  contains the Windows/macOS user name)
                 "extension_connected": EXTENSION_LAST_SEEN is not None,
                 "extension_version": EXTENSION_VERSION,
             }).encode())
@@ -1343,8 +1368,9 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             if fpath:
                 size = os.path.getsize(fpath)
                 self.send_response(200)
-                self.send_cors_headers()
-                content_type = "audio/mpeg" if fname.lower().endswith(".mp3") else "video/mp4"
+                # No CORS header: web pages must not be able to read the user's clips. The extension
+                # reads them with its host permission, which needs no CORS.
+                content_type ="audio/mpeg" if fname.lower().endswith(".mp3") else "video/mp4"
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(size))
                 self.send_header("Accept-Ranges", "bytes")

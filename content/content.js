@@ -2224,7 +2224,7 @@
 
     const revealFile = async () => {
       try {
-        const result = await chrome.runtime.sendMessage({ action: "OPEN_CLIP_FOLDER", filePath });
+        const result = await chrome.runtime.sendMessage({ action: "OPEN_KLIPS_FOLDER", filePath });
         statusSpan.innerHTML = result?.success
           ? `${ICONS.check} <span>Dosya açıldı — oradan sürükle</span>`
           : `<span>Dosya açılamadı — ${PASTE_KEY} ile yapıştır</span>`;

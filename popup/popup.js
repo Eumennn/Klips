@@ -211,7 +211,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     dragZone.title = "Tıkla: dosya seçili halde açılır. Sohbete yapıştırmak için " + PASTE_KEY;
     dragZone.onclick = () => {
       if (!data.filePath) return;
-      fetch(`http://127.0.0.1:48123/open_file?path=${encodeURIComponent(data.filePath)}`).catch(() => {});
+      fetch(`http://127.0.0.1:48123/open_file?path=${encodeURIComponent(data.filePath)}`, { headers: { "X-KLIPS-Client": "1" } }).catch(() => {});
     };
 
     const isAudio = (data.filename && data.filename.endsWith(".mp3")) || data.format === "mp3";
@@ -259,22 +259,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (actionFolderBtn) {
     actionFolderBtn.addEventListener("click", () => {
       if (currentResolvedData && currentResolvedData.filePath) {
-        fetch(`http://127.0.0.1:48123/open_file?path=${encodeURIComponent(currentResolvedData.filePath)}`).catch(() => {});
+        fetch(`http://127.0.0.1:48123/open_file?path=${encodeURIComponent(currentResolvedData.filePath)}`, { headers: { "X-KLIPS-Client": "1" } }).catch(() => {});
       } else {
-        fetch("http://127.0.0.1:48123/open_folder").catch(() => {});
+        fetch("http://127.0.0.1:48123/open_folder", { headers: { "X-KLIPS-Client": "1" } }).catch(() => {});
       }
     });
   }
 
   if (openFolderBtn) {
     openFolderBtn.addEventListener("click", () => {
-      fetch("http://127.0.0.1:48123/open_folder").catch(() => {});
+      fetch("http://127.0.0.1:48123/open_folder", { headers: { "X-KLIPS-Client": "1" } }).catch(() => {});
     });
   }
 
   if (openWizardBtn) {
     openWizardBtn.addEventListener("click", () => {
-      fetch("http://127.0.0.1:48123/open_wizard").catch(() => {});
+      fetch("http://127.0.0.1:48123/open_wizard", { headers: { "X-KLIPS-Client": "1" } }).catch(() => {});
     });
   }
 
@@ -282,7 +282,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (item.filePath) {
       let response;
       try {
-        response = await fetch(`http://127.0.0.1:48123/copy?path=${encodeURIComponent(item.filePath)}`);
+        response = await fetch(`http://127.0.0.1:48123/copy?path=${encodeURIComponent(item.filePath)}`, { headers: { "X-KLIPS-Client": "1" } });
       } catch (_) {
         throw new Error(IS_MAC
           ? "KLIPS masaüstü servisi kapalı. Uygulamalar › KLIPS › KLIPSHelper'ı açıp tekrar deneyin."
@@ -391,7 +391,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   clearHistoryBtn.addEventListener("click", async () => {
     try {
-      await fetch("http://127.0.0.1:48123/clean");
+      await fetch("http://127.0.0.1:48123/clean", { headers: { "X-KLIPS-Client": "1" } });
     } catch (_) {}
     await chrome.storage.local.set({ clipHistory: [] });
     loadHistory();

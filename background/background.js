@@ -13,6 +13,8 @@ const DEFAULT_SETTINGS = {
 // Map for active tab media streams (short-lived, max 30 seconds)
 const tabMediaStreams = new Map();
 const HELPER_URL = "http://127.0.0.1:48123";
+// Required by the helper on privileged endpoints; web pages cannot send it (see clip_helper.py)
+const KLIPS_HEADERS = { "X-KLIPS-Client": "1" };
 const IS_MAC = /mac/i.test(navigator.platform);
 const HELPER_OFFLINE = IS_MAC
   ? "KLIPS masaüstü servisi çalışmıyor. Uygulamalar › KLIPS klasöründeki KLIPSHelper'ı açın (veya kurulumu yeniden çalıştırın) ve tekrar deneyin."
@@ -224,7 +226,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       }
       const cookieParam = await cookiesParamFor(cleanUrl);
       if (cookieParam) helperUrl += `&cookies=${cookieParam}`;
-      const clipRes = await fetch(helperUrl, { signal: AbortSignal.timeout(175000) });
+      const clipRes = await fetch(helperUrl, { headers: KLIPS_HEADERS, signal: AbortSignal.timeout(175000) });
       if (clipRes.ok) {
         const data = await clipRes.json();
         if (data && data.success) {
@@ -278,7 +280,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
 
     try {
       const helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(result.videoUrl)}&dom_src=${encodeURIComponent(result.videoUrl)}&format=${encodeURIComponent(format || "mp4")}`;
-      const res = await fetch(helperUrl, { signal: AbortSignal.timeout(20000) });
+      const res = await fetch(helperUrl, { headers: KLIPS_HEADERS, signal: AbortSignal.timeout(20000) });
       if (res.ok) {
         const data = await res.json();
         if (data && data.success) {
@@ -498,7 +500,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.action === "OPEN_KLIPS_FOLDER") {
     const path = message.filePath ? `/open_file?path=${encodeURIComponent(message.filePath)}` : "/open_folder";
-    fetch(HELPER_URL + path)
+    fetch(HELPER_URL + path, { headers: KLIPS_HEADERS })
       .then(response => sendResponse({ success: response.ok }), () => sendResponse({ success: false }));
     return true;
   }

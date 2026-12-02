@@ -124,7 +124,7 @@ jobs:
           if (-not $ok) { throw "helper did not start" }
           $s = [uri]::EscapeDataString("https://www.w3schools.com/html/mov_bbb.mp4")
           $t = Get-Date
-          $r = Invoke-RestMethod "http://127.0.0.1:48123/clip?url=$s&dom_src=$s&format=mp4" -TimeoutSec 120
+          $r = Invoke-RestMethod "http://127.0.0.1:48123/clip?url=$s&dom_src=$s&format=mp4" -Headers @{ "X-KLIPS-Client" = "1" } -TimeoutSec 120
           "clip response: $($r | ConvertTo-Json -Compress)  ($([int]((Get-Date)-$t).TotalSeconds) s)"
           if (-not $r.success) { throw "clip failed" }
           Stop-Process -Id $p.Id -Force
@@ -312,7 +312,7 @@ jobs:
 
           # End-to-end: download a real MP4, run it through FFmpeg, put it on the macOS pasteboard
           SAMPLE="https://www.w3schools.com/html/mov_bbb.mp4"
-          RESP=$(curl -fsS --max-time 120 "http://127.0.0.1:48123/clip?url=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$SAMPLE")&dom_src=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$SAMPLE")&format=mp4")
+          RESP=$(curl -fsS --max-time 120 -H "X-KLIPS-Client: 1" "http://127.0.0.1:48123/clip?url=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$SAMPLE")&dom_src=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$SAMPLE")&format=mp4")
           echo "clip response: $RESP"
           echo "$RESP" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("success"), d; print("clipboardCopied:", d.get("clipboardCopied"))'
           echo "pasteboard: $(osascript -e 'clipboard info' 2>&1 | head -c 300)"
