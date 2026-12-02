@@ -71,7 +71,14 @@ if [ -n "${KLIPS_TARBALL:-}" ]; then
 else
   step "Downloading KLIPS…"
   if ! curl -fL --progress-bar "$URL" -o "$TMP/klips.tar.gz"; then
-    if [ "$ARCH" = "arm64" ] && arch -x86_64 /usr/bin/true 2>/dev/null; then
+    # The newest release can be missing this Mac's package for a while (its build runs separately,
+    # and the Apple-silicon build machine is sometimes unavailable). Use the newest release that has it.
+    PREV_URL="$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=15" 2>/dev/null \
+      | grep -o "https://github.com/$REPO/releases/download/[^\"]*/KLIPS-macOS-$ARCH.tar.gz" | head -n 1 || true)"
+    if [ -n "$PREV_URL" ] && curl -fL --progress-bar "$PREV_URL" -o "$TMP/klips.tar.gz"; then
+      URL="$PREV_URL"
+      step "Using the previous version for $ARCH_NAME — the newest one is still being built. Run this again later to update."
+    elif [ "$ARCH" = "arm64" ] && arch -x86_64 /usr/bin/true 2>/dev/null; then
       # No Apple-silicon build in this release yet → the Intel build runs fine under Rosetta 2
       step "Apple silicon build not available yet — using the Intel build (Rosetta)…"
       URL="https://github.com/$REPO/releases/latest/download/KLIPS-macOS-x86_64.tar.gz"
