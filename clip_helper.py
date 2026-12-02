@@ -948,6 +948,12 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     # 1b. Instagram DM direct stream support:
     # In Instagram DM (/direct/) or when clean_url is a direct video/CDN stream
     has_ig_shortcode = bool(re.search(r'instagram\.com/(?:reel|reels|p|tv)/([A-Za-z0-9_-]{9,15})', clean_url))
+    # Stories: the stream the page plays is video-only (Instagram sends sound separately), so the
+    # story URL goes through yt-dlp with the user's session cookies, which merges picture + sound.
+    # The page stream stays as the fallback below.
+    has_ig_story = bool(re.search(r'instagram\.com/stories/[^/?#]+/\d+', clean_url))
+    if has_ig_story and cookies_text:
+        has_ig_shortcode = True
     if not is_mp3 and any(k in clean_url.lower() for k in ["cdninstagram.com", "fbcdn.net"]) and is_valid_progressive_video_url(clean_url):
         print("⚡ [KLIPS] Instagram direct CDN URL detected, downloading directly...")
         res = download_direct_stream(clean_url, "instagram_dm")
@@ -968,8 +974,8 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
                 return tikwm_res
 
     # 3. If it's a generic feed URL without ID and no direct stream
-    has_ig_shortcode = bool(re.search(r'instagram\.com/(?:reel|reels|p|tv)/([A-Za-z0-9_-]{9,15})', clean_url))
-    has_yt_id = bool(re.search(r'(?:shorts/|v=|youtu\.be/)([a-zA-Z0-9_-]{11})', clean_url))
+    has_ig_shortcode = has_ig_shortcode or bool(re.search(r'instagram\.com/(?:reel|reels|p|tv)/([A-Za-z0-9_-]{9,15})', clean_url))
+    has_yt_id =bool(re.search(r'(?:shorts/|v=|youtu\.be/)([a-zA-Z0-9_-]{11})', clean_url))
     has_tw_id = bool(re.search(r'status/(\d+)', clean_url))
     is_generic_feed = (
         (is_twitter and not has_tw_id) or
@@ -1197,7 +1203,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.20",
+                "version": "2.1.21",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 "clip_dir": KLIPS_DIR,

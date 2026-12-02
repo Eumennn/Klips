@@ -386,11 +386,23 @@
       // Must NOT be inside a modal, dialog, or DM message popup
       if (card.closest("nav, aside, header, [role='navigation'], [role='search'], [role='dialog'], [data-e2e='browse-video'], [data-e2e='browse-video-container'], [class*='browse-video-container']")) return;
 
+      const removeFeedButtons = () => card.querySelectorAll(".clip-tiktok-action-wrapper:not(.clip-tiktok-arrow-nav-btn)").forEach(el => el.remove());
       const video = card.querySelector("video");
-      if (!video) return;
+      // No video any more (e.g. a hover preview ended) → no button
+      if (!video) { removeFeedButtons(); return; }
 
       const cardRect = card.getBoundingClientRect();
       if (cardRect.width < 100 || cardRect.height < 100) return;
+
+      // Explore / profile / search GRIDS: thumbnails play a preview on hover, which used to add a
+      // button to every hovered tile (and it stayed). Only full-size feed videos get one; open a
+      // tile to copy it from the player.
+      const isGridTile =
+        cardRect.height < 420 ||
+        !!video.closest("a[href*='/video/'], a[href*='/photo/']") ||
+        !!card.closest("[data-e2e*='explore-item' i], [data-e2e='user-post-item'], [data-e2e='user-post-item-list'], [data-e2e*='search_top-item' i], [data-e2e*='search-card' i], [class*='DivThreeColumnContainer'], [class*='VideoFeedV2'], [class*='ExploreContainer']") ||
+        card.matches("[data-e2e*='explore-item' i], [data-e2e='user-post-item'], [data-e2e*='search' i]");
+      if (isGridTile) { removeFeedButtons(); return; }
 
       // 1. Locate Like button first (key landmark of the right action column)
       const likeBtn = card.querySelector("[data-e2e*='like'], button[aria-label*='like' i], button[aria-label*='beğen' i]");
