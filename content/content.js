@@ -1452,6 +1452,65 @@
     }
   }
 
+  /**
+   * Twitch / Kick: a "Klip Al" button in the channel header, LEFT of Follow (like YouTube's next
+   * to Like). It opens the same panel: on a live broadcast "the last 15 s – 2 min", on a past
+   * broadcast (VOD) a start–end range.
+   */
+  function handleStreamHeaderClipButton() {
+    const h = window.location.hostname;
+    if (!/(^|\.)(twitch\.tv|kick\.com)$/.test(h)) return;
+
+    const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const textOf = (el) => (el.textContent || "").replace(/\s+/g, " ").trim();
+    let follow = null;
+    let subscribe = null;
+    if (h.includes("twitch.tv")) {
+      follow = document.querySelector("button[data-a-target='follow-button'], button[data-a-target='unfollow-button']");
+      subscribe = document.querySelector("button[data-a-target='subscribe-button'], button[data-a-target='subscribed-button']");
+    } else {
+      const buttons = Array.from(document.querySelectorAll("button")).filter(visible);
+      follow = buttons.find(b => /^(takip et|takibi bırak|takip ediliyor|follow|unfollow|following)$/i.test(textOf(b)));
+      subscribe = buttons.find(b => /^(abone ol|abonesin|subscribe|subscribed|gift)$/i.test(textOf(b)));
+    }
+    // never in the chat column
+    if (follow && follow.closest("[data-a-target='chat-scroller'], #chatroom, [class*='chat' i] aside")) follow = null;
+
+    const existing = document.querySelector(".clip-stream-header-wrapper");
+    if (!follow || !visible(follow)) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    // The header item holding Follow: walk up until the parent also holds Subscribe (same row)
+    let item = follow;
+    if (subscribe) {
+      while (item.parentElement && !item.parentElement.contains(subscribe) && item.parentElement !== document.body) {
+        item = item.parentElement;
+      }
+    }
+    if (existing && existing.nextElementSibling === item) return;
+    if (existing) existing.remove();
+
+    const btnWrapper = document.createElement("div");
+    btnWrapper.className = "clip-yt-watch-btn-wrapper clip-stream-header-wrapper";
+    for (const t of ["pointerdown", "mousedown", "click"]) btnWrapper.addEventListener(t, (e) => e.stopPropagation());
+    const watchBtn = document.createElement("button");
+    watchBtn.className = "clip-yt-watch-btn";
+    if (!isCompanionActive) watchBtn.classList.add("clip-paused");
+    watchBtn.type = "button";
+    watchBtn.setAttribute("aria-label", "Klip Al (KLIPS)");
+    watchBtn.title = "KLIPS — Yayından klip al ve panoya kopyala";
+    watchBtn.innerHTML = `<span class="clip-yt-watch-icon">${ICONS.scissors}</span><span class="clip-yt-watch-label">Klip Al</span>`;
+    watchBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleYouTubeWatchTrimmer(btnWrapper);
+    });
+    btnWrapper.appendChild(watchBtn);
+    item.insertAdjacentElement("beforebegin", btnWrapper);
+  }
+
   function setWatchBtnActive(watchBtn, isActive) {
     if (!watchBtn) return;
     if (isActive) {
@@ -1498,7 +1557,13 @@
 
     setWatchBtnActive(watchBtn, true);
 
-    const videoEl = document.querySelector("ytd-watch-flexy video, #movie_player video, video");
+    // YouTube: the watch player. Twitch / Kick: the biggest video on the page (side previews are small)
+    const videoEl = window.location.hostname.includes("youtube.com")
+      ? document.querySelector("ytd-watch-flexy video, #movie_player video, video")
+      : Array.from(document.querySelectorAll("video")).sort((a, b) => {
+          const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+          return rb.width * rb.height - ra.width * ra.height;
+        })[0] || null;
     const curTime = videoEl ? (videoEl.currentTime || 0) : 0;
 
     // Initial default: Last 30 seconds ending at current time
@@ -2841,6 +2906,7 @@
     try { handleInstagramDM(); } catch (e) { console.warn("[KLIPS] Instagram DM err:", e); }
     try { handleGenericVideoSites(); } catch (e) { console.warn("[KLIPS] Generic sites err:", e); }
     try { handleStories(); } catch (e) { console.warn("[KLIPS] Stories err:", e); }
+    try { handleStreamHeaderClipButton(); } catch (e) { console.warn("[KLIPS] Stream header err:", e); }
   }
 
   // Initial delayed scan

@@ -455,6 +455,17 @@
   order: -1 !important;
 }
 
+/* Twitch / Kick channel header: sits right where it's inserted (left of Follow) */
+.clip-stream-header-wrapper {
+  order: initial !important;
+  align-self: center !important;
+}
+.clip-stream-header-wrapper .clip-yt-watch-btn {
+  height: 38px !important;
+  font-family: inherit !important;
+  font-weight: 600 !important;
+}
+
 .clip-yt-watch-btn,
 button.clip-yt-watch-btn {
   height: 36px !important;
