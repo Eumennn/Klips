@@ -686,8 +686,52 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False):
 
     return file_path
 
-def download_direct_stream(video_url, filename_prefix="clip"):
-    """Downloads direct progressive stream URL (e.g. from Instagram CDN or TikTok CDN)"""
+def is_instagram_cdn_url(url):
+    try:
+        host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return False
+    return url.startswith("https://") and (host.endswith(".cdninstagram.com") or host.endswith(".fbcdn.net"))
+
+
+def merge_audio_track(video_file, audio_url, headers):
+    """Instagram stories ship sound as its own stream. Download it and mux it into the video
+    WITHOUT re-encoding the picture (fast). Returns the merged file, or None if that fails."""
+    if not FFMPEG_PATH or not is_instagram_cdn_url(audio_url):
+        return None
+    audio_file = video_file + ".audio.m4a"
+    merged = os.path.join(os.path.dirname(video_file), f"merged_{os.path.basename(video_file)}")
+    try:
+        clean = re.sub(r'[?&]bytestart=\d+', '', audio_url)
+        clean = re.sub(r'[?&]byteend=\d+', '', clean)
+        req = urllib.request.Request(clean, headers=headers)
+        with urllib.request.urlopen(req, timeout=25) as resp, open(audio_file, "wb") as out:
+            while chunk := resp.read(65536):
+                out.write(chunk)
+        if os.path.getsize(audio_file) < 2000:
+            return None
+        subprocess.run([
+            FFMPEG_PATH, "-y", "-i", video_file, "-i", audio_file,
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
+            "-shortest", "-movflags", "+faststart", merged,
+        ], capture_output=True, check=True, **_SUBPROCESS_FLAGS)
+        if os.path.exists(merged) and os.path.getsize(merged) > 15000:
+            print("⚡ [KLIPS] Merged separate sound stream into the video")
+            return merged
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Could not merge the sound stream: {e}")
+    finally:
+        try:
+            os.remove(audio_file)
+        except OSError:
+            pass
+    return None
+
+
+def download_direct_stream(video_url, filename_prefix="clip", audio_url=None):
+    """Downloads direct progressive stream URL (e.g. from Instagram CDN or TikTok CDN).
+    audio_url: separate sound stream of the same clip (Instagram stories) to merge in."""
     if not is_valid_progressive_video_url(video_url):
         return None
     try:
@@ -718,6 +762,14 @@ def download_direct_stream(video_url, filename_prefix="clip"):
                 out.write(chunk)
 
         if os.path.exists(target_file) and os.path.getsize(target_file) > 15000:
+            if audio_url:
+                merged = merge_audio_track(target_file, audio_url, headers)
+                if merged:
+                    try:
+                        os.remove(target_file)
+                    except OSError:
+                        pass
+                    target_file = merged
             final_file = ensure_whatsapp_compatible(target_file)
             if final_file and os.path.exists(final_file) and os.path.getsize(final_file) > 15000:
                 print(f"⚡ [KLIPS] Direct stream downloaded: {final_file} ({os.path.getsize(final_file)} bytes)")
@@ -923,7 +975,7 @@ def run_ytdlp(args):
     return None
 
 
-def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None):
+def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None, audio_src=None):
     clean_url = (url or "").strip()
     is_mp3 = (str(media_format).lower() == "mp3")
     if is_mp3:
@@ -951,8 +1003,18 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     # Stories: the stream the page plays is video-only (Instagram sends sound separately), so the
     # story URL goes through yt-dlp with the user's session cookies, which merges picture + sound.
     # The page stream stays as the fallback below.
-    has_ig_story = bool(re.search(r'instagram\.com/stories/[^/?#]+/\d+', clean_url))
-    if has_ig_story and cookies_text:
+    has_ig_story = bool(re.search(r'instagram\.com/stories/', clean_url))
+    # Fastest and most reliable: the page's own picture + sound streams of this clip, merged
+    # without re-encoding (the page found both; see findInstagramCdnStreams in content.js)
+    if (not is_mp3 and is_instagram and not has_time_range and audio_src and dom_src
+            and is_instagram_cdn_url(dom_src) and is_valid_progressive_video_url(dom_src)):
+        print("⚡ [KLIPS] Instagram picture + sound streams provided, merging...")
+        res = download_direct_stream(dom_src, "instagram", audio_url=audio_src)
+        if res:
+            return res
+    # No sound stream found: a story URL goes to yt-dlp with the session cookies (picture + sound);
+    # the silent page stream stays as the last fallback below.
+    if has_ig_story and cookies_text and re.search(r'instagram\.com/stories/[^/?#]+/\d+', clean_url):
         has_ig_shortcode = True
     if not is_mp3 and any(k in clean_url.lower() for k in ["cdninstagram.com", "fbcdn.net"]) and is_valid_progressive_video_url(clean_url):
         print("⚡ [KLIPS] Instagram direct CDN URL detected, downloading directly...")
@@ -1312,6 +1374,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             start_time = query.get("start_time", [None])[0]
             end_time = query.get("end_time", [None])[0]
             media_format = query.get("format", ["mp4"])[0].lower()
+            audio_src = query.get("audio_src", [None])[0]
             cookies_text = None
             cookies_b64 = query.get("cookies", [None])[0]
             if cookies_b64:
@@ -1328,7 +1391,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(b'{"error": "No URL or stream provided"}')
                 return
 
-            res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text)
+            res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src)
 
             if isinstance(res, dict) and res.get("error") == "feed_url":
                 self.send_response(200)

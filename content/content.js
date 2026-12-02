@@ -1711,7 +1711,68 @@
   /**
    * Helper: Scan performance resource timing for direct Instagram/Facebook CDN video stream
    */
+  /**
+   * Instagram tells video and sound streams apart only inside the base64 "efg" parameter
+   * ({"vencode_tag": "…_audio", "video_id": …}). Returns { kind: "audio"|"video", id }.
+   */
+  function igStreamInfo(url) {
+    let kind = null;
+    let id = null;
+    try {
+      const efg = new URL(url).searchParams.get("efg");
+      if (efg) {
+        const meta = JSON.parse(atob(efg.replace(/-/g, "+").replace(/_/g, "/")));
+        const tag = String(meta.vencode_tag || "").toLowerCase();
+        if (tag) kind = /audio|heaac/.test(tag) ? "audio" : "video";
+        if (meta.video_id) id = String(meta.video_id);
+      }
+    } catch (_) {}
+    if (!kind) kind = /audio|heaac|\.m4a/i.test(url) ? "audio" : "video";
+    return { kind, id };
+  }
+
+  const cleanIgStreamUrl = (u) => u
+    .replace(/[?&]bytestart=\d+/gi, "")
+    .replace(/[?&]byteend=\d+/gi, "")
+    .replace(/\?&/g, "?")
+    .replace(/&&+/g, "&")
+    .replace(/[?&]$/, "");
+
+  /**
+   * Latest Instagram video stream the page loaded, plus the SOUND stream of the same clip
+   * (stories and some reels deliver them separately). { video, audio } — either may be null.
+   */
+  function findInstagramCdnStreams() {
+    const out = { video: null, audio: null };
+    try {
+      const entries = performance.getEntriesByType("resource")
+        .map(e => e.name || "")
+        .filter(n => n.startsWith("http") && /cdninstagram\.com|fbcdn\.net/i.test(n))
+        .filter(n => !/\.(jpe?g|png|webp|js|css)(\?|$)/i.test(n));
+      let videoId = null;
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const n = entries[i];
+        const low = n.toLowerCase();
+        if (!(low.includes(".mp4") || low.includes("/v/t50") || low.includes("/v/t64") || low.includes("/v/t2") || low.includes("bytestart=") || low.includes("mime_type=video_mp4") || low.includes("efg="))) continue;
+        const info = igStreamInfo(n);
+        if (info.kind === "video") { out.video = cleanIgStreamUrl(n); videoId = info.id; break; }
+      }
+      if (out.video) {
+        for (let i = entries.length - 1; i >= 0; i--) {
+          const info = igStreamInfo(entries[i]);
+          if (info.kind !== "audio") continue;
+          if (videoId && info.id && info.id !== videoId) continue; // sound of a different clip
+          out.audio = cleanIgStreamUrl(entries[i]);
+          break;
+        }
+      }
+    } catch (_) {}
+    return out;
+  }
+
   function findInstagramCdnStream() {
+    const s = findInstagramCdnStreams();
+    if (s.video) return s.video;
     try {
       const entries = performance.getEntriesByType("resource");
       for (let i = entries.length - 1; i >= 0; i--) {
@@ -2038,8 +2099,11 @@
       domSrc = exactUrl;
     }
     const hasIgShortcode = /\/(?:reel|reels|p|tv)\/[A-Za-z0-9_-]{9,15}/.test(targetUrl);
+    let audioSrc = null;
     if (!isTargetMp3 && platform === "instagram" && (!hasIgShortcode || targetUrl.includes("/direct/"))) {
-      const cdn = findInstagramCdnStream();
+      const streams = findInstagramCdnStreams();
+      const cdn = streams.video || findInstagramCdnStream();
+      audioSrc = streams.audio; // stories: sound comes as its own stream, the helper merges it
       if (cdn) {
         domSrc = cdn;
         if (!targetUrl || targetUrl.includes("/direct/")) {
@@ -2065,6 +2129,7 @@
           action: "RESOLVE_VIDEO",
           url: targetUrl,
           domSrc: domSrc,
+          audioSrc: audioSrc,
           title: title,
           startTime: startTime,
           endTime: endTime,

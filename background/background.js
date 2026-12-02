@@ -150,7 +150,13 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
           }
         } else if (url.includes("cdninstagram.com") || url.includes("fbcdn.net")) {
           // STRICT FILTER: reject audio-only streams and segments
-          const isAudio = url.includes("audio") || url.includes("dash_ln_heaac") || url.includes(".m4a");
+          // Instagram marks sound streams only inside the base64 "efg" parameter (vencode_tag)
+          let efgAudio = false;
+          try {
+            const efg = new URL(url).searchParams.get("efg");
+            if (efg) efgAudio = /audio|heaac/i.test(JSON.parse(atob(efg.replace(/-/g, "+").replace(/_/g, "/"))).vencode_tag || "");
+          } catch (_) {}
+          const isAudio = efgAudio || url.includes("audio") || url.includes("dash_ln_heaac") || url.includes(".m4a");
           const isSegment = url.includes(".m4s") || url.includes(".mpd") || url.includes(".m3u8");
           const isImage = url.includes(".jpg") || url.includes(".jpeg") || url.includes(".png") || url.includes(".webp");
           if (!isAudio && !isSegment && !isImage && (url.includes(".mp4") || url.includes("bytestart=") || url.includes("/v/t50") || url.includes("/v/t64") || url.includes("/v/t2") || url.includes("mime_type=video_mp4"))) {
@@ -186,7 +192,7 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
 /**
  * Universal Video & Audio Resolution
  */
-async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4") {
+async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null) {
   const cleanUrl = (url || "").trim();
   const platform = detectPlatform(cleanUrl);
   const isMp3 = (String(format).toLowerCase() === "mp3");
@@ -223,6 +229,10 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       let helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(cleanUrl)}&dom_src=${encodeURIComponent(effectiveDomSrc || "")}&format=${encodeURIComponent(format || "mp4")}`;
       if (startTime !== undefined && startTime !== null && endTime !== undefined && endTime !== null) {
         helperUrl += `&start_time=${encodeURIComponent(startTime)}&end_time=${encodeURIComponent(endTime)}`;
+      }
+      // Instagram stories: separate sound stream, merged by the helper (only CDN URLs are passed on)
+      if (!isMp3 && audioSrc && /^https:\/\/[^/]*(cdninstagram\.com|fbcdn\.net)\//i.test(audioSrc)) {
+        helperUrl += `&audio_src=${encodeURIComponent(audioSrc)}`;
       }
       const cookieParam = await cookiesParamFor(cleanUrl);
       if (cookieParam) helperUrl += `&cookies=${cookieParam}`;
@@ -507,7 +517,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.action === "RESOLVE_VIDEO") {
     const tabId = sender.tab ? sender.tab.id : null;
-    resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4")
+    resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc)
       .then(async (result) => {
         if (result && result.success) {
           await saveToHistory({
