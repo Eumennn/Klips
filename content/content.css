@@ -780,3 +780,24 @@ button.clip-yt-watch-btn {
 @keyframes clip-spin {
   to { transform: rotate(360deg); }
 }
+
+/* Progress ring on the KLIPS button: fills to the real percentage (download → convert →
+   clipboard). Until the first percentage arrives it turns slowly so it never looks frozen. */
+.klips-ring {
+  display: block !important;
+  transform: rotate(-90deg);
+  animation: klips-ring-wait 1.1s linear infinite;
+  overflow: visible !important;
+}
+.klips-ring.known { animation: none; }
+.klips-ring circle { fill: none !important; stroke-width: 3.2 !important; }
+.klips-ring-bg { stroke: rgba(255, 255, 255, 0.22) !important; }
+.klips-ring-fg {
+  stroke: #ffffff !important;
+  stroke-linecap: round !important;
+  transition: stroke-dashoffset 0.35s ease-out;
+}
+@keyframes klips-ring-wait {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(270deg); }
+}

@@ -34,6 +34,8 @@
     download: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`,
     close: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
     spinner: `<span class="clip-ext-spinner"></span>`,
+    // pathLength=100 → stroke-dashoffset is simply "100 - percent"
+    ring: `<svg class="klips-ring" viewBox="0 0 36 36" width="22" height="22" aria-hidden="true"><circle class="klips-ring-bg" cx="18" cy="18" r="14" pathLength="100"></circle><circle class="klips-ring-fg" cx="18" cy="18" r="14" pathLength="100" stroke-dasharray="100" stroke-dashoffset="96"></circle></svg>`,
     check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
     star: `<svg width="14" height="14" viewBox="0 0 24 24" fill="#fbbf24" stroke="#fbbf24" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`,
     scissors: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>`
@@ -1460,6 +1462,27 @@
   }
 
   /**
+   * Is this video a LIVE broadcast? Then a clip is "the last N seconds", not a start–end range.
+   * YouTube: the player's LIVE badge. Twitch / Kick: a channel page (one path segment) whose
+   * player has no fixed length.
+   */
+  function isLiveStream(video) {
+    const h = window.location.hostname;
+    if (h.includes("youtube.com")) {
+      const badge = document.querySelector("#movie_player .ytp-live-badge");
+      if (badge && badge.offsetParent !== null && !badge.hasAttribute("disabled") && getComputedStyle(badge).display !== "none") return true;
+      return !!document.querySelector("#movie_player.ytp-live");
+    }
+    if (/(^|\.)(twitch\.tv|kick\.com)$/.test(h)) {
+      const parts = window.location.pathname.split("/").filter(Boolean);
+      if (parts.length !== 1 || /^(videos|clips|directory|search|settings|following|browse|categories)$/i.test(parts[0])) return false;
+      const d = video ? video.duration : NaN;
+      return !video || !isFinite(d) || d > 86400 || d === 0;
+    }
+    return false;
+  }
+
+  /**
    * Compact Floating Clipper Flyout for YouTube Watch Videos (Zero-Overflow Inter UI)
    */
   function toggleYouTubeWatchTrimmer(btnWrapper) {
@@ -1560,6 +1583,20 @@
     const closeBtn = flyout.querySelector(".clip-flyout-close");
     closeBtn.addEventListener("click", cleanupFlyout);
 
+    // LIVE broadcast: no start/end — the presets mean "the last N seconds" of the stream
+    const isLive = isLiveStream(videoEl);
+    const livePresetSeconds = () => {
+      const p = flyout.querySelector(".clip-preset-pill.active");
+      return p ? parseInt(p.getAttribute("data-preset"), 10) || 30 : 30;
+    };
+    if (isLive) {
+      flyout.classList.add("clip-live");
+      flyout.querySelector(".clip-flyout-title").textContent = "Canlı Klip";
+      flyout.querySelector("#clip-cur-time-display").textContent = "● CANLI";
+      flyout.querySelector(".clip-presets-title").textContent = "Son:";
+      flyout.querySelectorAll(".clip-time-pill-group, .clip-flyout-format-wrap").forEach(g => { g.style.display = "none"; });
+    }
+
     const startInp = flyout.querySelector("#clip-start-inp");
     const endInp = flyout.querySelector("#clip-end-inp");
     const durationSummary = flyout.querySelector("#clip-duration-summary");
@@ -1571,6 +1608,11 @@
     let selectedFormat = "mp4";
 
     function updateSummary() {
+      if (isLive) {
+        const n = livePresetSeconds();
+        durationSummary.innerHTML = `Canlı yayının son <strong>${n >= 60 ? `${n / 60} dk` : `${n} sn`}</strong> • <span class="clip-fmt-tag-mp4">MP4 Video</span>`;
+        return;
+      }
       const s = parseTimeToSeconds(startInp.value);
       const e = parseTimeToSeconds(endInp.value);
       const diff = Math.max(0, e - s);
@@ -1620,7 +1662,7 @@
         clearInterval(ticker);
         return;
       }
-      if (videoEl && curTimeDisplay) {
+      if (videoEl && curTimeDisplay && !isLive) {
         curTimeDisplay.textContent = formatTime(videoEl.currentTime || 0);
       }
     }, 500);
@@ -1674,6 +1716,20 @@
 
     // Submit Action
     submitBtn.addEventListener("click", () => {
+      if (isLive) {
+        const n = livePresetSeconds();
+        let liveUrl = window.location.href;
+        try {
+          const vid = new URL(window.location.href).searchParams.get("v");
+          if (vid) liveUrl = `https://www.youtube.com/watch?v=${vid}`;
+        } catch (_) {}
+        submitBtn.disabled = true;
+        submitBtn.querySelector(".clip-submit-text").textContent = "Klip Hazırlanıyor...";
+        console.log(`⚡ [KLIPS] Live clip: last ${n}s of`, liveUrl);
+        triggerCapture(btnWrapper, videoEl, "youtube", liveUrl, null, null, "mp4", n);
+        setTimeout(() => { cleanupFlyout(); }, 1200);
+        return;
+      }
       const s = parseTimeToSeconds(startInp.value);
       const e = parseTimeToSeconds(endInp.value);
 
@@ -1712,6 +1768,7 @@
       }, 1200);
     });
 
+    if (isLive) updateSummary();
     document.body.appendChild(flyout);
 
     // Click outside listener to dismiss
@@ -2086,7 +2143,7 @@
   /**
    * Trigger Video Capture & Windows Clipboard Copy
    */
-  async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4") {
+  async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null) {
     if (!isCompanionActive) {
       showDynamicIslandMessage(IS_MAC
         ? "⏸️ KLIPS duraklatıldı. KLIPS servisini yeniden başlatın."
@@ -2104,12 +2161,31 @@
     const boltIcon = targetWrapper.querySelector(".clip-ext-icon-bolt");
     const watchIcon = targetWrapper.querySelector(".clip-yt-watch-icon");
 
-    if (circle) {
-      if (circle.__clipOrig === undefined) circle.__clipOrig = circle.innerHTML;
-      circle.innerHTML = ICONS.spinner;
-    }
-    if (boltIcon) boltIcon.innerHTML = ICONS.spinner;
-    if (watchIcon) watchIcon.innerHTML = ICONS.spinner;
+    // Progress ring instead of an endless spinner: it fills to the real percentage the desktop
+    // service reports (download → convert → clipboard), so 70% done looks 70% done.
+    const jobId = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+    const ringHost = circle || boltIcon || watchIcon;
+    if (circle && circle.__clipOrig === undefined) circle.__clipOrig = circle.innerHTML;
+    if (ringHost) ringHost.innerHTML = ICONS.ring;
+    if (boltIcon && boltIcon !== ringHost) boltIcon.innerHTML = ICONS.spinner;
+    if (watchIcon && watchIcon !== ringHost) watchIcon.innerHTML = ICONS.spinner;
+    const setRing = (pct) => {
+      const fg = ringHost && ringHost.querySelector(".klips-ring-fg");
+      if (!fg) return;
+      fg.style.strokeDashoffset = String(100 - Math.max(4, Math.min(100, pct)));
+      ringHost.querySelector(".klips-ring").classList.toggle("known", pct > 4);
+    };
+    setRing(4);
+    let lastPct = 4;
+    const progressTimer = setInterval(() => {
+      if (targetWrapper.getAttribute("data-loading") !== "true") { clearInterval(progressTimer); return; }
+      try {
+        chrome.runtime.sendMessage({ action: "GET_PROGRESS", jobId }, (p) => {
+          if (chrome.runtime.lastError || !p) return;
+          if (typeof p.pct === "number" && p.pct > lastPct) { lastPct = p.pct; setRing(p.pct); }
+        });
+      } catch (_) { clearInterval(progressTimer); }
+    }, 350);
 
     let targetUrl = exactUrl || window.location.href;
     const isTargetMp3 = String(mediaFormat).toLowerCase() === "mp3";
@@ -2133,7 +2209,7 @@
     const title = document.title || "Video";
 
     // Long YouTube ranges and MP3 conversion legitimately take longer than short-form clips
-    const timeoutMs = hasTimeRange ? 180000 : (isTargetMp3 ? 90000 : 60000);
+    const timeoutMs = liveSeconds ? liveSeconds * 1000 + 120000 : (hasTimeRange ? 180000 : (isTargetMp3 ? 90000 : 60000));
     const safetyTimeout = setTimeout(() => {
       if (targetWrapper.getAttribute("data-loading") === "true") {
         targetWrapper.removeAttribute("data-loading");
@@ -2149,6 +2225,8 @@
           url: targetUrl,
           domSrc: domSrc,
           audioSrc: audioSrc,
+          jobId: jobId,
+          liveSeconds: liveSeconds,
           title: title,
           startTime: startTime,
           endTime: endTime,
@@ -2156,6 +2234,8 @@
         },
         async (response) => {
           clearTimeout(safetyTimeout);
+          clearInterval(progressTimer);
+          if (response && response.success) setRing(100);
           targetWrapper.removeAttribute("data-loading");
 
           if (chrome.runtime.lastError || !response || !response.success) {
@@ -2563,7 +2643,7 @@
       media: (el) => {
         const v = el.tagName === "VIDEO" ? el : el.querySelector("video");
         const src = v && (v.currentSrc || v.src || (v.querySelector("source") || {}).src);
-        return src && /^https:\/\/[^/]*licdn\.com\//.test(src) ? src : null;
+        return src && /^https:\/\/[^/]*licdn\.com\//.test(src) && /\/mp4-\d+p/i.test(src) ? src : null;
       },
       // Otherwise the post itself: feed cards carry their activity URN
       permalink: (el) => {
@@ -2634,6 +2714,7 @@
       btnWrapper.setAttribute("role", "button");
       btnWrapper.setAttribute("aria-label", "KLIPS — Panoya kopyala");
       btnWrapper.innerHTML = `<div class="clip-dm-action-circle">${ICONS.scissors}</div>`;
+      if (isLiveStream(innerVideo)) btnWrapper.title = "KLIPS — Canlı yayının son 30 saniyesini panoya kopyala";
 
       const stopEarly = (e) => { e.stopPropagation(); e.stopImmediatePropagation(); };
       btnWrapper.addEventListener("pointerdown", stopEarly, { capture: true });
@@ -2641,6 +2722,14 @@
       btnWrapper.addEventListener("click", (e) => {
         e.preventDefault();
         stopEarly(e);
+        // Twitch / Kick LIVE: the last 30 seconds of the stream (downloading "the video" of a live
+        // channel would record the broadcast forever)
+        if (isLiveStream(innerVideo)) {
+          const liveUrl = window.location.href.split("?")[0];
+          console.log(`⚡ [KLIPS] ${site.name} live clip (last 30s):`, liveUrl);
+          triggerCapture(btnWrapper, innerVideo, site.name, liveUrl, null, null, "mp4", 30);
+          return;
+        }
         const url = resolveGenericUrl(site, player);
         console.log(`⚡ [KLIPS] ${site.name} resolved URL:`, url);
         triggerCapture(btnWrapper, innerVideo, site.name, url);

@@ -751,7 +751,7 @@ def fit_for_chat(file_path):
             FFMPEG_PATH, "-y", "-i", file_path,
             # long side at most 1280 px, even dimensions
             "-vf", "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2",
-            "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "superfast", "-pix_fmt", "yuv420p",
             "-b:v", f"{video_kbps}k", "-maxrate", f"{int(video_kbps * 1.3)}k", "-bufsize", f"{video_kbps * 2}k",
             "-c:a", "aac", "-b:a", f"{audio_kbps}k",
             "-movflags", "+faststart", out,
@@ -847,9 +847,15 @@ def download_direct_stream(video_url, filename_prefix="clip", audio_url=None, re
 
         req = urllib.request.Request(clean_url, headers=headers)
         with urllib.request.urlopen(req, timeout=25) as resp, open(target_file, "wb") as out:
+            total = int(resp.headers.get("Content-Length") or 0)
+            done = 0
             while chunk := resp.read(65536):
                 out.write(chunk)
+                done += len(chunk)
+                if total:
+                    set_progress(5 + 70 * done / total, "download")
 
+        set_progress(78, "convert")
         if os.path.exists(target_file) and os.path.getsize(target_file) > 15000:
             if audio_url:
                 merged = merge_audio_track(target_file, audio_url, headers)
@@ -1024,6 +1030,105 @@ def get_ytdlp_cmd():
 _YTDLP_LOCK = threading.Lock()
 
 
+# ---------- Progress of the clip being made (the extension's button ring shows it) ----------
+PROGRESS = {}                       # job id -> {"pct": 0-100, "stage": str, "t": time}
+_progress_local = threading.local()  # the job of the request this thread is serving
+
+
+def set_progress(pct, stage=None):
+    job = getattr(_progress_local, "job", None)
+    if not job:
+        return
+    cur = PROGRESS.get(job) or {"pct": 0, "stage": "start"}
+    pct = max(cur["pct"], min(99, int(pct)))      # never goes backwards; 100 = done
+    PROGRESS[job] = {"pct": pct, "stage": stage or cur["stage"], "t": time.time()}
+    # forget finished/abandoned jobs after 10 minutes
+    for k in [k for k, v in PROGRESS.items() if time.time() - v["t"] > 600]:
+        PROGRESS.pop(k, None)
+
+
+def _ytdlp_progress_hook(d):
+    if d.get("status") != "downloading":
+        return
+    total = d.get("total_bytes") or d.get("total_bytes_estimate")
+    done = d.get("downloaded_bytes") or 0
+    if total:
+        set_progress(5 + 75 * min(1.0, done / total), "download")
+    else:
+        frag = d.get("fragment_index"), d.get("fragment_count")
+        if frag[0] and frag[1]:
+            set_progress(5 + 75 * min(1.0, frag[0] / frag[1]), "download")
+
+
+def clip_live(page_url, seconds, cookies_text=None):
+    """The last `seconds` of a LIVE stream (YouTube live, Twitch, Kick…). yt-dlp would try to
+    record the whole broadcast, so instead: get the stream's HLS playlist from yt-dlp, then let
+    FFmpeg start a few segments before the live edge and copy `seconds` of it (no re-encode)."""
+    import math
+    import yt_dlp
+    set_progress(5, "live")
+    # YouTube live serves picture and sound as separate HLS streams; Twitch/Kick as one
+    opts = {"quiet": True, "skip_download": True, "noplaylist": True,
+            "format": "bestvideo[protocol^=m3u8][height<=1080]+bestaudio[protocol^=m3u8]"
+                      "/best[protocol^=m3u8][height<=1080]/best[protocol^=m3u8]/best"}
+    cookies_path = None
+    try:
+        if cookies_text:
+            fd, cookies_path = tempfile.mkstemp(prefix="klips_cookies_", suffix=".txt")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(cookies_text)
+            opts["cookiefile"] = cookies_path
+        with _YTDLP_LOCK:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(page_url, download=False)
+    finally:
+        if cookies_path:
+            try:
+                os.remove(cookies_path)
+            except OSError:
+                pass
+    if info.get("_type") == "playlist" and info.get("entries"):
+        info = info["entries"][0]
+    parts = info.get("requested_formats") or [info]
+    streams = [p.get("url") for p in parts if p.get("url")]
+    headers = parts[0].get("http_headers") or info.get("http_headers") or {}
+    if not streams or not all("m3u8" in str(p.get("protocol", "")) or ".m3u8" in str(p.get("url", "")) for p in parts):
+        raise RuntimeError("Canlı yayın akışı bulunamadı")
+    stream = streams[0]
+    set_progress(15, "live")
+
+    # Segment length of the stream → how many segments back to start for `seconds`
+    target = 6.0
+    try:
+        req = urllib.request.Request(stream, headers=headers)
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            text = resp.read(200000).decode("utf-8", "replace")
+        m = re.search(r"#EXT-X-TARGETDURATION:(\d+(?:\.\d+)?)", text)
+        if m:
+            target = max(1.0, float(m.group(1)))
+    except Exception:
+        pass
+    back = int(math.ceil(seconds / target)) + 1
+
+    out = os.path.join(KLIPS_DIR, f"live_{uuid.uuid4().hex}.mp4")
+    header_blob = "".join(f"{k}: {v}\r\n" for k, v in headers.items() if k.lower() in ("user-agent", "referer", "origin", "cookie"))
+    cmd = [FFMPEG_PATH, "-y"]
+    if header_blob:
+        cmd += ["-headers", header_blob]
+    for s in streams:   # picture (+ separate sound), each starting the same number of segments back
+        cmd += ["-live_start_index", str(-back), "-i", s]
+    if len(streams) > 1:
+        cmd += ["-map", "0:v:0", "-map", "1:a:0"]
+    cmd += ["-t", str(seconds), "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", out]
+    print(f"⚡ [KLIPS] Live clip: last {seconds}s ({back} segments of ~{target:.0f}s)")
+    subprocess.run(cmd, capture_output=True, check=True, timeout=seconds + 120, **_SUBPROCESS_FLAGS)
+    set_progress(80, "convert")
+    if not os.path.exists(out) or os.path.getsize(out) < 15000:
+        raise RuntimeError("Canlı yayından klip alınamadı")
+    final = ensure_whatsapp_compatible(out)
+    return {"path": final} if final else None
+
+
 def run_ytdlp(args):
     """Run yt-dlp and return the final file path (or None).
 
@@ -1042,6 +1147,8 @@ def run_ytdlp(args):
         opts = dict(parsed.ydl_opts)
         captured = []
         opts["post_hooks"] = list(opts.get("post_hooks") or []) + [captured.append]
+        opts["progress_hooks"] = list(opts.get("progress_hooks") or []) + [_ytdlp_progress_hook]
+        opts["postprocessor_hooks"] = list(opts.get("postprocessor_hooks") or []) + [lambda d: set_progress(85, "convert")]
         opts["forceprint"] = {}          # no stdout needed (it is None in windowed builds)
         opts["quiet"] = True
         opts["noprogress"] = True
@@ -1382,7 +1489,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.27",
+                "version": "2.1.28",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # (no clip folder path here: /health is readable by any web page, and the path
@@ -1390,6 +1497,17 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "extension_connected": EXTENSION_LAST_SEEN is not None,
                 "extension_version": EXTENSION_VERSION,
             }).encode())
+            return
+
+        if parsed.path == "/progress":
+            # How far the clip with this job id is (0-100). Not privileged: it only says a number.
+            job = urllib.parse.parse_qs(parsed.query).get("job", [""])[0]
+            info = PROGRESS.get(job) or {"pct": 0, "stage": "waiting"}
+            self.send_response(200)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"pct": info["pct"], "stage": info["stage"]}).encode())
             return
 
         if parsed.path == "/open_folder":
@@ -1468,6 +1586,9 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             end_time = query.get("end_time", [None])[0]
             media_format = query.get("format", ["mp4"])[0].lower()
             audio_src = query.get("audio_src", [None])[0]
+            job = query.get("job", [None])[0]
+            _progress_local.job = job if job and re.fullmatch(r"[a-z0-9]{6,32}", job) else None
+            set_progress(3, "start")
             cookies_text = None
             cookies_b64 = query.get("cookies", [None])[0]
             if cookies_b64:
@@ -1484,7 +1605,15 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(b'{"error": "No URL or stream provided"}')
                 return
 
-            res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src)
+            live_seconds = query.get("live_seconds", [None])[0]
+            if live_seconds and live_seconds.isdigit() and 5 <= int(live_seconds) <= 300 and url:
+                try:
+                    res = clip_live(url, int(live_seconds), cookies_text)
+                except Exception as e:
+                    print(f"⚠️ [KLIPS] Live clip failed: {e}")
+                    res = {"error": "feed_url", "message": "Canlı yayından klip alınamadı. Yayın açık mı? Biraz sonra tekrar deneyin."}
+            else:
+                res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src)
 
             if isinstance(res, dict) and res.get("error") == "feed_url":
                 self.send_response(200)
@@ -1495,7 +1624,11 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 return
 
             if res and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
+                set_progress(90, "finish")
                 saved_path = fit_for_chat(res["path"])
+                set_progress(97, "clipboard")
+                if _progress_local.job:
+                    PROGRESS[_progress_local.job] = {"pct": 100, "stage": "done", "t": time.time()}
                 filename = os.path.basename(saved_path)
                 clipboard_copied = copy_file_to_clipboard(saved_path)
                 resp = {
@@ -1653,7 +1786,26 @@ def free_port_if_needed(port):
             pass
 
 
+def setup_log_file():
+    """The packaged Windows helper has no console, so its messages were lost. Keep them in
+    klips_helper.log next to the exe (stays on this computer, never sent anywhere; capped at 1 MB)
+    so a failed copy can be diagnosed."""
+    if not IS_FROZEN or (sys.stdout is not None and getattr(sys.stdout, "isatty", lambda: False)()):
+        return
+    try:
+        log_path = os.path.join(current_dir, "klips_helper.log")
+        if os.path.exists(log_path) and os.path.getsize(log_path) > 1024 * 1024:
+            os.replace(log_path, log_path + ".old")
+        stream = open(log_path, "a", encoding="utf-8", buffering=1, errors="replace")
+        stream.write(f"\n===== KLIPS helper start {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n")
+        sys.stdout = stream
+        sys.stderr = stream
+    except OSError:
+        pass
+
+
 def main():
+    setup_log_file()
     if IS_WINDOWS:
         free_port_if_needed(PORT)
     if is_port_in_use(PORT):

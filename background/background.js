@@ -160,8 +160,14 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
           if (path.endsWith(".m3u8")) {
             // the master playlist comes first; variant playlists follow — keep the first of a burst
             if (!rec.hls || Date.now() - rec.hlsAt > 4000) { rec.hls = url; rec.hlsAt = Date.now(); }
-          } else if (/\/playlist\/vid\//.test(path) && !/\.(ts|m4s|aac|vtt)$/.test(path) && !/audio/.test(path)) {
-            rec.mp4 = url; rec.mp4At = Date.now();
+          } else if (/\/playlist\/vid\//.test(path) && /\/mp4-\d+p/.test(path) && !/\.(ts|m4s|aac|vtt)$/.test(path)) {
+            // Only the MP4 renditions (".../mp4-720p-30fp-crf28/..."). The same /playlist/vid/
+            // path also serves the video's thumbnails ("thumbnail-with-play-button-overlay"),
+            // which used to be picked as "the video" — the helper then found no video in it.
+            const q = (path.match(/\/mp4-(\d+)p/) || [])[1] | 0;
+            if (!rec.mp4 || Date.now() - rec.mp4At > 4000 || q >= (rec.mp4Q || 0)) {
+              rec.mp4 = url; rec.mp4At = Date.now(); rec.mp4Q = q;
+            }
           }
           linkedinStreams.set(tabId, rec);
         } else if (url.includes("cdninstagram.com") || url.includes("fbcdn.net")) {
@@ -209,7 +215,7 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
 /**
  * Universal Video & Audio Resolution
  */
-async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null) {
+async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null, jobId = null, liveSeconds = null) {
   const cleanUrl = (url || "").trim();
   const platform = detectPlatform(cleanUrl);
   const isMp3 = (String(format).toLowerCase() === "mp3");
@@ -270,6 +276,10 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       if (!isMp3 && audioSrc && /^https:\/\/[^/]*(cdninstagram\.com|fbcdn\.net)\//i.test(audioSrc)) {
         helperUrl += `&audio_src=${encodeURIComponent(audioSrc)}`;
       }
+      // Lets the page show real progress on the button (see GET_PROGRESS)
+      if (jobId && /^[a-z0-9]{6,32}$/.test(jobId)) helperUrl += `&job=${jobId}`;
+      // Live streams: only the last N seconds (the page URL is the live channel / watch page)
+      if (Number.isInteger(liveSeconds) && liveSeconds >= 5 && liveSeconds <= 300) helperUrl += `&live_seconds=${liveSeconds}`;
       const cookieParam = await cookiesParamFor(cleanUrl);
       if (cookieParam) helperUrl += `&cookies=${cookieParam}`;
       const clipRes = await fetch(helperUrl, { headers: KLIPS_HEADERS, signal: AbortSignal.timeout(175000) });
@@ -563,7 +573,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.action === "RESOLVE_VIDEO") {
     const tabId = sender.tab ? sender.tab.id : null;
-    resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc)
+    resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds)
       .then(async (result) => {
         if (result && result.success) {
           await saveToHistory({
@@ -584,6 +594,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         console.error("resolveVideo error:", err);
         sendResponse({ success: false, error: err.message || "İşlem sırasında hata oluştu." });
       });
+    return true;
+  }
+
+  if (message.action === "GET_PROGRESS") {
+    const job = String(message.jobId || "");
+    if (!/^[a-z0-9]{6,32}$/.test(job)) { sendResponse({ pct: 0 }); return false; }
+    fetch(`${HELPER_URL}/progress?job=${job}`, { signal: AbortSignal.timeout(1500) })
+      .then(r => r.json()).then(d => sendResponse(d), () => sendResponse({ pct: 0 }));
     return true;
   }
 
