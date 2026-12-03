@@ -26,10 +26,10 @@ jobs:
       SIGNPATH_POLICY: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "22"
 
@@ -37,7 +37,7 @@ jobs:
         run: node --test tests/clipboard.test.cjs tests/drag.test.cjs tests/cookies.test.cjs
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -57,7 +57,7 @@ jobs:
       - name: Upload bundled binaries for signing
         if: env.SIGN == 'true'
         id: deps-upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: unsigned-deps
           path: to_sign/deps
@@ -120,7 +120,7 @@ jobs:
       - name: Upload KLIPSHelper for signing
         if: env.SIGN == 'true' && env.HELPER_REUSED != 'true'
         id: helper-upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: unsigned-helper
           path: build_stage/payload/KLIPSHelper.exe
@@ -197,7 +197,7 @@ jobs:
       - name: Upload installer for signing
         if: env.SIGN == 'true'
         id: setup-upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: unsigned-setup
           path: dist_release/*.exe
@@ -239,7 +239,7 @@ jobs:
 
       - name: Upload Windows artifact (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: windows-installer
           path: |
@@ -256,10 +256,10 @@ jobs:
       SIGN_FIREFOX: ${{ secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "22"
 
@@ -301,7 +301,7 @@ jobs:
 
       - name: Upload Firefox add-on (manual runs)
         if: env.SIGN_FIREFOX == 'true' && !startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: firefox-addon
           path: dist_ff/
@@ -319,10 +319,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -378,7 +378,7 @@ jobs:
 
       - name: Upload macOS artifacts (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: macos-${{ matrix.arch }}
           path: |

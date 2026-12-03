@@ -35,7 +35,7 @@
     close: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
     spinner: `<span class="clip-ext-spinner"></span>`,
     // pathLength=100 → stroke-dashoffset is simply "100 - percent"
-    ring: `<svg class="klips-ring" viewBox="0 0 36 36" width="22" height="22" aria-hidden="true"><circle class="klips-ring-bg" cx="18" cy="18" r="14" pathLength="100"></circle><circle class="klips-ring-fg" cx="18" cy="18" r="14" pathLength="100" stroke-dasharray="100" stroke-dashoffset="96"></circle></svg>`,
+    ring: `<svg class="klips-ring" viewBox="0 0 36 36" width="22" height="22" aria-hidden="true" style="transform:rotate(-90deg)"><circle class="klips-ring-bg" cx="18" cy="18" r="14" pathLength="100" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="3.2"></circle><circle class="klips-ring-fg" cx="18" cy="18" r="14" pathLength="100" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="96" style="transition:stroke-dashoffset .35s ease-out"></circle></svg>`,
     check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
     star: `<svg width="14" height="14" viewBox="0 0 24 24" fill="#fbbf24" stroke="#fbbf24" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`,
     scissors: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>`
@@ -1530,6 +1530,98 @@
     watchBtn.__klipsStyled = true;
   }
 
+  /**
+   * A small "Klip" pill for a post's own action row (LinkedIn: right of Send; Reddit: next to
+   * Share). Styled inline: on Reddit it lives inside the post's shadow DOM, where content.css
+   * doesn't reach.
+   */
+  function makeInlineClipButton({ height = 32, fontSize = 13, radius = 999 } = {}) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "clip-inline-action";
+    btn.setAttribute("aria-label", "KLIPS — Videoyu panoya kopyala");
+    btn.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+    btn.style.cssText = [
+      "display:inline-flex", "align-items:center", "justify-content:center", "gap:5px",
+      `height:${height}px`, "min-height:0", "padding:0 12px 0 9px", "margin:0 0 0 4px", "border:0",
+      `border-radius:${radius}px`, "background:linear-gradient(135deg,#3b1046,#9c3f82)", "color:#fff",
+      "font:inherit", `font-size:${fontSize}px`, "font-weight:600", "line-height:1", "cursor:pointer",
+      "white-space:nowrap", "flex:0 0 auto", "width:max-content", "box-sizing:border-box",
+      "box-shadow:inset 0 1px 0 rgba(255,255,255,.18)", "vertical-align:middle",
+      isCompanionActive ? "" : "opacity:.45",
+    ].filter(Boolean).join(";");
+    btn.innerHTML = `<span class="clip-inline-icon" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px">${ICONS.scissors.replace('width="17" height="17"', 'width="15" height="15"')}</span><span>Klip</span>`;
+    // keep presses away from the post (Reddit opens the post / LinkedIn the video on click)
+    for (const t of ["pointerdown", "mousedown", "mouseup", "touchstart"]) {
+      btn.addEventListener(t, (e) => { e.stopPropagation(); e.stopImmediatePropagation(); }, { capture: true });
+    }
+    return btn;
+  }
+
+  /** The child of `row` that contains `el` (or null). */
+  function rowChildOf(row, el) {
+    let item = el;
+    while (item && item.parentElement !== row) item = item.parentElement;
+    return item;
+  }
+
+  /** LinkedIn: KLIPS right of the post's Send button (Like · Comment · Repost · Send). */
+  function handleLinkedInActionBars() {
+    if (!/(^|\.)linkedin\.com$/.test(window.location.hostname)) return;
+    const site = GENERIC_SITES.find(s => s.name === "linkedin");
+    const label = (b) => `${b.getAttribute("aria-label") || ""} ${b.textContent || ""}`.trim();
+    for (const video of document.querySelectorAll("video")) {
+      const r = video.getBoundingClientRect();
+      if (r.width < 160 || r.height < 120) continue;
+      const card = video.closest(".feed-shared-update-v2, [data-urn*='activity'], [data-id*='activity'], [data-urn*='ugcPost'], article, [role='article']");
+      if (!card || card.querySelector(".clip-inline-action")) continue;
+      const buttons = Array.from(card.querySelectorAll("button")).filter(b => !b.closest("form, .comments-comment-box, [class*='comment-box']"));
+      const send = buttons.filter(b => /^(gönder|send)\b|\b(gönder|send)$/i.test(label(b)) || /send-privately|send/i.test(b.getAttribute("data-control-name") || "")).pop();
+      const like = buttons.find(b => /beğen|like|react/i.test(label(b)));
+      if (!send) continue;
+      // the action row = the nearest ancestor of Send that also holds Like
+      let row = send.parentElement;
+      while (row && row !== card && !(like && row.contains(like))) row = row.parentElement;
+      const item = row && row !== card ? rowChildOf(row, send) : send;
+      const btn = makeInlineClipButton({ height: Math.max(28, Math.min(40, Math.round(send.getBoundingClientRect().height) || 32)) });
+      btn.addEventListener("click", (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const url = resolveGenericUrl(site, video);
+        console.log("⚡ [KLIPS] linkedin resolved URL:", url);
+        triggerCapture(btn, video, "linkedin", url);
+      }, { capture: true });
+      item.insertAdjacentElement("afterend", btn);
+    }
+  }
+
+  /** Reddit: KLIPS next to the post's Share button (inside shreddit-post's shadow root). */
+  function handleRedditActionBars() {
+    if (!/(^|\.)reddit\.com$/.test(window.location.hostname)) return;
+    const site = GENERIC_SITES.find(s => s.name === "reddit");
+    for (const post of document.querySelectorAll("shreddit-post")) {
+      const player = post.querySelector("shreddit-player-2, shreddit-player") || (post.querySelector("video") && post);
+      if (!player) continue;
+      const roots = [post, post.shadowRoot].filter(Boolean);
+      if (roots.some(r => r.querySelector(".clip-inline-action"))) continue;
+      let share = null;
+      for (const root of roots) {
+        share = root.querySelector("shreddit-post-share-button, [data-testid='share-button'], button[aria-label*='share' i], button[aria-label*='paylaş' i]")
+          || Array.from(root.querySelectorAll("button")).find(b => /^(share|paylaş)$/i.test((b.textContent || "").trim()));
+        if (share) break;
+      }
+      if (!share) continue;
+      const btn = makeInlineClipButton({ height: Math.max(28, Math.min(40, Math.round(share.getBoundingClientRect().height) || 32)) });
+      btn.addEventListener("click", (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const video = (player.shadowRoot && player.shadowRoot.querySelector("video")) || post.querySelector("video");
+        const url = resolveGenericUrl(site, player);
+        console.log("⚡ [KLIPS] reddit resolved URL:", url);
+        triggerCapture(btn, video, "reddit", url);
+      }, { capture: true });
+      share.insertAdjacentElement("afterend", btn);
+    }
+  }
+
   function setWatchBtnActive(watchBtn, isActive) {
     if (!watchBtn) return;
     if (isActive) {
@@ -2261,7 +2353,7 @@
     if (targetWrapper.getAttribute("data-loading") === "true") return;
     targetWrapper.setAttribute("data-loading", "true");
 
-    const circle = targetWrapper.querySelector(".clip-shorts-action-circle, .clip-tiktok-action-circle, .clip-action-circle, .clip-x-action-circle, .clip-dm-action-circle");
+    const circle = targetWrapper.querySelector(".clip-shorts-action-circle, .clip-tiktok-action-circle, .clip-action-circle, .clip-x-action-circle, .clip-dm-action-circle, .clip-inline-icon");
     const boltIcon = targetWrapper.querySelector(".clip-ext-icon-bolt");
     const watchIcon = targetWrapper.querySelector(".clip-yt-watch-icon");
 
@@ -2294,8 +2386,8 @@
     let targetUrl = exactUrl || window.location.href;
     const isTargetMp3 = String(mediaFormat).toLowerCase() === "mp3";
     let domSrc = isTargetMp3 ? null : (videoEl ? (videoEl.currentSrc || videoEl.src) : null);
-    if (!isTargetMp3 && exactUrl && (exactUrl.includes("cdninstagram.com") || exactUrl.includes("fbcdn.net"))) {
-      domSrc = exactUrl;
+    if (!isTargetMp3 && exactUrl && (exactUrl.includes("cdninstagram.com") || exactUrl.includes("fbcdn.net") || /^https:\/\/[^/]*licdn\.com\//.test(exactUrl))) {
+      domSrc = exactUrl;   // a CDN file the page resolved: the helper downloads it directly
     }
     const hasIgShortcode = /\/(?:reel|reels|p|tv)\/[A-Za-z0-9_-]{9,15}/.test(targetUrl);
     let audioSrc = null;
@@ -2404,7 +2496,7 @@
 
   function resetButtonState(targetWrapper) {
     if (!targetWrapper) return;
-    const circle = targetWrapper.querySelector(".clip-shorts-action-circle, .clip-tiktok-action-circle, .clip-action-circle, .clip-x-action-circle, .clip-dm-action-circle");
+    const circle = targetWrapper.querySelector(".clip-shorts-action-circle, .clip-tiktok-action-circle, .clip-action-circle, .clip-x-action-circle, .clip-dm-action-circle, .clip-inline-icon");
     const boltIcon = targetWrapper.querySelector(".clip-ext-icon-bolt");
     const watchIcon = targetWrapper.querySelector(".clip-yt-watch-icon");
 
@@ -2744,11 +2836,7 @@
     {
       name: "linkedin", host: /(^|\.)linkedin\.com$/,
       // LinkedIn plays a plain MP4 from its CDN (dms.licdn.com) — the most reliable source.
-      media: (el) => {
-        const v = el.tagName === "VIDEO" ? el : el.querySelector("video");
-        const src = v && (v.currentSrc || v.src || (v.querySelector("source") || {}).src);
-        return src && /^https:\/\/[^/]*licdn\.com\//.test(src) && /\/mp4-\d+p/i.test(src) ? src : null;
-      },
+      media: (el) => findLinkedInVideoUrl(el),
       // Otherwise the post itself: feed cards carry their activity URN
       permalink: (el) => {
         const card = el.closest("[data-urn*='activity'], [data-id*='activity'], [data-urn*='ugcPost']");
@@ -2758,6 +2846,44 @@
       linkRe: /\/(posts|feed\/update)\//,
     },
   ];
+
+  /**
+   * LinkedIn's MP4 for this player. The page plays it through Media Source (blob:), and the
+   * requests can come from a service worker the extension can't tie to the tab — so read it
+   * from the page itself: the player's data-sources JSON, then the page's own resource list.
+   */
+  function findLinkedInVideoUrl(el) {
+    const isMp4 = (u) => typeof u === "string" && /^https:\/\/[^/]*licdn\.com\//.test(u) && /\/mp4-\d+p/i.test(u);
+    const quality = (u) => (u.match(/\/mp4-(\d+)p/i) || [])[1] | 0;
+    const v = el.tagName === "VIDEO" ? el : el.querySelector("video");
+    const direct = v && (v.currentSrc || v.src || (v.querySelector("source") || {}).src);
+    if (isMp4(direct)) return direct;
+    // 1. data-sources='[{"src":"https://dms.licdn.com/playlist/vid/…/mp4-720p-30fp-crf28/…","type":"video/mp4"}, …]'
+    const cands = [];
+    let node = v || el;
+    for (let i = 0; i < 8 && node && node !== document.body; i++, node = node.parentElement) {
+      for (const holder of [node, ...node.querySelectorAll("[data-sources]")]) {
+        const raw = holder.getAttribute && holder.getAttribute("data-sources");
+        if (!raw) continue;
+        try {
+          for (const s of JSON.parse(raw)) if (s && isMp4(s.src)) cands.push(s.src);
+        } catch (_) {
+          for (const m of raw.matchAll(/https:\\?\/\\?\/[^"'\s]*licdn\.com[^"'\s]*/g)) {
+            const u = m[0].replace(/\\\//g, "/").replace(/&amp;/g, "&");
+            if (isMp4(u)) cands.push(u);
+          }
+        }
+      }
+      if (cands.length) break;
+    }
+    if (cands.length) return cands.sort((a, b) => quality(b) - quality(a))[0];
+    // 2. what the page actually loaded (newest first)
+    try {
+      const entries = performance.getEntriesByType("resource").map(e => e.name).filter(isMp4);
+      if (entries.length) return entries[entries.length - 1].replace(/[?&]range=[^&]*/i, "");
+    } catch (_) {}
+    return null;
+  }
 
   function genericSite() {
     const h = window.location.hostname;
@@ -2795,9 +2921,21 @@
       document.querySelectorAll(".clip-generic-wrapper:not(.clip-story-wrapper)").forEach(el => el.remove());
       return;
     }
+    // LinkedIn / Reddit: the button sits in the post's own action row (Send / Share) instead —
+    // only posts whose row wasn't found keep the corner button
+    if (site.name === "linkedin" || site.name === "reddit") {
+      document.querySelectorAll(".clip-generic-wrapper:not(.clip-story-wrapper)").forEach(el => {
+        const post = el.closest(".feed-shared-update-v2, [data-urn*='activity'], [data-id*='activity'], article, [role='article'], shreddit-post");
+        if (post && (post.querySelector(".clip-inline-action") || (post.shadowRoot && post.shadowRoot.querySelector(".clip-inline-action")))) el.remove();
+      });
+    }
 
     const players = Array.from(document.querySelectorAll(site.players || "video"));
     for (const player of players) {
+      if (site.name === "linkedin" || site.name === "reddit") {
+        const post = player.closest(".feed-shared-update-v2, [data-urn*='activity'], [data-id*='activity'], article, [role='article'], shreddit-post");
+        if (post && (post.querySelector(".clip-inline-action") || (post.shadowRoot && post.shadowRoot.querySelector(".clip-inline-action")))) continue;
+      }
       // A <video> inside Reddit's player host is handled through the host
       if (player.tagName === "VIDEO" && player.closest("shreddit-player-2, shreddit-player")) continue;
       const rect = player.getBoundingClientRect();
@@ -2950,6 +3088,8 @@
     try { handleYouTubeWatch(); } catch (e) { console.warn("[KLIPS] YouTube Watch err:", e); }
     try { handleInstagramDM(); } catch (e) { console.warn("[KLIPS] Instagram DM err:", e); }
     try { handleStreamHeaderClipButton(); } catch (e) { console.warn("[KLIPS] Stream header err:", e); }
+    try { handleLinkedInActionBars(); } catch (e) { console.warn("[KLIPS] LinkedIn bar err:", e); }
+    try { handleRedditActionBars(); } catch (e) { console.warn("[KLIPS] Reddit bar err:", e); }
     try { handleGenericVideoSites(); } catch (e) { console.warn("[KLIPS] Generic sites err:", e); }
     try { handleStories(); } catch (e) { console.warn("[KLIPS] Stories err:", e); }
   }
