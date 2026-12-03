@@ -276,9 +276,14 @@ jobs:
         if: env.SIGN_FIREFOX == 'true'
         timeout-minutes: 30
         run: |
-          npx --yes web-ext@8 sign --source-dir ffext --artifacts-dir ff-out --channel unlisted \
+          set -o pipefail
+          if ! npx --yes web-ext@8 sign --source-dir ffext --artifacts-dir ff-out --channel unlisted \
             --api-key "${{ secrets.AMO_JWT_ISSUER }}" --api-secret "${{ secrets.AMO_JWT_SECRET }}" \
-            --approval-timeout 1500000
+            --approval-timeout 1500000 2>&1 | tee sign.log; then
+            # readable without signing in to GitHub (check-run annotations are public)
+            echo "::error::Mozilla signing failed: $(grep -v '^\s*$' sign.log | tail -n 6 | tr '\n' ' ' | cut -c1-900)"
+            exit 1
+          fi
           mkdir -p dist_ff
           cp ff-out/*.xpi dist_ff/KLIPS-Firefox.xpi
           cat > dist_ff/firefox-updates.json <<EOF
