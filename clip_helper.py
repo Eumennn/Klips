@@ -754,7 +754,7 @@ def fit_for_chat(file_path):
             FFMPEG_PATH, "-y", "-i", file_path,
             # long side at most 1280 px, even dimensions
             "-vf", "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2" + fps_filter,
-            "-c:v", "libx264", "-preset", "superfast", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
             "-b:v", f"{video_kbps}k", "-maxrate", f"{int(video_kbps * 1.3)}k", "-bufsize", f"{video_kbps * 2}k",
             "-c:a", "aac", "-b:a", f"{audio_kbps}k",
             "-movflags", "+faststart", out,
@@ -1072,8 +1072,10 @@ def clip_live(page_url, seconds, cookies_text=None):
     set_progress(5, "live")
     # YouTube live serves picture and sound as separate HLS streams; Twitch/Kick as one
     opts = {"quiet": True, "skip_download": True, "noplaylist": True,
-            "format": "bestvideo[protocol^=m3u8][height<=1080]+bestaudio[protocol^=m3u8]"
-                      "/best[protocol^=m3u8][height<=1080]/best[protocol^=m3u8]/best"}
+            # 720p: a chat clip doesn't need 1080p60, and the smaller file usually skips the
+            # slow "shrink for chat" re-encode entirely
+            "format": "bestvideo[protocol^=m3u8][height<=720]+bestaudio[protocol^=m3u8]"
+                      "/best[protocol^=m3u8][height<=720]/best[protocol^=m3u8]/best"}
     cookies_path = None
     try:
         if cookies_text:
@@ -1109,6 +1111,10 @@ def clip_live(page_url, seconds, cookies_text=None):
         m = re.search(r"#EXT-X-TARGETDURATION:(\d+(?:\.\d+)?)", text)
         if m:
             target = max(1.0, float(m.group(1)))
+        window = sum(float(x) for x in re.findall(r"#EXTINF:([\d.]+)", text))
+        if window and seconds > window:
+            # Kick/Twitch keep only ~30 s: the rest is recorded as the stream goes on
+            print(f"⚡ [KLIPS] Live window is {window:.0f}s; recording {seconds - window:.0f}s more")
     except Exception:
         pass
     back = int(math.ceil(seconds / target)) + 1
@@ -1492,7 +1498,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.30",
+                "version": "2.1.31",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # (no clip folder path here: /health is readable by any web page, and the path

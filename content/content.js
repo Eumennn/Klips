@@ -1497,6 +1497,10 @@
         if (v && v !== "normal" && v !== "auto") btn.style.setProperty(prop, v, "important");
       }
       btn.style.setProperty("min-height", cs.height, "important");
+      // Twitch pads the label inside a child, not the button: keep the text off the edges
+      for (const side of ["padding-left", "padding-right"]) {
+        if ((parseFloat(cs.getPropertyValue(side)) || 0) < 10) btn.style.setProperty(side, "12px", "important");
+      }
     };
     if (existing && existing.nextElementSibling === item) {
       const btn = existing.querySelector(".clip-yt-watch-btn");
@@ -1683,7 +1687,9 @@
       flyout.classList.add("clip-live");
       flyout.querySelector(".clip-flyout-title").textContent = "Canlı Klip";
       flyout.querySelector("#clip-cur-time-display").textContent = "● CANLI";
-      flyout.querySelector(".clip-presets-title").textContent = "Son:";
+      flyout.querySelector(".clip-presets-title").textContent = "Şu andan geriye:";
+      const compat = flyout.querySelector(".clip-summary-compat");
+      if (compat) compat.textContent = "Yayının izlediğin anına kadarki kısım — panoya kopyalanır";
       flyout.querySelectorAll(".clip-time-pill-group, .clip-flyout-format-wrap").forEach(g => { g.style.display = "none"; });
     }
 
@@ -1700,7 +1706,15 @@
     function updateSummary() {
       if (isLive) {
         const n = livePresetSeconds();
-        durationSummary.innerHTML = `Canlı yayının son <strong>${n >= 60 ? `${n / 60} dk` : `${n} sn`}</strong> • <span class="clip-fmt-tag-mp4">MP4 Video</span>`;
+        const label = (s) => s >= 60 ? `${s / 60} dk` : `${s} sn`;
+        // Kick / Twitch keep only the last ~30 s of a live stream; anything longer is recorded
+        // as the stream goes on, so say that instead of promising "the last 2 minutes"
+        const shortWindow = /(^|\.)(twitch\.tv|kick\.com)$/.test(window.location.hostname);
+        if (shortWindow && n > 30) {
+          durationSummary.innerHTML = `Son ~30 sn + sonraki <strong>${label(n - 30)}</strong> kaydedilir • yaklaşık ${label(n - 30)} sürer`;
+        } else {
+          durationSummary.innerHTML = `<strong>Şu andan geriye</strong> son ${label(n)} kopyalanır • <span class="clip-fmt-tag-mp4">MP4 Video</span>`;
+        }
         return;
       }
       const s = parseTimeToSeconds(startInp.value);
@@ -2775,6 +2789,12 @@
   function handleGenericVideoSites() {
     const site = genericSite();
     if (!site) return;
+    // Twitch / Kick: the channel header's "Klip Al" button does the job — no second button
+    // on top of the player (it stays on pages without that header, e.g. clips.twitch.tv)
+    if ((site.name === "twitch" || site.name === "kick") && document.querySelector(".clip-stream-header-wrapper")) {
+      document.querySelectorAll(".clip-generic-wrapper:not(.clip-story-wrapper)").forEach(el => el.remove());
+      return;
+    }
 
     const players = Array.from(document.querySelectorAll(site.players || "video"));
     for (const player of players) {
@@ -2929,9 +2949,9 @@
     try { handleYouTubeShorts(); } catch (e) { console.warn("[KLIPS] YouTube Shorts err:", e); }
     try { handleYouTubeWatch(); } catch (e) { console.warn("[KLIPS] YouTube Watch err:", e); }
     try { handleInstagramDM(); } catch (e) { console.warn("[KLIPS] Instagram DM err:", e); }
+    try { handleStreamHeaderClipButton(); } catch (e) { console.warn("[KLIPS] Stream header err:", e); }
     try { handleGenericVideoSites(); } catch (e) { console.warn("[KLIPS] Generic sites err:", e); }
     try { handleStories(); } catch (e) { console.warn("[KLIPS] Stories err:", e); }
-    try { handleStreamHeaderClipButton(); } catch (e) { console.warn("[KLIPS] Stream header err:", e); }
   }
 
   // Initial delayed scan

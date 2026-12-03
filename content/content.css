@@ -459,12 +459,21 @@
 .clip-stream-header-wrapper {
   order: initial !important;
   align-self: center !important;
+  /* never squeezed by the site's flex row (on Twitch the label spilled out of the button) */
+  flex: 0 0 auto !important;
+  width: max-content !important;
+  min-width: max-content !important;
 }
 /* Size, corners, padding and type are copied from the site's Follow button at runtime */
 .clip-stream-header-wrapper .clip-yt-watch-btn {
   font-family: inherit !important;
   font-weight: 600 !important;
   box-sizing: border-box !important;
+  width: max-content !important;
+  min-width: max-content !important;
+  max-width: none !important;
+  overflow: visible !important;
+  flex: 0 0 auto !important;
 }
 .clip-stream-header-wrapper .clip-yt-watch-label {
   font-size: inherit !important;
