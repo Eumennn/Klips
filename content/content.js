@@ -26,6 +26,18 @@
 
   console.log("⚡ [KLIPS] Universal Video Clipboard active.");
 
+  // KLIPS finds some videos' real file in the page's resource list (LinkedIn, Instagram stories).
+  // The browser keeps only 250 entries by default, which a busy feed fills in seconds — after
+  // that new videos were never listed. Keep more, and drop the oldest when it fills up.
+  if (/(^|\.)(linkedin|instagram)\.com$/.test(window.location.hostname)) {
+    try {
+      performance.setResourceTimingBufferSize(4000);
+      performance.addEventListener("resourcetimingbufferfull", () => {
+        try { performance.clearResourceTimings(); } catch (_) {}
+      });
+    } catch (_) {}
+  }
+
   // SVG Icons (Ultra-sleek modern icons, pure icon design)
   const ICONS = {
     bolt: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>`,
@@ -1547,7 +1559,9 @@
       `border-radius:${radius}px`, "background:linear-gradient(135deg,#3b1046,#9c3f82)", "color:#fff",
       "font:inherit", `font-size:${fontSize}px`, "font-weight:600", "line-height:1", "cursor:pointer",
       "white-space:nowrap", "flex:0 0 auto", "width:max-content", "box-sizing:border-box",
-      "box-shadow:inset 0 1px 0 rgba(255,255,255,.18)", "vertical-align:middle",
+      "box-shadow:inset 0 1px 0 rgba(255,255,255,.18)", "vertical-align:middle", "align-self:center",
+      // above the card-wide "open post" link (Reddit lays one over the whole post in feeds)
+      "position:relative", "z-index:3", "pointer-events:auto",
       isCompanionActive ? "" : "opacity:.45",
     ].filter(Boolean).join(";");
     btn.innerHTML = `<span class="clip-inline-icon" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px">${ICONS.scissors.replace('width="17" height="17"', 'width="15" height="15"')}</span><span>Klip</span>`;
@@ -1556,6 +1570,19 @@
       btn.addEventListener(t, (e) => { e.stopPropagation(); e.stopImmediatePropagation(); }, { capture: true });
     }
     return btn;
+  }
+
+  // Inline Klip pills are handled at the very first moment a click exists (window, capture
+  // phase): Reddit/LinkedIn have their own listeners higher up that would otherwise open the
+  // post before the button's own listener ever ran. composedPath() sees into shadow roots.
+  for (const type of ["click", "auxclick", "pointerup", "mouseup"]) {
+    window.addEventListener(type, (e) => {
+      const btn = e.composedPath && e.composedPath().find(n => n && n.classList && n.classList.contains("clip-inline-action"));
+      if (!btn) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (type === "click" && typeof btn.__klipsAction === "function") btn.__klipsAction();
+    }, true);
   }
 
   /** The child of `row` that contains `el` (or null). */
@@ -1584,12 +1611,16 @@
       while (row && row !== card && !(like && row.contains(like))) row = row.parentElement;
       const item = row && row !== card ? rowChildOf(row, send) : send;
       const btn = makeInlineClipButton({ height: Math.max(28, Math.min(40, Math.round(send.getBoundingClientRect().height) || 32)) });
-      btn.addEventListener("click", (e) => {
-        e.preventDefault(); e.stopPropagation();
+      btn.__klipsAction = () => {
         const url = resolveGenericUrl(site, video);
         console.log("⚡ [KLIPS] linkedin resolved URL:", url);
+        // Only a feed page URL means the video's own file wasn't found (yt-dlp can't read the feed)
+        if (!/licdn\.com|\/(posts|feed\/update)\//.test(url)) {
+          showDynamicIslandMessage("⚠️ LinkedIn videosu bulunamadı. Videoyu birkaç saniye oynatıp tekrar deneyin.");
+          return;
+        }
         triggerCapture(btn, video, "linkedin", url);
-      }, { capture: true });
+      };
       item.insertAdjacentElement("afterend", btn);
     }
   }
@@ -1610,14 +1641,15 @@
         if (share) break;
       }
       if (!share) continue;
-      const btn = makeInlineClipButton({ height: Math.max(28, Math.min(40, Math.round(share.getBoundingClientRect().height) || 32)) });
-      btn.addEventListener("click", (e) => {
-        e.preventDefault(); e.stopPropagation();
+      // same height as Reddit's pill (Share's own button lives in its shadow root)
+      const shareBtn = (share.shadowRoot && share.shadowRoot.querySelector("button")) || share;
+      const btn = makeInlineClipButton({ height: Math.max(28, Math.min(40, Math.round(shareBtn.getBoundingClientRect().height) || 32)) });
+      btn.__klipsAction = () => {
         const video = (player.shadowRoot && player.shadowRoot.querySelector("video")) || post.querySelector("video");
         const url = resolveGenericUrl(site, player);
         console.log("⚡ [KLIPS] reddit resolved URL:", url);
         triggerCapture(btn, video, "reddit", url);
-      }, { capture: true });
+      };
       share.insertAdjacentElement("afterend", btn);
     }
   }
@@ -2877,10 +2909,13 @@
       if (cands.length) break;
     }
     if (cands.length) return cands.sort((a, b) => quality(b) - quality(a))[0];
-    // 2. what the page actually loaded (newest first)
+    // 2. what the page actually loaded (newest first): an MP4 rendition, else an HLS playlist
     try {
-      const entries = performance.getEntriesByType("resource").map(e => e.name).filter(isMp4);
-      if (entries.length) return entries[entries.length - 1].replace(/[?&]range=[^&]*/i, "");
+      const names = performance.getEntriesByType("resource").map(e => e.name);
+      const mp4s = names.filter(isMp4);
+      if (mp4s.length) return mp4s[mp4s.length - 1].replace(/[?&]range=[^&]*/i, "");
+      const hls = names.filter(u => /^https:\/\/[^/]*licdn\.com\/.*\.m3u8(\?|$)/i.test(u));
+      if (hls.length) return hls[0];
     } catch (_) {}
     return null;
   }
