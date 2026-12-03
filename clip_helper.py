@@ -747,10 +747,13 @@ def fit_for_chat(file_path):
         total_kbps = (CHAT_LIMIT_MB * 8192) / duration * 0.92   # 8% headroom for container overhead
         video_kbps = int(max(300, min(5000, total_kbps - audio_kbps)))
         out = os.path.join(os.path.dirname(file_path), f"chat_{os.path.basename(file_path)}")
+        # 60 fps sources (game streams) → 30 fps: half the frames to encode, and plenty for a chat
+        fps_m = re.search(r"(\d+(?:\.\d+)?) fps", probe)
+        fps_filter = ",fps=30" if fps_m and float(fps_m.group(1)) > 31 else ""
         subprocess.run([
             FFMPEG_PATH, "-y", "-i", file_path,
             # long side at most 1280 px, even dimensions
-            "-vf", "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2",
+            "-vf", "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2" + fps_filter,
             "-c:v", "libx264", "-preset", "superfast", "-pix_fmt", "yuv420p",
             "-b:v", f"{video_kbps}k", "-maxrate", f"{int(video_kbps * 1.3)}k", "-bufsize", f"{video_kbps * 2}k",
             "-c:a", "aac", "-b:a", f"{audio_kbps}k",
@@ -1489,7 +1492,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.29",
+                "version": "2.1.30",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # (no clip folder path here: /health is readable by any web page, and the path

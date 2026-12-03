@@ -460,10 +460,17 @@
   order: initial !important;
   align-self: center !important;
 }
+/* Size, corners, padding and type are copied from the site's Follow button at runtime */
 .clip-stream-header-wrapper .clip-yt-watch-btn {
-  height: 38px !important;
   font-family: inherit !important;
   font-weight: 600 !important;
+  box-sizing: border-box !important;
+}
+.clip-stream-header-wrapper .clip-yt-watch-label {
+  font-size: inherit !important;
+  font-weight: inherit !important;
+  font-family: inherit !important;
+  line-height: 1 !important;
 }
 
 .clip-yt-watch-btn,

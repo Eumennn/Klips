@@ -1489,7 +1489,20 @@
         item = item.parentElement;
       }
     }
-    if (existing && existing.nextElementSibling === item) return;
+    // Look like the site's own buttons: copy Follow's size, corners, padding and type
+    const matchSiteButton = (btn) => {
+      const cs = getComputedStyle(follow);
+      for (const prop of ["height", "border-radius", "padding-left", "padding-right", "font-size", "font-weight", "font-family", "line-height", "letter-spacing"]) {
+        const v = cs.getPropertyValue(prop);
+        if (v && v !== "normal" && v !== "auto") btn.style.setProperty(prop, v, "important");
+      }
+      btn.style.setProperty("min-height", cs.height, "important");
+    };
+    if (existing && existing.nextElementSibling === item) {
+      const btn = existing.querySelector(".clip-yt-watch-btn");
+      if (btn && !btn.__klipsStyled) { matchSiteButton(btn); btn.__klipsStyled = true; }
+      return;
+    }
     if (existing) existing.remove();
 
     const btnWrapper = document.createElement("div");
@@ -1509,6 +1522,8 @@
     });
     btnWrapper.appendChild(watchBtn);
     item.insertAdjacentElement("beforebegin", btnWrapper);
+    matchSiteButton(watchBtn);
+    watchBtn.__klipsStyled = true;
   }
 
   function setWatchBtnActive(watchBtn, isActive) {
@@ -1535,6 +1550,16 @@
     if (/(^|\.)(twitch\.tv|kick\.com)$/.test(h)) {
       const parts = window.location.pathname.split("/").filter(Boolean);
       if (parts.length !== 1 || /^(videos|clips|directory|search|settings|following|browse|categories)$/i.test(parts[0])) return false;
+      // The channel's LIVE / CANLI badge. Kick's player reports a fixed length for the live
+      // window, so the video's duration alone said "not live" and the whole broadcast was
+      // downloaded instead of the last seconds.
+      // (matched by its text — class names are generated; only leaf elements, so it stays cheap)
+      const badge = Array.from(document.querySelectorAll("p, span, div"))
+        .some(el => el.childElementCount === 0
+          && /^(live|canlı|canli|en direct|en vivo|ao vivo|live now)$/i.test((el.textContent || "").trim())
+          && el.getBoundingClientRect().width > 0
+          && !el.closest("[data-a-target='chat-scroller'], #chatroom, [class*='chat' i]"));
+      if (badge) return true;
       const d = video ? video.duration : NaN;
       return !video || !isFinite(d) || d > 86400 || d === 0;
     }
