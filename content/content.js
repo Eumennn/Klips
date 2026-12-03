@@ -1585,6 +1585,23 @@
     }, true);
   }
 
+  /**
+   * Line the pill up with its neighbour (Share / Send) by measuring both: rows mix inline and
+   * flex items and baseline rules, so on Reddit's post page it sat a few pixels lower.
+   */
+  function alignWith(btn, neighbour) {
+    const fix = () => {
+      if (!btn.isConnected || !neighbour.isConnected) return;
+      const a = neighbour.getBoundingClientRect(), b = btn.getBoundingClientRect();
+      if (!a.height || !b.height) return;
+      const delta = (a.top + a.height / 2) - (b.top + b.height / 2);
+      if (Math.abs(delta) < 0.5) return;
+      const cur = parseFloat(btn.style.top) || 0;
+      btn.style.top = `${cur + delta}px`;   // position:relative → shifts only the pill
+    };
+    requestAnimationFrame(() => { fix(); setTimeout(fix, 400); });
+  }
+
   /** The child of `row` that contains `el` (or null). */
   function rowChildOf(row, el) {
     let item = el;
@@ -1600,11 +1617,14 @@
     for (const video of document.querySelectorAll("video")) {
       const r = video.getBoundingClientRect();
       if (r.width < 160 || r.height < 120) continue;
-      const card = video.closest(".feed-shared-update-v2, [data-urn*='activity'], [data-id*='activity'], [data-urn*='ugcPost'], article, [role='article']");
+      // 2026 feed: cards are [role=listitem] without URNs; older layouts keep the classes
+      const card = video.closest(".feed-shared-update-v2, [data-urn*='activity'], [data-id*='activity'], [data-urn*='ugcPost'], [role='listitem'], article, [role='article']");
       if (!card || card.querySelector(".clip-inline-action")) continue;
-      const buttons = Array.from(card.querySelectorAll("button")).filter(b => !b.closest("form, .comments-comment-box, [class*='comment-box']"));
+      // Send is an <a aria-label="Gönder"> on the new feed, a <button> on the old one
+      const buttons = Array.from(card.querySelectorAll("button, a[aria-label], [role='button']"))
+        .filter(b => !b.closest("form, .comments-comment-box, [class*='comment-box']") && !b.contains(video));
       const send = buttons.filter(b => /^(gönder|send)\b|\b(gönder|send)$/i.test(label(b)) || /send-privately|send/i.test(b.getAttribute("data-control-name") || "")).pop();
-      const like = buttons.find(b => /beğen|like|react/i.test(label(b)));
+      const like = buttons.find(b => /beğen|like|react|tepki düğmesi/i.test(label(b)));
       if (!send) continue;
       // the action row = the nearest ancestor of Send that also holds Like
       let row = send.parentElement;
@@ -1622,6 +1642,7 @@
         triggerCapture(btn, video, "linkedin", url);
       };
       item.insertAdjacentElement("afterend", btn);
+      alignWith(btn, send);
     }
   }
 
@@ -1651,6 +1672,7 @@
         triggerCapture(btn, video, "reddit", url);
       };
       share.insertAdjacentElement("afterend", btn);
+      alignWith(btn, shareBtn);
     }
   }
 
@@ -2890,6 +2912,12 @@
     const v = el.tagName === "VIDEO" ? el : el.querySelector("video");
     const direct = v && (v.currentSrc || v.src || (v.querySelector("source") || {}).src);
     if (isMp4(direct)) return direct;
+    // 0. the player's own source list, copied by main-world.js (MP4 rendition or dynamic .m3u8)
+    if (v) {
+      try { document.dispatchEvent(new CustomEvent("clip:annotate")); } catch (_) {}
+      const fromPlayer = v.getAttribute("data-clip-src");
+      if (fromPlayer && /^https:\/\/[^/]*licdn\.com\//.test(fromPlayer)) return fromPlayer;
+    }
     // 1. data-sources='[{"src":"https://dms.licdn.com/playlist/vid/…/mp4-720p-30fp-crf28/…","type":"video/mp4"}, …]'
     const cands = [];
     let node = v || el;

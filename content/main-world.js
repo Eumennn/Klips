@@ -19,7 +19,35 @@
   const IS_IG = host.includes("instagram.com");
   const IS_TT = host.includes("tiktok.com");
   const IS_X = host.includes("x.com") || host.includes("twitter.com");
-  if (!IS_IG && !IS_TT && !IS_X) return;
+  const IS_LI = host.includes("linkedin.com");
+  if (!IS_IG && !IS_TT && !IS_X && !IS_LI) return;
+
+  /**
+   * LinkedIn (2026 player): video.js plays a blob: from an inline HLS manifest, but the player's
+   * source list still carries plain MP4 renditions (mp4-720p-…) and a dynamic .m3u8. Those live
+   * on the player object only (page world), so copy the best one to data-clip-src.
+   */
+  function annotateLinkedIn() {
+    for (const v of document.querySelectorAll("video")) {
+      try {
+        const holder = v.closest(".video-js");
+        const player = holder && holder.player;
+        const sources = (player && typeof player.currentSources === "function" && player.currentSources()) || [];
+        const ok = (u) => typeof u === "string" && /^https:\/\/[^/]*licdn\.com\//.test(u);
+        const q = (u) => +((u.match(/\/mp4-(\d+)p/i) || [])[1] || 0);
+        const mp4 = sources.map(s => s && s.src).filter(u => ok(u) && /\/mp4-\d+p/i.test(u))
+          .filter(u => q(u) <= 1080).sort((a, b) => q(b) - q(a))[0];
+        const hls = sources.find(s => s && ok(s.src) && /mpegurl/i.test(s.type || ""));
+        const best = mp4 || (hls && hls.src);
+        if (best) v.setAttribute("data-clip-src", best);
+        else v.removeAttribute("data-clip-src");
+      } catch (_) {}
+    }
+  }
+  if (IS_LI) {
+    document.addEventListener("clip:annotate", annotateLinkedIn);
+    return;
+  }
 
   const IG_CODE = /^[A-Za-z0-9_-]{9,15}$/;
   const TT_ID = /^\d{18,20}$/;
