@@ -813,7 +813,7 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False):
                 out_path
             ]
 
-        subprocess.run(cmd, capture_output=True, check=True, **_SUBPROCESS_FLAGS)
+        run_ffmpeg(cmd, timeout=900)
         if os.path.exists(out_path) and os.path.getsize(out_path) > 1000:
             try:
                 os.remove(file_path)
@@ -853,7 +853,7 @@ def fit_for_chat(file_path):
         # 60 fps sources (game streams) → 30 fps: half the frames to encode, and plenty for a chat
         fps_m = re.search(r"(\d+(?:\.\d+)?) fps", probe)
         fps_filter = ",fps=30" if fps_m and float(fps_m.group(1)) > 31 else ""
-        subprocess.run([
+        run_ffmpeg([
             FFMPEG_PATH, "-y", "-i", file_path,
             # long side at most 1280 px, even dimensions
             "-vf", "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2" + fps_filter,
@@ -861,7 +861,7 @@ def fit_for_chat(file_path):
             "-b:v", f"{video_kbps}k", "-maxrate", f"{int(video_kbps * 1.3)}k", "-bufsize", f"{video_kbps * 2}k",
             "-c:a", "aac", "-b:a", f"{audio_kbps}k",
             "-movflags", "+faststart", out,
-        ], capture_output=True, check=True, **_SUBPROCESS_FLAGS)
+        ], timeout=900)
         if os.path.exists(out) and 15000 < os.path.getsize(out) < os.path.getsize(file_path):
             print(f"⚡ [KLIPS] Shrunk for chat apps: {os.path.getsize(file_path) >> 20} MB -> {os.path.getsize(out) / 1048576:.1f} MB")
             try:
@@ -1267,7 +1267,57 @@ PROGRESS = {}                       # job id -> {"pct": 0-100, "stage": str, "t"
 _progress_local = threading.local()  # the job of the request this thread is serving
 
 
+class ClipCancelled(BaseException):
+    """The user pressed the button again while the clip was being made. A BaseException so the
+    many `except Exception` fallbacks (TikWM, direct stream…) don't swallow it and try again."""
+
+
+CANCELLED = {}                      # job id -> time the extension asked to stop it
+_JOB_PROCS = {}                     # job id -> FFmpeg process running for it (killed on cancel)
+
+
+def cancel_job(job):
+    CANCELLED[job] = time.time()
+    for k in [k for k, t in CANCELLED.items() if time.time() - t > 600]:
+        CANCELLED.pop(k, None)
+    proc = _JOB_PROCS.get(job)
+    if proc and proc.poll() is None:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def check_cancelled():
+    job = getattr(_progress_local, "job", None)
+    if job and job in CANCELLED:
+        raise ClipCancelled()
+
+
+def run_ffmpeg(cmd, timeout):
+    """subprocess.run(cmd, capture_output=True, check=True) that a cancel stops at once."""
+    check_cancelled()
+    job = getattr(_progress_local, "job", None)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **_SUBPROCESS_FLAGS)
+    if job:
+        _JOB_PROCS[job] = proc
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        raise
+    finally:
+        if job:
+            _JOB_PROCS.pop(job, None)
+    check_cancelled()
+    if proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, cmd, out, err)
+    return proc
+
+
 def set_progress(pct, stage=None):
+    check_cancelled()                # every progress step is also a place to stop
     job = getattr(_progress_local, "job", None)
     if not job:
         return
@@ -1353,6 +1403,7 @@ def _record_live_without_ads(stream, headers, seconds, out):
             if init and init_bytes is None:
                 init_bytes = fetch(urllib.parse.urljoin(stream, init))
             for n, dur, title, uri in segs:
+                check_cancelled()
                 if n in seen:
                     continue
                 seen.add(n)
@@ -1387,7 +1438,7 @@ def _record_live_without_ads(stream, headers, seconds, out):
                 f.write("file '" + p.replace("\\", "/").replace("'", "'\\''") + "'\n")
         cmd = [FFMPEG_PATH, "-y", "-f", "concat", "-safe", "0", "-i", listfile,
                "-t", str(seconds), "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", out]
-        subprocess.run(cmd, capture_output=True, check=True, timeout=120, **_SUBPROCESS_FLAGS)
+        run_ffmpeg(cmd, timeout=120)
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -1469,7 +1520,7 @@ def clip_live(page_url, seconds, cookies_text=None, max_height=720):
         cmd += ["-map", "0:v:0", "-map", "1:a:0"]
     cmd += ["-t", str(seconds), "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", out]
     print(f"⚡ [KLIPS] Live clip: last {seconds}s ({back} segments of ~{target:.0f}s)")
-    subprocess.run(cmd, capture_output=True, check=True, timeout=seconds + 120, **_SUBPROCESS_FLAGS)
+    run_ffmpeg(cmd, timeout=seconds + 120)
     set_progress(80, "convert")
     if not os.path.exists(out) or os.path.getsize(out) < 15000:
         raise RuntimeError("Canlı yayından klip alınamadı")
@@ -1766,7 +1817,7 @@ def resolve_clip_path(path):
 EXTENSION_LAST_SEEN = None
 EXTENSION_VERSION = None
 
-PRIVILEGED_PATHS = {"/clip", "/copy", "/open_file", "/open_folder", "/open_wizard", "/clean"}
+PRIVILEGED_PATHS = {"/clip", "/cancel", "/copy", "/open_file", "/open_folder", "/open_wizard", "/clean"}
 
 
 def is_trusted_origin(origin):
@@ -1849,7 +1900,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.40",
+                "version": "2.1.41",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"
@@ -1870,6 +1921,19 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(json.dumps({"pct": info["pct"], "stage": info["stage"]}).encode())
+            return
+
+        if parsed.path == "/cancel":
+            # Second press on a busy button: stop that clip (download, recording or FFmpeg)
+            job = urllib.parse.parse_qs(parsed.query).get("job", [""])[0]
+            ok = bool(re.fullmatch(r"[a-z0-9]{6,32}", job))
+            if ok:
+                cancel_job(job)
+            self.send_response(200 if ok else 400)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"success": ok}).encode())
             return
 
         if parsed.path == "/open_folder":
@@ -1950,7 +2014,10 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             audio_src = query.get("audio_src", [None])[0]
             job = query.get("job", [None])[0]
             _progress_local.job = job if job and re.fullmatch(r"[a-z0-9]{6,32}", job) else None
-            set_progress(3, "start")
+            try:
+                set_progress(3, "start")
+            except ClipCancelled:
+                pass            # cancelled before it started: caught again at the first real step
             cookies_text = None
             cookies_b64 = query.get("cookies", [None])[0]
             if cookies_b64:
@@ -1972,15 +2039,29 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             max_height = int(mh) if mh.isdigit() and int(mh) in (240, 360, 480, 720, 1080) else None
 
             live_seconds = query.get("live_seconds", [None])[0]
-            if live_seconds and live_seconds.isdigit() and 5 <= int(live_seconds) <= 300 and url:
-                try:
-                    res = clip_live(url, int(live_seconds), cookies_text, max_height=max_height or 720)
-                except Exception as e:
-                    print(f"⚠️ [KLIPS] Live clip failed: {e}")
-                    msg = TWITCH_AD_MESSAGE if str(e) == TWITCH_AD_MESSAGE else "Canlı yayından klip alınamadı. Yayın açık mı? Biraz sonra tekrar deneyin."
-                    res = {"error": "feed_url", "message": msg}
-            else:
-                res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080)
+            try:
+                if live_seconds and live_seconds.isdigit() and 5 <= int(live_seconds) <= 300 and url:
+                    try:
+                        res = clip_live(url, int(live_seconds), cookies_text, max_height=max_height or 720)
+                    except Exception as e:
+                        print(f"⚠️ [KLIPS] Live clip failed: {e}")
+                        msg = TWITCH_AD_MESSAGE if str(e) == TWITCH_AD_MESSAGE else "Canlı yayından klip alınamadı. Yayın açık mı? Biraz sonra tekrar deneyin."
+                        res = {"error": "feed_url", "message": msg}
+                else:
+                    res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080)
+                saved_path = None
+                if res and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
+                    set_progress(90, "finish")
+                    saved_path = fit_for_chat(res["path"])
+                    set_progress(97, "clipboard")   # last stop: a cancelled clip never reaches the clipboard
+            except ClipCancelled:
+                print("⏹️ [KLIPS] Clip cancelled by the user")
+                self.send_response(200)
+                self.send_cors_headers()
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"success": False, "cancelled": True, "error": "İptal edildi"}).encode())
+                return
 
             if isinstance(res, dict) and res.get("error") == "feed_url":
                 self.send_response(200)
@@ -1990,10 +2071,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(json.dumps({"success": False, "error": res["message"]}).encode())
                 return
 
-            if res and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
-                set_progress(90, "finish")
-                saved_path = fit_for_chat(res["path"])
-                set_progress(97, "clipboard")
+            if saved_path:
                 if _progress_local.job:
                     PROGRESS[_progress_local.job] = {"pct": 100, "stage": "done", "t": time.time()}
                 filename = os.path.basename(saved_path)

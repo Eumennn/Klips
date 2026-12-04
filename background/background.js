@@ -560,6 +560,8 @@ async function saveToHistory(clipItem) {
   }
 }
 
+const cancelledJobs = new Set();   // job ids the user cancelled with a second press
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === "HELPER_HEALTH") {
     getHelperHealth().then(sendResponse, () => sendResponse(null));
@@ -577,6 +579,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender.tab ? sender.tab.id : null;
     resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, message.maxHeight)
       .then(async (result) => {
+        if (message.jobId && cancelledJobs.has(String(message.jobId))) {
+          sendResponse({ success: false, cancelled: true, error: "İptal edildi" });
+          return;
+        }
         if (result && result.success) {
           await saveToHistory({
             videoUrl: result.videoUrl,
@@ -596,6 +602,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         console.error("resolveVideo error:", err);
         sendResponse({ success: false, error: err.message || "İşlem sırasında hata oluştu." });
       });
+    return true;
+  }
+
+  if (message.action === "CANCEL_JOB") {
+    // Second press on a busy button: the helper stops that clip, and whatever it still returns
+    // (or a fallback finds) is dropped — no clipboard, no history entry
+    const job = String(message.jobId || "");
+    if (!/^[a-z0-9]{6,32}$/.test(job)) { sendResponse({ success: false }); return false; }
+    cancelledJobs.add(job);
+    setTimeout(() => cancelledJobs.delete(job), 10 * 60 * 1000);
+    fetch(`${HELPER_URL}/cancel?job=${job}`, { headers: KLIPS_HEADERS, signal: AbortSignal.timeout(3000) })
+      .then(r => sendResponse({ success: r.ok }), () => sendResponse({ success: false }));
     return true;
   }
 

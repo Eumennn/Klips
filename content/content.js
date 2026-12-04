@@ -1802,6 +1802,9 @@
     const existingFlyout = document.querySelector(".clip-yt-flyout-panel");
     const watchBtn = btnWrapper.querySelector(".clip-yt-watch-btn");
 
+    // Klip Al pressed while its clip is still being made: cancel it instead of opening the panel
+    if (cancelCapture(btnWrapper)) return;
+
     if (existingFlyout) {
       if (existingFlyout.__clip_cleanup) existingFlyout.__clip_cleanup();
       else existingFlyout.remove();
@@ -2680,7 +2683,11 @@
 
     const hasTimeRange = startTime !== undefined && startTime !== null && endTime !== undefined && endTime !== null;
 
-    if (targetWrapper.getAttribute("data-loading") === "true") return;
+    // Pressed again while it's working: that's the way out — cancel this clip
+    if (targetWrapper.getAttribute("data-loading") === "true") {
+      cancelCapture(targetWrapper);
+      return;
+    }
     targetWrapper.setAttribute("data-loading", "true");
 
     const circle = targetWrapper.querySelector(".clip-shorts-action-circle, .clip-tiktok-action-circle, .clip-action-circle, .clip-x-action-circle, .clip-dm-action-circle, .clip-inline-icon");
@@ -2703,6 +2710,22 @@
     };
     setRing(4);
     let lastPct = 4;
+    let cancelled = false;
+    const startedAt = Date.now();
+    if (ringHost) ringHost.title = "İptal etmek için tekrar tıkla";
+    targetWrapper.__klipsCancel = () => {
+      // the same tap often arrives as pointerup + click: ignore the echo of the press that started it
+      if (Date.now() - startedAt < 700) return false;
+      cancelled = true;
+      clearTimeout(safetyTimeout);
+      clearInterval(progressTimer);
+      targetWrapper.removeAttribute("data-loading");
+      targetWrapper.__klipsCancel = null;
+      resetButtonState(targetWrapper);
+      try { chrome.runtime.sendMessage({ action: "CANCEL_JOB", jobId }, () => void chrome.runtime.lastError); } catch (_) {}
+      showDynamicIslandMessage("⏹️ İptal edildi");
+      return true;
+    };
     const progressTimer = setInterval(() => {
       if (targetWrapper.getAttribute("data-loading") !== "true") { clearInterval(progressTimer); return; }
       try {
@@ -2760,6 +2783,8 @@
           format: mediaFormat || "mp4"
         },
         async (response) => {
+          if (cancelled) { void chrome.runtime.lastError; return; }   // user cancelled: drop the result
+          targetWrapper.__klipsCancel = null;
           clearTimeout(safetyTimeout);
           clearInterval(progressTimer);
           if (response && response.success) setRing(100);
@@ -2823,6 +2848,14 @@
       resetButtonState(targetWrapper);
       showDynamicIslandMessage("⚠️ Eklenti güncellendi. Sayfayı yenileyip tekrar deneyin.");
     }
+  }
+
+  /** Cancel the clip this button is making. True if there was one to cancel (or it was the
+   *  same tap that started it, which must not start the panel / another clip either). */
+  function cancelCapture(targetWrapper) {
+    if (!targetWrapper || targetWrapper.getAttribute("data-loading") !== "true") return false;
+    if (typeof targetWrapper.__klipsCancel === "function") targetWrapper.__klipsCancel();
+    return true;
   }
 
   function resetButtonState(targetWrapper) {
