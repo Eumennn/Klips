@@ -7,8 +7,111 @@ Always produces H.264/AAC with +faststart for instant WhatsApp, Discord & Telegr
 
 import os
 import sys
+import json
 import shutil
+import hashlib
+import importlib.abc
+import importlib.machinery
 import encodings.idna  # Required by http.server -> socket.getfqdn() in PyInstaller builds
+
+
+# ── yt-dlp updates ──────────────────────────────────────────────────────────────────────────
+# Sites (YouTube above all) break yt-dlp every few weeks, but the helper exe is rebuilt rarely
+# (a new unsigned exe has to earn Smart App Control / SmartScreen reputation again). So the
+# helper keeps yt-dlp's official pure-Python release (a zip) next to it and loads that instead
+# of the bundled copy once it has passed a self-test. See check_ytdlp_update().
+def _klips_data_dir():
+    if sys.platform.startswith("win"):
+        return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "KLIPS")
+    if sys.platform == "darwin":
+        return os.path.expanduser("~/Library/Application Support/KLIPS")
+    return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "KLIPS")
+
+
+YTDLP_UPDATE_DIR = os.path.join(_klips_data_dir(), "yt-dlp-update")
+YTDLP_UPDATE_ZIP = os.path.join(YTDLP_UPDATE_DIR, "yt-dlp.zip")
+YTDLP_UPDATE_STATE = os.path.join(YTDLP_UPDATE_DIR, "state.json")
+YTDLP_ACTIVE_ZIP = None
+
+
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _ytdlp_update_state():
+    try:
+        with open(YTDLP_UPDATE_STATE, encoding="utf-8") as f:
+            st = json.load(f)
+        return st if isinstance(st, dict) else {}
+    except Exception:
+        return {}
+
+
+class _YtDlpZipFinder(importlib.abc.MetaPathFinder):
+    """Serve yt_dlp and its submodules from the updated zip, ahead of the frozen bundle
+    (PyInstaller's own finder would otherwise win, whatever the order of sys.path)."""
+
+    def __init__(self, zip_path):
+        self.zip_path = zip_path
+
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname != "yt_dlp" and not fullname.startswith("yt_dlp."):
+            return None
+        if fullname == "yt_dlp":
+            search = [self.zip_path]
+        else:
+            parent = sys.modules.get(fullname.rpartition(".")[0])
+            search = [p for p in (getattr(parent, "__path__", None) or []) if str(p).startswith(self.zip_path)]
+            if not search:
+                return None
+        return importlib.machinery.PathFinder.find_spec(fullname, search)
+
+
+def _activate_ytdlp_zip(zip_path):
+    """Switch the yt_dlp package to `zip_path` (None = the bundled copy). Callers make sure no
+    download is running (they hold _YTDLP_LOCK once the server is up)."""
+    global YTDLP_ACTIVE_ZIP
+    sys.meta_path[:] = [f for f in sys.meta_path if not isinstance(f, _YtDlpZipFinder)]
+    for name in [m for m in sys.modules if m == "yt_dlp" or m.startswith("yt_dlp.")]:
+        sys.modules.pop(name, None)
+    if zip_path:
+        sys.meta_path.insert(0, _YtDlpZipFinder(zip_path))
+    YTDLP_ACTIVE_ZIP = zip_path
+
+
+if os.environ.get("KLIPS_YTDLP_CANDIDATE"):
+    _activate_ytdlp_zip(os.environ["KLIPS_YTDLP_CANDIDATE"])     # self-test of a new download
+elif not os.environ.get("KLIPS_NO_YTDLP_UPDATE"):
+    try:
+        _st = _ytdlp_update_state()
+        if _st.get("good") and os.path.isfile(YTDLP_UPDATE_ZIP) and _sha256_file(YTDLP_UPDATE_ZIP) == _st.get("sha256"):
+            _activate_ytdlp_zip(YTDLP_UPDATE_ZIP)
+    except Exception:
+        pass
+
+if len(sys.argv) >= 3 and sys.argv[1] == "--yt-dlp-selftest":
+    # Import what a clip needs and write the result to a file (windowed builds have no stdout)
+    try:
+        import yt_dlp
+        from yt_dlp.extractor import gen_extractor_classes
+        import yt_dlp.postprocessor  # noqa: F401
+        _n = len(list(gen_extractor_classes()))
+        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True}):
+            pass
+        _res = {"version": yt_dlp.version.__version__, "file": os.path.abspath(yt_dlp.__file__), "extractors": _n}
+        _code = 0
+    except BaseException as e:   # noqa: BLE001 — anything at all means "don't use this build"
+        _res, _code = {"error": repr(e)[:500]}, 1
+    try:
+        with open(sys.argv[2], "w", encoding="utf-8") as f:
+            json.dump(_res, f)
+    except Exception:
+        _code = 1
+    sys.exit(_code)
 
 if len(sys.argv) >= 2 and sys.argv[1] == "--yt-dlp":
     try:
@@ -1032,6 +1135,132 @@ def get_ytdlp_cmd():
 
 _YTDLP_LOCK = threading.Lock()
 
+YTDLP_RELEASE_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"
+YTDLP_MAX_BYTES = 60 * 1024 * 1024
+YTDLP_CHECK_EVERY = 12 * 3600
+
+
+def _write_ytdlp_state(state):
+    os.makedirs(YTDLP_UPDATE_DIR, exist_ok=True)
+    tmp = YTDLP_UPDATE_STATE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    os.replace(tmp, YTDLP_UPDATE_STATE)
+
+
+def _selftest_cmd(result_file):
+    """This helper itself (exe or script), in self-test mode."""
+    if IS_FROZEN:
+        return [sys.executable, "--yt-dlp-selftest", result_file]
+    return [sys.executable, os.path.abspath(__file__), "--yt-dlp-selftest", result_file]
+
+
+def check_ytdlp_update():
+    """Install yt-dlp's newest official release if there is one. Returns a short status string.
+
+    1. Read SHA2-256SUMS of yt-dlp's latest GitHub release and take the hash of `yt-dlp`, its
+       platform-independent zip (pure Python; the helper's own Python runs it — no new exe).
+    2. Same hash as last time (installed, or rejected before) → nothing to do.
+    3. Download it, check it matches the published hash.
+    4. Self-test in a separate process: import yt-dlp from the zip, load every extractor and the
+       post-processors. Only a pass replaces the active copy; a failure is remembered and the
+       current copy stays.
+    5. Switch over between downloads (under _YTDLP_LOCK), no restart needed."""
+    if os.environ.get("KLIPS_NO_YTDLP_UPDATE"):
+        return "disabled"
+    headers = {"User-Agent": "KLIPS-Helper"}
+    with urllib.request.urlopen(urllib.request.Request(YTDLP_RELEASE_URL + "SHA2-256SUMS", headers=headers), timeout=20) as r:
+        sums = r.read(1 << 20).decode("utf-8", "replace")
+    want = None
+    for line in sums.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].lstrip("*") == "yt-dlp" and re.fullmatch(r"[0-9a-fA-F]{64}", parts[0]):
+            want = parts[0].lower()
+    if not want:
+        return "no checksum"
+    state = _ytdlp_update_state()
+    if state.get("sha256") == want:
+        return "current" if state.get("good") else "disabled after a runtime failure"
+    if state.get("rejected") == want:
+        return "rejected before"
+
+    os.makedirs(YTDLP_UPDATE_DIR, exist_ok=True)
+    part = YTDLP_UPDATE_ZIP + ".part"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(YTDLP_RELEASE_URL + "yt-dlp", headers=headers), timeout=60) as r, open(part, "wb") as out:
+            total = 0
+            while chunk := r.read(1 << 16):
+                total += len(chunk)
+                if total > YTDLP_MAX_BYTES:
+                    raise ValueError("yt-dlp download too large")
+                out.write(chunk)
+        if _sha256_file(part) != want:
+            raise ValueError("checksum mismatch")
+
+        result_file = os.path.join(YTDLP_UPDATE_DIR, "selftest.json")
+        try:
+            os.remove(result_file)
+        except OSError:
+            pass
+        env = dict(os.environ, KLIPS_YTDLP_CANDIDATE=os.path.abspath(part))
+        env.pop("KLIPS_NO_YTDLP_UPDATE", None)
+        subprocess.run(_selftest_cmd(result_file), env=env, timeout=180, capture_output=True, **_SUBPROCESS_FLAGS)
+        try:
+            with open(result_file, encoding="utf-8") as f:
+                res = json.load(f)
+        except Exception:
+            res = {"error": "self-test wrote no result"}
+        loaded_from_zip = os.path.normcase(str(res.get("file", ""))).startswith(os.path.normcase(os.path.abspath(part)))
+        if not res.get("version") or not loaded_from_zip or (res.get("extractors") or 0) < 100:
+            # remember the rejected release separately: the installed good copy stays in use
+            _write_ytdlp_state({**state, "rejected": want, "error": res.get("error") or "self-test failed", "t": time.time()})
+            return "rejected: " + str(res.get("error") or "self-test failed")[:120]
+
+        with _YTDLP_LOCK:   # never swap in the middle of a download
+            os.replace(part, YTDLP_UPDATE_ZIP)
+            _write_ytdlp_state({"sha256": want, "good": True, "version": res["version"], "t": time.time()})
+            _activate_ytdlp_zip(YTDLP_UPDATE_ZIP)
+        return "updated to " + res["version"]
+    finally:
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+
+
+def _import_ytdlp():
+    """yt_dlp — the updated copy if it imports, else the bundled one."""
+    try:
+        import yt_dlp
+        return yt_dlp
+    except ImportError as e:
+        if not YTDLP_ACTIVE_ZIP:
+            raise
+        disable_ytdlp_update(e)
+        import yt_dlp
+        return yt_dlp
+
+
+def disable_ytdlp_update(reason):
+    """The updated yt-dlp failed at runtime (e.g. it needs a module the bundle lacks): go back
+    to the bundled copy and don't load this release again."""
+    print(f"⚠️ [KLIPS] Updated yt-dlp disabled: {reason}")
+    try:
+        _write_ytdlp_state({**_ytdlp_update_state(), "good": False, "error": str(reason)[:300], "t": time.time()})
+    except Exception:
+        pass
+    _activate_ytdlp_zip(None)
+
+
+def ytdlp_update_loop():
+    time.sleep(90)            # let startup and the first clips finish first
+    while True:
+        try:
+            print(f"⚡ [KLIPS] yt-dlp update check: {check_ytdlp_update()}")
+        except Exception as e:
+            print(f"⚠️ [KLIPS] yt-dlp update check failed: {e}")
+        time.sleep(YTDLP_CHECK_EVERY)
+
 
 # ---------- Progress of the clip being made (the extension's button ring shows it) ----------
 PROGRESS = {}                       # job id -> {"pct": 0-100, "stage": str, "t": time}
@@ -1068,7 +1297,7 @@ def clip_live(page_url, seconds, cookies_text=None):
     record the whole broadcast, so instead: get the stream's HLS playlist from yt-dlp, then let
     FFmpeg start a few segments before the live edge and copy `seconds` of it (no re-encode)."""
     import math
-    import yt_dlp
+    yt_dlp = _import_ytdlp()
     set_progress(5, "live")
     # YouTube live serves picture and sound as separate HLS streams; Twitch/Kick as one
     opts = {"quiet": True, "skip_download": True, "noplaylist": True,
@@ -1147,7 +1376,7 @@ def run_ytdlp(args):
     main reason copying felt slow. Falls back to a subprocess only if yt_dlp can't be imported.
     """
     try:
-        import yt_dlp
+        yt_dlp = _import_ytdlp()
     except ImportError:
         yt_dlp = None
 
@@ -1165,8 +1394,17 @@ def run_ytdlp(args):
         # TikWM / X / direct-stream fallbacks run, exactly as with the old subprocess path.
         opts["ignoreerrors"] = False
         with _YTDLP_LOCK:
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                ydl.download(parsed.urls)
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    ydl.download(parsed.urls)
+            except ImportError as e:
+                # an updated yt-dlp that needs something the bundle lacks: bundled copy, once
+                if not YTDLP_ACTIVE_ZIP:
+                    raise
+                disable_ytdlp_update(e)
+                import yt_dlp as bundled
+                with bundled.YoutubeDL(dict(opts)) as ydl:
+                    ydl.download(parsed.urls)
         for cand in reversed(captured):
             if cand and os.path.exists(cand):
                 return cand
@@ -1498,9 +1736,11 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.35",
+                "version": "2.1.36",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
+                # which yt-dlp clips use: an installed update's version, or "bundled"
+                "yt_dlp": (_ytdlp_update_state().get("version") if YTDLP_ACTIVE_ZIP else None) or "bundled",
                 # (no clip folder path here: /health is readable by any web page, and the path
                 #  contains the Windows/macOS user name)
                 "extension_connected": EXTENSION_LAST_SEEN is not None,
@@ -1824,6 +2064,7 @@ def main():
     cleanup_temp_files()
     cleaner_thread = threading.Thread(target=periodic_cleanup_loop, daemon=True)
     cleaner_thread.start()
+    threading.Thread(target=ytdlp_update_loop, daemon=True).start()
 
     from http.server import ThreadingHTTPServer
     ThreadingHTTPServer.allow_reuse_address = True

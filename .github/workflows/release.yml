@@ -163,6 +163,24 @@ jobs:
           if (-not $r.success) { throw "clip failed" }
           Stop-Process -Id $p.Id -Force
 
+      - name: yt-dlp self-update — the packaged helper loads yt-dlp's latest release zip
+        shell: pwsh
+        run: |
+          $helper = (Get-Item build_stage/payload/KLIPSHelper.exe).FullName
+          New-Item -ItemType Directory -Force ytu | Out-Null
+          $sums = (Invoke-WebRequest https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS -UseBasicParsing).Content
+          $want = ($sums -split "`n" | Where-Object { ($_ -split '\s+')[1] -eq 'yt-dlp' } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
+          Invoke-WebRequest https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -OutFile ytu/yt-dlp.zip
+          $got = (Get-FileHash ytu/yt-dlp.zip -Algorithm SHA256).Hash.ToLower()
+          if ($got -ne $want) { "::error::yt-dlp checksum mismatch"; throw "checksum" }
+          $env:KLIPS_YTDLP_CANDIDATE = (Resolve-Path ytu/yt-dlp.zip).Path
+          Start-Process -FilePath $helper -ArgumentList "--yt-dlp-selftest", "$PWD\ytu\result.json" -Wait -NoNewWindow
+          $res = Get-Content ytu/result.json -Raw | ConvertFrom-Json
+          "self-test: $($res | ConvertTo-Json -Compress)"
+          if (-not $res.version -or -not $res.file.StartsWith($env:KLIPS_YTDLP_CANDIDATE, [StringComparison]::OrdinalIgnoreCase)) {
+            "::error::packaged helper could not load yt-dlp from the release zip: $($res.error)"; throw "self-update broken"
+          }
+
       - name: Package for the one-line installer (KLIPS-Windows-x64.zip)
         shell: pwsh
         run: |

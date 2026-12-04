@@ -20,7 +20,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.35"
+APP_VERSION = "2.1.36"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
@@ -476,6 +476,7 @@ rm -f "{LAUNCH_AGENT_PLIST}"
 pkill -f KLIPSHelper 2>/dev/null
 [ -L "$HOME/Desktop/KLIPS" ] && rm -f "$HOME/Desktop/KLIPS"
 rm -f "{state_file_path()}"
+rm -rf "$HOME/Library/Application Support/KLIPS/yt-dlp-update"
 rm -rf "{target_dir}"
 open "https://eumennn.github.io/Klips/?uninstalled=1&v={APP_VERSION}"
 echo "KLIPS has been removed."
@@ -868,6 +869,12 @@ class InstallerAPI:
         remove_uninstaller_windows()
         remove_install_state()
         migrate_legacy_install()
+        # yt-dlp updates the helper downloaded (kept outside custom install folders)
+        if IS_WINDOWS:
+            upd = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~\\AppData\\Local"), "KLIPS", "yt-dlp-update")
+        else:
+            upd = os.path.expanduser("~/Library/Application Support/KLIPS/yt-dlp-update")
+        shutil.rmtree(upd, ignore_errors=True)
 
         if target_dir and looks_like_clip_dir(target_dir) and os.path.basename(os.path.normpath(target_dir)).lower() not in ("klips", "clip"):
             # Legacy installs (≤2.1.5) could live directly in a user folder such as Downloads.
