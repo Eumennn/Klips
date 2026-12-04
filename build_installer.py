@@ -10,6 +10,7 @@ KLIPS Installer Builder (Windows & macOS)
 import os
 import sys
 import json
+import time
 import shutil
 import tarfile
 import platform
@@ -176,13 +177,18 @@ def build_setup():
                 "If you use KLIPS Setup instead and macOS blocks it: right-click KLIPS Setup > Open,\n"
                 "or System Settings > Privacy & Security > Open Anyway.\n"
             )
-        run([
-            "hdiutil", "create",
-            "-volname", "KLIPS",
-            "-srcfolder", dmg_stage,
-            "-ov", "-format", "UDZO",
-            dmg_path,
-        ])
+        # GitHub's macOS runners intermittently fail with "hdiutil: create failed - Resource busy"
+        # (Spotlight/XProtect still holding the fresh bundle): wait and retry a few times.
+        hdiutil = ["hdiutil", "create", "-volname", "KLIPS", "-srcfolder", dmg_stage, "-ov", "-format", "UDZO", dmg_path]
+        for attempt in range(1, 6):
+            try:
+                run(hdiutil)
+                break
+            except subprocess.CalledProcessError:
+                if attempt == 5:
+                    raise
+                print(f"hdiutil failed (attempt {attempt}/5), retrying in {attempt * 5}s…", flush=True)
+                time.sleep(attempt * 5)
         shutil.rmtree(app_bundle, ignore_errors=True)
         print(f"Built macOS DMG: {dmg_path}")
 
