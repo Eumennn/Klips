@@ -2723,7 +2723,7 @@
       targetWrapper.__klipsCancel = null;
       resetButtonState(targetWrapper);
       try { chrome.runtime.sendMessage({ action: "CANCEL_JOB", jobId }, () => void chrome.runtime.lastError); } catch (_) {}
-      showDynamicIslandMessage("⏹️ İptal edildi");
+      showDynamicIslandMessage("İptal edildi", { info: true });
       return true;
     };
     const progressTimer = setInterval(() => {
@@ -3070,16 +3070,18 @@
     }
   }
 
-  function showDynamicIslandMessage(message) {
+  function showDynamicIslandMessage(message, { info = false } = {}) {
     const existing = document.querySelector(".clip-portal-capsule");
     if (existing) existing.remove();
 
     const capsule = document.createElement("div");
     capsule.className = "clip-portal-capsule";
-    capsule.classList.add("clip-capsule-error");
-    capsule.setAttribute("role", "alert");
+    capsule.classList.add(info ? "clip-capsule-info" : "clip-capsule-error");
+    capsule.setAttribute("role", info ? "status" : "alert");
+    // info: a drawn icon (an emoji like ⏹️ renders as a blue box on Windows) and neutral colours
+    const infoIcon = info ? `<svg class="clip-island-info-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>` : "";
     capsule.innerHTML = `
-      <span class="clip-island-status clip-island-error"><span class="clip-island-msg"></span></span>
+      <span class="clip-island-status ${info ? "clip-island-info" : "clip-island-error"}">${infoIcon}<span class="clip-island-msg"></span></span>
       <span class="clip-island-divider"></span>
       <button class="clip-portal-icon-btn clip-portal-close-btn" title="Kapat" aria-label="Kapat">${ICONS.close}</button>
     `;
