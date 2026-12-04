@@ -1797,6 +1797,16 @@
         <button class="clip-flyout-close" type="button" title="Kapat">✕</button>
       </div>
 
+      <div class="clip-range" id="clip-range" hidden>
+        <div class="clip-range-track" title="Kolları sürükleyerek aralığı seç, ortadan tutup kaydır">
+          <div class="clip-range-sel"></div>
+          <div class="clip-range-playhead"></div>
+          <div class="clip-range-handle" data-h="s" role="slider" aria-label="Başlangıç" tabindex="0"></div>
+          <div class="clip-range-handle" data-h="e" role="slider" aria-label="Bitiş" tabindex="0"></div>
+        </div>
+        <div class="clip-range-scale"><span class="clip-range-a"></span><span class="clip-range-b"></span></div>
+      </div>
+
       <div class="clip-flyout-main-row">
         <div class="clip-time-pill-group">
           <span class="clip-time-tag">BAŞLANGIÇ</span>
@@ -1929,8 +1939,9 @@
       }
       if (videoEl && curTimeDisplay && !isLive) {
         curTimeDisplay.textContent = formatTime(videoEl.currentTime || 0);
+        if (!drag) renderRange();      // moving playhead
       }
-    }, 500);
+    }, 250);
 
     // Preset Buttons
     presetPills.forEach(pill => {
@@ -1944,6 +1955,7 @@
         startInp.value = formatTime(s);
         endInp.value = formatTime(e);
         updateSummary();
+        syncRange();
       });
     });
 
@@ -1953,6 +1965,7 @@
       const cur = videoEl ? (videoEl.currentTime || 0) : 0;
       startInp.value = formatTime(cur);
       updateSummary();
+      syncRange();
     });
 
     flyout.querySelector("#clip-snap-end").addEventListener("click", () => {
@@ -1960,6 +1973,7 @@
       const cur = videoEl ? (videoEl.currentTime || 0) : 0;
       endInp.value = formatTime(cur);
       updateSummary();
+      syncRange();
     });
 
     // Timer-style inputs: the colon can't be lost, so the minutes never turn into seconds
@@ -1973,11 +1987,127 @@
         }
         presetPills.forEach(p => p.classList.remove("active"));
         updateSummary();
+        renderRange();
       });
       // 00:75 → 01:15 once the user leaves the field
-      inp.addEventListener("blur", () => { inp.value = formatTime(parseTimeToSeconds(inp.value)); updateSummary(); });
+      inp.addEventListener("blur", () => { inp.value = formatTime(parseTimeToSeconds(inp.value)); updateSummary(); syncRange(); });
       inp.addEventListener("focus", () => inp.select());
     }
+
+    // ── Range timeline: drag either handle (or the selection itself) to pick the clip ──
+    // The track shows a zoomed window around the selection (a 30 s clip in a 24 min video
+    // would otherwise be a sliver); it re-centres when a drag ends.
+    const range = flyout.querySelector("#clip-range");
+    const track = range.querySelector(".clip-range-track");
+    const selEl = range.querySelector(".clip-range-sel");
+    const playEl = range.querySelector(".clip-range-playhead");
+    const handleS = range.querySelector('[data-h="s"]');
+    const handleE = range.querySelector('[data-h="e"]');
+    const scaleA = range.querySelector(".clip-range-a");
+    const scaleB = range.querySelector(".clip-range-b");
+    const videoDuration = () => (videoEl && isFinite(videoEl.duration) && videoEl.duration > 1 ? videoEl.duration : 0);
+    let win = { a: 0, b: 1 };
+    let drag = null;
+
+    function fitWindow() {
+      const D = videoDuration();
+      if (!D) return;
+      const s = parseTimeToSeconds(startInp.value), e = parseTimeToSeconds(endInp.value);
+      const span = Math.min(D, Math.max(90, (Math.max(1, e - s)) * 3));
+      const a = Math.max(0, Math.min(D - span, (s + e) / 2 - span / 2));
+      win = { a, b: a + span };
+    }
+    function pct(t) { return ((t - win.a) / (win.b - win.a)) * 100; }
+    function renderRange() {
+      const D = videoDuration();
+      range.hidden = isLive || !D;
+      if (range.hidden) return;
+      const s = Math.max(win.a, Math.min(win.b, parseTimeToSeconds(startInp.value)));
+      const e = Math.max(win.a, Math.min(win.b, parseTimeToSeconds(endInp.value)));
+      handleS.style.left = `${pct(s)}%`;
+      handleE.style.left = `${pct(e)}%`;
+      selEl.style.left = `${pct(s)}%`;
+      selEl.style.width = `${Math.max(0, pct(e) - pct(s))}%`;
+      const cur = videoEl ? videoEl.currentTime || 0 : 0;
+      playEl.style.display = cur >= win.a && cur <= win.b ? "" : "none";
+      playEl.style.left = `${pct(cur)}%`;
+      scaleA.textContent = formatTime(win.a);
+      scaleB.textContent = formatTime(win.b);
+      handleS.setAttribute("aria-valuetext", startInp.value);
+      handleE.setAttribute("aria-valuetext", endInp.value);
+    }
+    function syncRange() { fitWindow(); renderRange(); }
+
+    function timeAt(clientX) {
+      const r = track.getBoundingClientRect();
+      const t = win.a + ((clientX - r.left) / r.width) * (win.b - win.a);
+      return Math.max(0, Math.min(videoDuration(), t));
+    }
+    function setRange(s, e) {
+      s = Math.max(0, Math.round(s));
+      e = Math.min(Math.round(e), Math.floor(videoDuration()) || Math.round(e));
+      startInp.value = formatTime(s);
+      endInp.value = formatTime(e);
+      presetPills.forEach(p => p.classList.remove("active"));
+      updateSummary();
+      renderRange();
+    }
+    function dragTo(clientX) {
+      const t = timeAt(clientX);
+      let s = parseTimeToSeconds(startInp.value), e = parseTimeToSeconds(endInp.value);
+      if (drag.mode === "s") s = Math.max(Math.min(t, e - 1), e - 600);
+      else if (drag.mode === "e") e = Math.min(Math.max(t, s + 1), s + 600);
+      else {
+        const len = drag.e0 - drag.s0;
+        s = Math.max(0, Math.min(videoDuration() - len, drag.s0 + (t - drag.t0)));
+        e = s + len;
+      }
+      setRange(s, e);
+    }
+    track.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const t = timeAt(ev.clientX);
+      const s = parseTimeToSeconds(startInp.value), e = parseTimeToSeconds(endInp.value);
+      const h = ev.target.closest(".clip-range-handle");
+      const mode = h ? h.getAttribute("data-h")
+        : ev.target.closest(".clip-range-sel") ? "m"
+        : Math.abs(t - s) <= Math.abs(t - e) ? "s" : "e";
+      drag = { mode, t0: t, s0: s, e0: e };
+      track.classList.add("dragging");
+      try { track.setPointerCapture(ev.pointerId); } catch (_) {}
+      if (mode !== "m") dragTo(ev.clientX);
+    });
+    track.addEventListener("pointermove", (ev) => { if (drag) dragTo(ev.clientX); });
+    const endDrag = () => {
+      if (!drag) return;
+      const mode = drag.mode;
+      drag = null;
+      track.classList.remove("dragging");
+      // show the frame the clip starts (or ends) on
+      if (videoEl) {
+        const s = parseTimeToSeconds(startInp.value), e = parseTimeToSeconds(endInp.value);
+        try { videoEl.currentTime = mode === "e" ? Math.max(s, e - 2) : s; } catch (_) {}
+      }
+      syncRange();
+    };
+    track.addEventListener("pointerup", endDrag);
+    track.addEventListener("pointercancel", endDrag);
+    // keyboard: ←/→ moves the focused handle 1 s (Shift: 5 s)
+    for (const h of [handleS, handleE]) {
+      h.addEventListener("keydown", (ev) => {
+        if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const step = (ev.shiftKey ? 5 : 1) * (ev.key === "ArrowLeft" ? -1 : 1);
+        const s = parseTimeToSeconds(startInp.value), e = parseTimeToSeconds(endInp.value);
+        if (h === handleS) setRange(Math.max(e - 600, Math.min(s + step, e - 1)), e);
+        else setRange(s, Math.min(s + 600, Math.max(e + step, s + 1)));
+        syncRange();
+      });
+    }
+    if (videoEl && !videoDuration()) videoEl.addEventListener("loadedmetadata", syncRange, { once: true });
 
     // Submit Action
     submitBtn.addEventListener("click", () => {
@@ -2035,6 +2165,7 @@
 
     if (isLive) updateSummary();
     document.body.appendChild(flyout);
+    syncRange();
 
     // Click outside listener to dismiss
     const onOutsideClick = (e) => {
