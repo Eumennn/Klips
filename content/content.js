@@ -1602,13 +1602,12 @@
         const cur = parseFloat(btn.style.top) || 0;
         btn.style.top = `${cur + delta}px`;   // position:relative → shifts only the pill
       }
-      // Same space on the left as between the site's own buttons (prev ↔ neighbour)
-      if (prev && prev.isConnected) {
-        const p = prev.getBoundingClientRect();
-        const want = a.left - p.right;
-        if (p.width && want >= 0 && want < 40) {
+      // Same space on the left as between the site's own buttons
+      if (prev) {
+        const want = typeof prev === "function" ? prev() : (prev.isConnected ? a.left - prev.getBoundingClientRect().right : null);
+        if (want != null && want >= 0 && want < 40) {
           const have = b.left - a.right;
-          const ml = parseFloat(btn.style.marginLeft) || 0;
+          const ml = parseFloat(getComputedStyle(btn).marginLeft) || 0;   // the stylesheet's 4px counts too
           if (Math.abs(want - have) >= 0.5) btn.style.marginLeft = `${Math.max(0, ml + want - have)}px`;
         }
       }
@@ -1703,11 +1702,49 @@
         triggerCapture(btn, video, "reddit", url);
       };
       share.insertAdjacentElement("afterend", btn);
-      // the visible button before Share (often inside its own shadow root, like Share's)
-      const prevHost = share.previousElementSibling;
-      const prevBtn = prevHost && ((prevHost.shadowRoot && prevHost.shadowRoot.querySelector("button")) || prevHost.querySelector("button") || prevHost);
-      alignWith(btn, shareBtn, prevBtn);
+      alignWith(btn, shareBtn, () => redditRowGap(share, shareBtn, btn));
     }
+  }
+
+  /**
+   * The space Reddit leaves between its own action pills (vote · comments · award · share).
+   * Measured on what is drawn: a custom element's pill is the button in its shadow root, a
+   * display:contents wrapper is its children's box. Climbs from Share until a level whose
+   * items sit side by side in one row, and returns the median gap between them (null if none).
+   */
+  function redditRowGap(share, shareBtn, btn) {
+    const visual = (el) => {
+      const inner = el.shadowRoot && el.shadowRoot.querySelector("button, a");
+      let r = (inner || el).getBoundingClientRect();
+      if (!r.width && el.children.length) {
+        const rs = Array.from(el.children).map(c => c.getBoundingClientRect()).filter(x => x.width);
+        if (rs.length) r = { left: Math.min(...rs.map(x => x.left)), right: Math.max(...rs.map(x => x.right)), top: Math.min(...rs.map(x => x.top)), bottom: Math.max(...rs.map(x => x.bottom)), width: 1 };
+      }
+      return r;
+    };
+    const s = shareBtn.getBoundingClientRect();
+    const mid = s.top + s.height / 2;
+    let node = share;
+    for (let depth = 0; depth < 5 && node && node.parentElement; depth++, node = node.parentElement) {
+      const items = Array.from(node.parentElement.children)
+        .filter(c => c !== btn && !c.classList.contains("clip-inline-action"))
+        .map(c => ({ c, r: c === node && node === share ? s : visual(c) }))
+        .filter(({ r }) => r.width > 0 && Math.abs((r.top + r.bottom) / 2 - mid) < 12)
+        .sort((x, y) => x.r.left - y.r.left);
+      if (items.length < 3) continue;
+      const gaps = [];
+      for (let i = 1; i < items.length; i++) {
+        const g = items[i].r.left - items[i - 1].r.right;
+        if (g >= 0 && g < 40) gaps.push(g);
+      }
+      if (gaps.length < 2) continue;
+      gaps.sort((x, y) => x - y);
+      const want = gaps[Math.floor(gaps.length / 2)];
+      btn.dataset.klipsGap = String(Math.round(want * 10) / 10);   // for debugging in DevTools
+      return want;
+    }
+    btn.dataset.klipsGap = "8?";
+    return 8;   // row not measurable (split across shadow roots): Reddit's own pill spacing
   }
 
   function setWatchBtnActive(watchBtn, isActive) {

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "KLIPS — Copy videos, not links",
-  "version": "2.1.39",
+  "version": "2.1.40",
   "minimum_chrome_version": "121",
   "browser_specific_settings": {
     "gecko": {

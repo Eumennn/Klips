@@ -81,6 +81,26 @@
   # Already installed? Then the browser already has the extension loaded from this folder: it only needs Reload.
   $wasInstalled = Test-Path (Join-Path $ExtDir "manifest.json")
   Stop-Klips
+
+  # Clean up whatever earlier installs left behind, so only this copy starts and shows up in Settings > Apps:
+  # the old CLIP name, any other start-up entry pointing at a KLIPS/CLIP helper, and temp folders of
+  # interrupted runs of this script.
+  $run = Get-ItemProperty -Path $RunKey -ErrorAction SilentlyContinue
+  if ($run) {
+    foreach ($p in $run.PSObject.Properties) {
+      if ($p.Name -like "PS*") { continue }
+      if ($p.Name -eq "CLIP_Companion" -or ($p.Name -ne "KLIPS_Companion" -and "$($p.Value)" -match '(?i)\\(K?CLIPS?Helper)\.exe')) {
+        Remove-ItemProperty -Path $RunKey -Name $p.Name -ErrorAction SilentlyContinue
+      }
+    }
+  }
+  Remove-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CLIP" -Recurse -ErrorAction SilentlyContinue
+  Remove-Item ([Environment]::GetFolderPath("Desktop") + "\CLIP.lnk") -Force -ErrorAction SilentlyContinue
+  Remove-Dir (Join-Path $env:LOCALAPPDATA "CLIP")
+  Remove-Dir (Join-Path $env:APPDATA "CLIP")
+  Get-ChildItem $env:TEMP -Directory -Filter "klips-*" -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -ne $tmp -and $_.LastWriteTime -lt (Get-Date).AddHours(-1) } |
+    ForEach-Object { Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
   New-Item -ItemType Directory -Force $AppDir | Out-Null
   Remove-Dir $ExtDir
   Copy-Item (Join-Path $src "extension") $ExtDir -Recurse -Force

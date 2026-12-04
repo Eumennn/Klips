@@ -1292,6 +1292,106 @@ def _ytdlp_progress_hook(d):
             set_progress(5 + 75 * min(1.0, frag[0] / frag[1]), "download")
 
 
+TWITCH_AD_MESSAGE = "Twitch şu an reklam gösteriyor — reklam bitince tekrar dene"
+
+
+def _parse_media_playlist(text):
+    """Segments of an HLS media playlist as (sequence, duration, title, uri), plus the init
+    segment URI (#EXT-X-MAP) if any."""
+    m = re.search(r"#EXT-X-MEDIA-SEQUENCE:(\d+)", text)
+    seq = int(m.group(1)) if m else 0
+    m = re.search(r'#EXT-X-MAP:.*?URI="([^"]+)"', text)
+    init = m.group(1) if m else None
+    segs, pending = [], None
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#EXTINF:"):
+            dur, _, title = line[8:].partition(",")
+            try:
+                pending = (float(dur), title.strip())
+            except ValueError:
+                pending = (0.0, title.strip())
+        elif line and not line.startswith("#") and pending:
+            segs.append((seq, pending[0], pending[1], line))
+            seq += 1
+            pending = None
+    return segs, init
+
+
+def _twitch_ad_filter(text, segs):
+    """Which segments are ads. Twitch stitches ads (and the "Commercial break in progress"
+    slate) into the same playlist; the stream's own segments are titled `live`. If no segment
+    says `live` the playlist is either all ads (ad markers present) or a format we don't know
+    (then nothing is treated as an ad, so a Twitch change can't break live clips)."""
+    if any(t == "live" for _, _, t, _ in segs):
+        return lambda title: title != "live"
+    low = text.lower()
+    all_ads = "stitched-ad" in low or "twitch-ad" in low or "x-tv-twitch-ad" in low
+    return lambda title: all_ads
+
+
+def _record_live_without_ads(stream, headers, seconds, out):
+    """Record the newest `seconds` of a Twitch live stream, skipping stitched-in ad segments.
+    Keeps polling the playlist (the live window is only ~15-30 s) until enough real stream has
+    arrived. Raises TWITCH_AD_MESSAGE if an ad break leaves too little of the stream."""
+    tmpdir = tempfile.mkdtemp(prefix="klips_live_", dir=KLIPS_DIR)
+    seen, live, init_bytes, ads = set(), [], None, 0
+    deadline = time.time() + seconds + 75     # room for a pre-roll / short ad break
+
+    def fetch(url, timeout=10):
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read()
+
+    try:
+        while True:
+            text = fetch(stream).decode("utf-8", "replace")
+            segs, init = _parse_media_playlist(text)
+            is_ad = _twitch_ad_filter(text, segs)
+            m = re.search(r"#EXT-X-TARGETDURATION:(\d+(?:\.\d+)?)", text)
+            target = max(1.0, float(m.group(1))) if m else 2.0
+            if init and init_bytes is None:
+                init_bytes = fetch(urllib.parse.urljoin(stream, init))
+            for n, dur, title, uri in segs:
+                if n in seen:
+                    continue
+                seen.add(n)
+                if is_ad(title):
+                    ads += 1
+                    continue
+                path = os.path.join(tmpdir, f"{n:012d}.ts")
+                with open(path, "wb") as f:
+                    if init_bytes:
+                        f.write(init_bytes)
+                    f.write(fetch(urllib.parse.urljoin(stream, uri)))
+                live.append((dur, path))
+            got = sum(d for d, _ in live)
+            if got >= seconds or "#EXT-X-ENDLIST" in text or time.time() > deadline:
+                break
+            set_progress(15 + 60 * min(1.0, got / max(1, seconds)), "live")
+            time.sleep(max(1.0, target / 2))
+
+        # Newest `seconds` only (the first poll may return a longer window than asked for)
+        while len(live) > 1 and sum(d for d, _ in live[1:]) >= seconds:
+            live.pop(0)
+        got = sum(d for d, _ in live)
+        if ads:
+            print(f"⚡ [KLIPS] Twitch: skipped {ads} ad segment(s), kept {got:.0f}s of stream")
+        if got < min(5.0, seconds * 0.5):
+            raise RuntimeError(TWITCH_AD_MESSAGE if ads else "Canlı yayından klip alınamadı")
+        # Concat demuxer: each segment starts where the previous one ended, so a skipped ad
+        # break doesn't leave a frozen gap in the clip.
+        listfile = os.path.join(tmpdir, "list.txt")
+        with open(listfile, "w", encoding="utf-8") as f:
+            for _, p in live:
+                f.write("file '" + p.replace("\\", "/").replace("'", "'\\''") + "'\n")
+        cmd = [FFMPEG_PATH, "-y", "-f", "concat", "-safe", "0", "-i", listfile,
+               "-t", str(seconds), "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", out]
+        subprocess.run(cmd, capture_output=True, check=True, timeout=120, **_SUBPROCESS_FLAGS)
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
 def clip_live(page_url, seconds, cookies_text=None, max_height=720):
     """The last `seconds` of a LIVE stream (YouTube live, Twitch, Kick…). yt-dlp would try to
     record the whole broadcast, so instead: get the stream's HLS playlist from yt-dlp, then let
@@ -1331,6 +1431,17 @@ def clip_live(page_url, seconds, cookies_text=None, max_height=720):
     stream = streams[0]
     set_progress(15, "live")
 
+    out = os.path.join(KLIPS_DIR, f"live_{uuid.uuid4().hex}.mp4")
+    if len(streams) == 1 and ("twitch.tv" in page_url.lower() or "ttvnw.net" in stream.lower()):
+        # Twitch stitches ads into the stream itself: record segment by segment and drop them
+        print(f"⚡ [KLIPS] Live clip (Twitch, ads skipped): last {seconds}s")
+        _record_live_without_ads(stream, headers, seconds, out)
+        set_progress(80, "convert")
+        if not os.path.exists(out) or os.path.getsize(out) < 15000:
+            raise RuntimeError("Canlı yayından klip alınamadı")
+        final = ensure_whatsapp_compatible(out)
+        return {"path": final} if final else None
+
     # Segment length of the stream → how many segments back to start for `seconds`
     target = 6.0
     try:
@@ -1348,7 +1459,6 @@ def clip_live(page_url, seconds, cookies_text=None, max_height=720):
         pass
     back = int(math.ceil(seconds / target)) + 1
 
-    out = os.path.join(KLIPS_DIR, f"live_{uuid.uuid4().hex}.mp4")
     header_blob = "".join(f"{k}: {v}\r\n" for k, v in headers.items() if k.lower() in ("user-agent", "referer", "origin", "cookie"))
     cmd = [FFMPEG_PATH, "-y"]
     if header_blob:
@@ -1739,7 +1849,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.39",
+                "version": "2.1.40",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"
@@ -1867,7 +1977,8 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     res = clip_live(url, int(live_seconds), cookies_text, max_height=max_height or 720)
                 except Exception as e:
                     print(f"⚠️ [KLIPS] Live clip failed: {e}")
-                    res = {"error": "feed_url", "message": "Canlı yayından klip alınamadı. Yayın açık mı? Biraz sonra tekrar deneyin."}
+                    msg = TWITCH_AD_MESSAGE if str(e) == TWITCH_AD_MESSAGE else "Canlı yayından klip alınamadı. Yayın açık mı? Biraz sonra tekrar deneyin."
+                    res = {"error": "feed_url", "message": msg}
             else:
                 res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080)
 
