@@ -192,10 +192,14 @@
 
   Write-Host ""
   if ($gecko -contains $name) {
-    Start-Process $browserExe $XpiUrl
+    # A local .xpi gets Firefox's normal Add prompt; the GitHub URL can be rejected as "corrupt".
+    $XpiFile = Join-Path $AppDir "KLIPS-Firefox.xpi"
+    try { Invoke-WebRequest -Uri $XpiUrl -OutFile $XpiFile -UseBasicParsing } catch { $XpiFile = $null }
+    if ($XpiFile -and (Test-Path $XpiFile)) { Start-Process $browserExe ([Uri]$XpiFile).AbsoluteUri } else { Start-Process $browserExe $XpiUrl }
     Write-Host "KLIPS is installed." -ForegroundColor Green -NoNewline; Write-Host " Last step - add the extension:"
     Write-Host "  Your browser just opened the KLIPS add-on - click " -NoNewline; Write-Host "Add" -ForegroundColor White -NoNewline; Write-Host " when it asks."
-    Write-Host "  Nothing happened? Open this link there: $XpiUrl" -ForegroundColor DarkGray
+    if ($XpiFile) { Write-Host "  Nothing happened? Drag this file onto the browser window: $XpiFile" -ForegroundColor DarkGray }
+    else { Write-Host "  Nothing happened? Download $XpiUrl and drag it onto the browser window." -ForegroundColor DarkGray }
   } else {
     $url = "chrome://extensions"
     if ($schemes.ContainsKey($name)) { $url = $schemes[$name]; try { Start-Process $browserExe $url } catch {} }

@@ -11,6 +11,8 @@ import sys
 import time
 import json
 import shutil
+import zipfile
+import tempfile
 import plistlib
 import threading
 import subprocess
@@ -632,6 +634,16 @@ class InstallerAPI:
     def open_firefox_addon(self):
         """Open the signed KLIPS add-on in Firefox (or a fork): Firefox then asks to install it."""
         url = FIREFOX_XPI_URL
+        # Hand Firefox a local file: opening the GitHub URL directly can fail as "corrupt"
+        # (cross-site redirect); a local .xpi always gets the normal Add prompt.
+        try:
+            local =os.path.join(tempfile.gettempdir(), "KLIPS-Firefox.xpi")
+            with urllib.request.urlopen(FIREFOX_XPI_URL, timeout=30) as r, open(local, "wb") as f:
+                shutil.copyfileobj(r, f)
+            if zipfile.is_zipfile(local):
+                url = local
+        except Exception:
+            pass
         exe = None
         if IS_WINDOWS:
             pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
