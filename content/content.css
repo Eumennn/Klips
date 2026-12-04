@@ -458,7 +458,9 @@
 /* Twitch / Kick channel header: sits right where it's inserted (left of Follow) */
 .clip-stream-header-wrapper {
   order: initial !important;
-  align-self: center !important;
+  /* part of the page's header, not an overlay: at z-index 9999 it floated over Kick's sticky
+     top bar while scrolling (the panel it opens lives on <body> with its own z-index) */
+  z-index: auto !important;  align-self: center !important;
   /* never squeezed by the site's flex row (on Twitch the label spilled out of the button) */
   flex: 0 0 auto !important;
   width: max-content !important;

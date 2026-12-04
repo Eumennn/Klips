@@ -1482,7 +1482,10 @@
       subscribe = document.querySelector("button[data-a-target='subscribe-button'], button[data-a-target='subscribed-button']");
     } else {
       const buttons = Array.from(document.querySelectorAll("button")).filter(visible);
-      follow = buttons.find(b => /^(takip et|takibi bırak|takip ediliyor|follow|unfollow|following)$/i.test(textOf(b)));
+      // Kick renders the header twice (desktop and narrow layouts, one hidden): take the visible
+      // one by its test id, which stays the same when followed or in another language
+      follow = buttons.find(b => /^(un)?follow(ing)?-button$/i.test(b.getAttribute("data-testid") || ""))
+        || buttons.find(b => /^(takip et|takibi bırak|takip ediliyor|follow|unfollow|following)$/i.test(textOf(b)));
       subscribe = buttons.find(b => /^(abone ol|abonesin|subscribe|subscribed|gift)$/i.test(textOf(b)));
     }
     // never in the chat column
@@ -1600,6 +1603,19 @@
       btn.style.top = `${cur + delta}px`;   // position:relative → shifts only the pill
     };
     requestAnimationFrame(() => { fix(); setTimeout(fix, 400); });
+    // the row re-renders later (counts load, fonts swap, the window narrows): measure again
+    try {
+      const row = btn.parentElement;
+      if (row && typeof ResizeObserver === "function") {
+        let raf = 0;
+        const ro = new ResizeObserver(() => {
+          if (!btn.isConnected) { ro.disconnect(); return; }
+          cancelAnimationFrame(raf); raf = requestAnimationFrame(fix);
+        });
+        ro.observe(row);
+        ro.observe(neighbour);
+      }
+    } catch (_) {}
   }
 
   /** The child of `row` that contains `el` (or null). */
@@ -1617,8 +1633,7 @@
     for (const video of document.querySelectorAll("video")) {
       const r = video.getBoundingClientRect();
       if (r.width < 160 || r.height < 120) continue;
-      // 2026 feed: cards are [role=listitem] without URNs; older layouts keep the classes
-      const card = video.closest(".feed-shared-update-v2, [data-urn*='activity'], [data-id*='activity'], [data-urn*='ugcPost'], [role='listitem'], article, [role='article']");
+      const card = linkedInCard(video);
       if (!card || card.querySelector(".clip-inline-action")) continue;
       // Send is an <a aria-label="Gönder"> on the new feed, a <button> on the old one
       const buttons = Array.from(card.querySelectorAll("button, a[aria-label], [role='button']"))
@@ -2937,15 +2952,56 @@
       if (cands.length) break;
     }
     if (cands.length) return cands.sort((a, b) => quality(b) - quality(a))[0];
-    // 2. what the page actually loaded (newest first): an MP4 rendition, else an HLS playlist
+    // 2. what the page actually loaded — only files of THIS video (a feed loads many), newest
+    //    first: an MP4 rendition, else an HLS playlist. Without the video's id, give up instead
+    //    of guessing (the caller then asks the user to play it).
+    const id = linkedInVideoId(v || el);
+    if (!id) return null;
     try {
-      const names = performance.getEntriesByType("resource").map(e => e.name);
+      const names = performance.getEntriesByType("resource").map(e => e.name).filter(u => u.includes(`/${id}/`));
       const mp4s = names.filter(isMp4);
       if (mp4s.length) return mp4s[mp4s.length - 1].replace(/[?&]range=[^&]*/i, "");
       const hls = names.filter(u => /^https:\/\/[^/]*licdn\.com\/.*\.m3u8(\?|$)/i.test(u));
-      if (hls.length) return hls[0];
+      if (hls.length) return hls[hls.length - 1];
     } catch (_) {}
     return null;
+  }
+
+  /**
+   * LinkedIn's media id of a player (e.g. D5605AQHiyY6rrFdGcg): every URL of that video — cover,
+   * MP4 renditions, HLS — carries it as /v2/<id>/ or /vid/<id>/. Read from the poster, then from
+   * the cover image inside the same card.
+   */
+  function linkedInVideoId(el) {
+    const pick = (u) => {
+      const m = typeof u === "string" && u.match(/\/(?:v2|vid)\/([A-Za-z0-9_-]{12,})\/(?:videocover|mp4-|hls-)/);
+      return m ? m[1] : null;
+    };
+    const v = el && (el.tagName === "VIDEO" ? el : el.querySelector && el.querySelector("video"));
+    const fromVideo = v && (pick(v.poster) || pick(v.getAttribute("data-clip-src")));
+    if (fromVideo) return fromVideo;
+    const card = el && linkedInCard(el);
+    if (!card) return null;
+    const ids = new Set();
+    for (const img of card.querySelectorAll("img[src*='videocover'], [style*='videocover']")) {
+      const id = pick(img.getAttribute("src") || "") || pick(img.getAttribute("style") || "");
+      if (id) ids.add(id);
+    }
+    return ids.size === 1 ? [...ids][0] : null;   // two covers in one card → can't tell which
+  }
+
+  /**
+   * The LinkedIn post card around `el`. The 2026 feed uses [role=listitem] cards without URNs,
+   * and media carousels nest more list items inside — so climb to the list item that also holds
+   * the post's Send control; older layouts keep their URN classes.
+   */
+  function linkedInCard(el) {
+    const legacy = el.closest(".feed-shared-update-v2, [data-urn*='activity'], [data-id*='activity'], [data-urn*='ugcPost']");
+    if (legacy) return legacy;
+    const hasSend = (n) => !!n.querySelector("a[aria-label='Gönder' i], a[aria-label='Send' i], button[aria-label*='gönder' i], button[aria-label*='send' i]");
+    let li = el.closest("[role='listitem']"), first = li;
+    while (li && !hasSend(li)) li = li.parentElement && li.parentElement.closest("[role='listitem']");
+    return li || first || el.closest("article, [role='article']");
   }
 
   function genericSite() {
@@ -2988,7 +3044,7 @@
     // only posts whose row wasn't found keep the corner button
     if (site.name === "linkedin" || site.name === "reddit") {
       document.querySelectorAll(".clip-generic-wrapper:not(.clip-story-wrapper)").forEach(el => {
-        const post = el.closest(".feed-shared-update-v2, [data-urn*='activity'], [data-id*='activity'], article, [role='article'], shreddit-post");
+        const post = site.name === "linkedin" ? linkedInCard(el) : el.closest("article, [role='article'], shreddit-post");
         if (post && (post.querySelector(".clip-inline-action") || (post.shadowRoot && post.shadowRoot.querySelector(".clip-inline-action")))) el.remove();
       });
     }
@@ -2996,7 +3052,7 @@
     const players = Array.from(document.querySelectorAll(site.players || "video"));
     for (const player of players) {
       if (site.name === "linkedin" || site.name === "reddit") {
-        const post = player.closest(".feed-shared-update-v2, [data-urn*='activity'], [data-id*='activity'], article, [role='article'], shreddit-post");
+        const post = site.name === "linkedin" ? linkedInCard(player) : player.closest("article, [role='article'], shreddit-post");
         if (post && (post.querySelector(".clip-inline-action") || (post.shadowRoot && post.shadowRoot.querySelector(".clip-inline-action")))) continue;
       }
       // A <video> inside Reddit's player host is handled through the host

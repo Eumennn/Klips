@@ -20,7 +20,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.34"
+APP_VERSION = "2.1.35"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
@@ -633,17 +633,19 @@ class InstallerAPI:
 
     def open_firefox_addon(self):
         """Open the signed KLIPS add-on in Firefox (or a fork): Firefox then asks to install it."""
-        url = FIREFOX_XPI_URL
-        # Hand Firefox a local file: opening the GitHub URL directly can fail as "corrupt"
-        # (cross-site redirect); a local .xpi always gets the normal Add prompt.
-        try:
-            local =os.path.join(tempfile.gettempdir(), "KLIPS-Firefox.xpi")
-            with urllib.request.urlopen(FIREFOX_XPI_URL, timeout=30) as r, open(local, "wb") as f:
-                shutil.copyfileobj(r, f)
-            if zipfile.is_zipfile(local):
-                url = local
-        except Exception:
-            pass
+        def local_xpi():
+            """Hand Firefox a local file: opening the GitHub URL directly can fail as "corrupt"
+            (cross-site redirect); a local .xpi always gets the normal Add prompt."""
+            try:
+                local = os.path.join(tempfile.gettempdir(), "KLIPS-Firefox.xpi")
+                with urllib.request.urlopen(FIREFOX_XPI_URL, timeout=20) as r, open(local, "wb") as f:
+                    shutil.copyfileobj(r, f)
+                if zipfile.is_zipfile(local):
+                    return local
+            except Exception:
+                pass
+            return FIREFOX_XPI_URL
+
         exe = None
         if IS_WINDOWS:
             pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
@@ -658,17 +660,18 @@ class InstallerAPI:
                     break
             try:
                 if exe:
-                    subprocess.Popen([exe, url])
+                    subprocess.Popen([exe, local_xpi()])
                     return {"ok": True, "browser": os.path.splitext(os.path.basename(exe))[0].capitalize()}
             except OSError:
                 pass
         elif IS_MAC:
             for app in ("Firefox", "Zen", "Zen Browser", "LibreWolf", "Waterfox", "Floorp"):
                 if os.path.exists(f"/Applications/{app}.app"):
-                    subprocess.Popen(["open", "-a", app, url])
+                    subprocess.Popen(["open", "-a", app, local_xpi()])
                     return {"ok": True, "browser": app}
-        copy_to_clipboard(url)
-        return {"ok": False, "url": url}
+        # no Firefox-family browser found: the link (not a temp path) is what the user can paste
+        copy_to_clipboard(FIREFOX_XPI_URL)
+        return {"ok": False, "url": FIREFOX_XPI_URL}
 
     def recheck_health(self):
         return check_health()
