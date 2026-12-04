@@ -1292,7 +1292,7 @@ def _ytdlp_progress_hook(d):
             set_progress(5 + 75 * min(1.0, frag[0] / frag[1]), "download")
 
 
-def clip_live(page_url, seconds, cookies_text=None):
+def clip_live(page_url, seconds, cookies_text=None, max_height=720):
     """The last `seconds` of a LIVE stream (YouTube live, Twitch, Kick…). yt-dlp would try to
     record the whole broadcast, so instead: get the stream's HLS playlist from yt-dlp, then let
     FFmpeg start a few segments before the live edge and copy `seconds` of it (no re-encode)."""
@@ -1303,8 +1303,8 @@ def clip_live(page_url, seconds, cookies_text=None):
     opts = {"quiet": True, "skip_download": True, "noplaylist": True,
             # 720p: a chat clip doesn't need 1080p60, and the smaller file usually skips the
             # slow "shrink for chat" re-encode entirely
-            "format": "bestvideo[protocol^=m3u8][height<=720]+bestaudio[protocol^=m3u8]"
-                      "/best[protocol^=m3u8][height<=720]/best[protocol^=m3u8]/best"}
+            "format": f"bestvideo[protocol^=m3u8][height<={max_height}]+bestaudio[protocol^=m3u8]"
+                      f"/best[protocol^=m3u8][height<={max_height}]/best[protocol^=m3u8]/best"}
     cookies_path = None
     try:
         if cookies_text:
@@ -1418,8 +1418,9 @@ def run_ytdlp(args):
     return None
 
 
-def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None, audio_src=None):
+def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None, audio_src=None, max_height=1080):
     clean_url = (url or "").strip()
+    max_height = max_height if max_height in (240, 360, 480, 720, 1080) else 1080
     is_mp3 = (str(media_format).lower() == "mp3")
     if is_mp3:
         dom_src = None  # Strictly ignore DOM video streams when MP3 audio is requested
@@ -1508,8 +1509,10 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
             "--print", "after_move:filepath",
         ]
     else:
-        # Format: prefer AVC H.264 + AAC 1080p, with fast fallback to 1080p best
-        video_format = "bestvideo[vcodec^=avc][height<=1080]+bestaudio[acodec^=mp4a]/bestvideo[height<=1080]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[ext=mp4][height<=1080]/best"
+        # Format: prefer AVC H.264 + AAC up to the chosen height (panel: 360p / 480p / 720p)
+        h = max_height
+        video_format = (f"bestvideo[vcodec^=avc][height<={h}]+bestaudio[acodec^=mp4a]/bestvideo[height<={h}]+bestaudio[ext=m4a]"
+                        f"/bestvideo[height<={h}]+bestaudio/best[ext=mp4][height<={h}]/best[height<={h}]/best")
         cmd = [
             "--paths", KLIPS_DIR,
             "--paths", f"temp:{KLIPS_DIR}",
@@ -1736,7 +1739,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.38",
+                "version": "2.1.39",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"
@@ -1854,15 +1857,19 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(b'{"error": "No URL or stream provided"}')
                 return
 
+            # quality picked in the Klip Al panel (360p / 480p / 720p); default as before
+            mh = query.get("max_height", [""])[0]
+            max_height = int(mh) if mh.isdigit() and int(mh) in (240, 360, 480, 720, 1080) else None
+
             live_seconds = query.get("live_seconds", [None])[0]
             if live_seconds and live_seconds.isdigit() and 5 <= int(live_seconds) <= 300 and url:
                 try:
-                    res = clip_live(url, int(live_seconds), cookies_text)
+                    res = clip_live(url, int(live_seconds), cookies_text, max_height=max_height or 720)
                 except Exception as e:
                     print(f"⚠️ [KLIPS] Live clip failed: {e}")
                     res = {"error": "feed_url", "message": "Canlı yayından klip alınamadı. Yayın açık mı? Biraz sonra tekrar deneyin."}
             else:
-                res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src)
+                res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080)
 
             if isinstance(res, dict) and res.get("error") == "feed_url":
                 self.send_response(200)

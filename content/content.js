@@ -1592,15 +1592,26 @@
    * Line the pill up with its neighbour (Share / Send) by measuring both: rows mix inline and
    * flex items and baseline rules, so on Reddit's post page it sat a few pixels lower.
    */
-  function alignWith(btn, neighbour) {
+  function alignWith(btn, neighbour, prev = null) {
     const fix = () => {
       if (!btn.isConnected || !neighbour.isConnected) return;
       const a = neighbour.getBoundingClientRect(), b = btn.getBoundingClientRect();
       if (!a.height || !b.height) return;
       const delta = (a.top + a.height / 2) - (b.top + b.height / 2);
-      if (Math.abs(delta) < 0.5) return;
-      const cur = parseFloat(btn.style.top) || 0;
-      btn.style.top = `${cur + delta}px`;   // position:relative → shifts only the pill
+      if (Math.abs(delta) >= 0.5) {
+        const cur = parseFloat(btn.style.top) || 0;
+        btn.style.top = `${cur + delta}px`;   // position:relative → shifts only the pill
+      }
+      // Same space on the left as between the site's own buttons (prev ↔ neighbour)
+      if (prev && prev.isConnected) {
+        const p = prev.getBoundingClientRect();
+        const want = a.left - p.right;
+        if (p.width && want >= 0 && want < 40) {
+          const have = b.left - a.right;
+          const ml = parseFloat(btn.style.marginLeft) || 0;
+          if (Math.abs(want - have) >= 0.5) btn.style.marginLeft = `${Math.max(0, ml + want - have)}px`;
+        }
+      }
     };
     requestAnimationFrame(() => { fix(); setTimeout(fix, 400); });
     // the row re-renders later (counts load, fonts swap, the window narrows): measure again
@@ -1645,7 +1656,12 @@
       let row = send.parentElement;
       while (row && row !== card && !(like && row.contains(like))) row = row.parentElement;
       const item = row && row !== card ? rowChildOf(row, send) : send;
-      const btn = makeInlineClipButton({ height: Math.max(28, Math.min(40, Math.round(send.getBoundingClientRect().height) || 32)) });
+      // LinkedIn's actions are icon buttons with 44 px hit areas: a compact pill reads as one of
+      // them, a 40 px one looked like a banner
+      const btn = makeInlineClipButton({ height: 30, fontSize: 13 });
+      btn.style.setProperty("padding", "0 11px 0 9px");
+      btn.style.setProperty("gap", "5px");
+      btn.style.setProperty("margin-left", "4px");
       btn.__klipsAction = () => {
         const url = resolveGenericUrl(site, video);
         console.log("⚡ [KLIPS] linkedin resolved URL:", url);
@@ -1687,7 +1703,10 @@
         triggerCapture(btn, video, "reddit", url);
       };
       share.insertAdjacentElement("afterend", btn);
-      alignWith(btn, shareBtn);
+      // the visible button before Share (often inside its own shadow root, like Share's)
+      const prevHost = share.previousElementSibling;
+      const prevBtn = prevHost && ((prevHost.shadowRoot && prevHost.shadowRoot.querySelector("button")) || prevHost.querySelector("button") || prevHost);
+      alignWith(btn, shareBtn, prevBtn);
     }
   }
 
@@ -1734,6 +1753,14 @@
   /**
    * Compact Floating Clipper Flyout for YouTube Watch Videos (Zero-Overflow Inter UI)
    */
+  // Quality picked in the Klip Al panel (remembered across pages)
+  let klipsQuality = 720;
+  try {
+    chrome.storage.local.get("klipsQuality", (r) => {
+      if (r && [360, 480, 720].includes(r.klipsQuality)) klipsQuality = r.klipsQuality;
+    });
+  } catch (_) {}
+
   function toggleYouTubeWatchTrimmer(btnWrapper) {
     const existingFlyout = document.querySelector(".clip-yt-flyout-panel");
     const watchBtn = btnWrapper.querySelector(".clip-yt-watch-btn");
@@ -1786,12 +1813,23 @@
           </div>
         </div>
 
+        <div class="clip-quality-wrap">
+          <button type="button" class="clip-quality-btn" aria-haspopup="listbox" aria-expanded="false" title="Video kalitesi">
+            <span class="clip-quality-val">720p</span>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="clip-quality-menu" role="listbox" hidden>
+            <button type="button" role="option" data-q="720" aria-selected="true">720p</button>
+            <button type="button" role="option" data-q="480">480p</button>
+            <button type="button" role="option" data-q="360">360p</button>
+          </div>
+        </div>
+
         <div class="clip-flyout-presets-wrap">
           <span class="clip-presets-title">Süre:</span>
           <button type="button" class="clip-preset-pill" data-preset="15">15s</button>
           <button type="button" class="clip-preset-pill active" data-preset="30">30s</button>
           <button type="button" class="clip-preset-pill" data-preset="60">60s</button>
-          <button type="button" class="clip-preset-pill" data-preset="120">2dk</button>
         </div>
 
         <button class="clip-flyout-close" type="button" title="Kapat">✕</button>
@@ -1850,10 +1888,10 @@
 
     // LIVE broadcast: no start/end — the presets mean "the last N seconds" of the stream
     const isLive = isLiveStream(videoEl);
-    const livePresetSeconds = () => {
-      const p = flyout.querySelector(".clip-preset-pill.active");
-      return p ? parseInt(p.getAttribute("data-preset"), 10) || 30 : 30;
-    };
+    // live: how many seconds back from now (a preset, or the bar's left handle)
+    const LIVE_MAX = 60;
+    let liveN = 30;
+    const livePresetSeconds = () => liveN;
     if (isLive) {
       flyout.classList.add("clip-live");
       flyout.querySelector(".clip-flyout-title").textContent = "Canlı Klip";
@@ -1861,7 +1899,8 @@
       flyout.querySelector(".clip-presets-title").textContent = "Şu andan geriye:";
       const compat = flyout.querySelector(".clip-summary-compat");
       if (compat) compat.textContent = "Yayının izlediğin anına kadarki kısım — panoya kopyalanır";
-      flyout.querySelectorAll(".clip-time-pill-group, .clip-flyout-format-wrap").forEach(g => { g.style.display = "none"; });
+      // (!important: content.css sets display with !important, which beat a plain inline style)
+      flyout.querySelectorAll(".clip-time-pill-group, .clip-flyout-format-wrap").forEach(g => { g.style.setProperty("display", "none", "important"); });
     }
 
     const startInp = flyout.querySelector("#clip-start-inp");
@@ -1911,6 +1950,12 @@
         else p.classList.remove("active");
       });
       const isMp3 = selectedFormat === "mp3";
+      // sound only: no picture quality to choose
+      const qw = flyout.querySelector(".clip-quality-wrap");
+      if (qw) {
+        if (isMp3) qw.style.setProperty("display", "none", "important");
+        else qw.style.removeProperty("display");
+      }
       const submitText = submitBtn.querySelector(".clip-submit-text");
       if (submitText) {
         submitText.textContent = isMp3 ? "MP3'ü Kopyala" : "Klibi Kopyala";
@@ -1949,6 +1994,7 @@
         presetPills.forEach(p => p.classList.remove("active"));
         pill.classList.add("active");
         const secs = parseInt(pill.getAttribute("data-preset"), 10);
+        if (isLive) { liveN = secs; updateSummary(); renderRange(); return; }
         const cur = videoEl ? (videoEl.currentTime || 0) : curTime;
         const e = Math.max(1, Math.floor(cur));
         const s = Math.max(0, e - secs);
@@ -2019,8 +2065,25 @@
     }
     function pct(t) { return ((t - win.a) / (win.b - win.a)) * 100; }
     function renderRange() {
+      if (isLive) {
+        // live: the bar is the last LIVE_MAX seconds; the right edge is "now", the left
+        // handle picks how far back the clip starts
+        range.hidden = false;
+        range.classList.add("clip-range-live");
+        const left = ((LIVE_MAX - liveN) / LIVE_MAX) * 100;
+        handleS.style.left = `${left}%`;
+        handleE.style.left = "100%";
+        selEl.style.left = `${left}%`;
+        selEl.style.width = `${100 - left}%`;
+        playEl.style.display = "";
+        playEl.style.left = "100%";
+        scaleA.textContent = `-${LIVE_MAX} sn`;
+        scaleB.textContent = "● CANLI";
+        handleS.setAttribute("aria-valuetext", `${liveN} sn`);
+        return;
+      }
       const D = videoDuration();
-      range.hidden = isLive || !D;
+      range.hidden = !D;
       if (range.hidden) return;
       const s = Math.max(win.a, Math.min(win.b, parseTimeToSeconds(startInp.value)));
       const e = Math.max(win.a, Math.min(win.b, parseTimeToSeconds(endInp.value)));
@@ -2052,7 +2115,20 @@
       updateSummary();
       renderRange();
     }
+    function setLiveN(n) {
+      liveN = Math.max(5, Math.min(LIVE_MAX, Math.round(n)));
+      presetPills.forEach(p => p.classList.toggle("active", parseInt(p.getAttribute("data-preset"), 10) === liveN));
+      updateSummary();
+      renderRange();
+    }
     function dragTo(clientX) {
+      if (track.getBoundingClientRect().width < 20) return;   // not laid out (hidden / collapsed)
+      if (isLive) {
+        const r = track.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+        setLiveN((1 - frac) * LIVE_MAX);
+        return;
+      }
       const t = timeAt(clientX);
       let s = parseTimeToSeconds(startInp.value), e = parseTimeToSeconds(endInp.value);
       if (drag.mode === "s") s = Math.max(Math.min(t, e - 1), e - 600);
@@ -2071,7 +2147,7 @@
       const t = timeAt(ev.clientX);
       const s = parseTimeToSeconds(startInp.value), e = parseTimeToSeconds(endInp.value);
       const h = ev.target.closest(".clip-range-handle");
-      const mode = h ? h.getAttribute("data-h")
+      const mode = isLive ? "s" : h ? h.getAttribute("data-h")
         : ev.target.closest(".clip-range-sel") ? "m"
         : Math.abs(t - s) <= Math.abs(t - e) ? "s" : "e";
       drag = { mode, t0: t, s0: s, e0: e };
@@ -2082,15 +2158,9 @@
     track.addEventListener("pointermove", (ev) => { if (drag) dragTo(ev.clientX); });
     const endDrag = () => {
       if (!drag) return;
-      const mode = drag.mode;
       drag = null;
       track.classList.remove("dragging");
-      // show the frame the clip starts (or ends) on
-      if (videoEl) {
-        const s = parseTimeToSeconds(startInp.value), e = parseTimeToSeconds(endInp.value);
-        try { videoEl.currentTime = mode === "e" ? Math.max(s, e - 2) : s; } catch (_) {}
-      }
-      syncRange();
+      syncRange();    // the video keeps playing where it is — the bar only picks the range
     };
     track.addEventListener("pointerup", endDrag);
     track.addEventListener("pointercancel", endDrag);
@@ -2101,13 +2171,36 @@
         ev.preventDefault();
         ev.stopPropagation();
         const step = (ev.shiftKey ? 5 : 1) * (ev.key === "ArrowLeft" ? -1 : 1);
+        if (isLive) { if (h === handleS) setLiveN(liveN - step); return; }
         const s = parseTimeToSeconds(startInp.value), e = parseTimeToSeconds(endInp.value);
         if (h === handleS) setRange(Math.max(e - 600, Math.min(s + step, e - 1)), e);
         else setRange(s, Math.min(s + 600, Math.max(e + step, s + 1)));
         syncRange();
       });
     }
-    if (videoEl && !videoDuration()) videoEl.addEventListener("loadedmetadata", syncRange, { once: true });
+    if (videoEl && !videoDuration() && !isLive) videoEl.addEventListener("loadedmetadata", syncRange, { once: true });
+
+    // ── Quality: a small menu that opens on click (360p / 480p / 720p) ──
+    const qWrap = flyout.querySelector(".clip-quality-wrap");
+    const qBtn = qWrap.querySelector(".clip-quality-btn");
+    const qMenu = qWrap.querySelector(".clip-quality-menu");
+    const setQualityMenu = (open) => { qMenu.hidden = !open; qBtn.setAttribute("aria-expanded", String(open)); };
+    const showQuality = () => {
+      qBtn.querySelector(".clip-quality-val").textContent = `${klipsQuality}p`;
+      qMenu.querySelectorAll("[data-q]").forEach(o => o.setAttribute("aria-selected", String(+o.getAttribute("data-q") === klipsQuality)));
+    };
+    showQuality();
+    qBtn.addEventListener("click", (ev) => { ev.stopPropagation(); setQualityMenu(qMenu.hidden); });
+    qMenu.addEventListener("click", (ev) => {
+      const o = ev.target.closest("[data-q]");
+      if (!o) return;
+      ev.stopPropagation();
+      klipsQuality = +o.getAttribute("data-q");
+      try { chrome.storage.local.set({ klipsQuality }); } catch (_) {}
+      showQuality();
+      setQualityMenu(false);
+    });
+    flyout.addEventListener("pointerdown", (ev) => { if (!qWrap.contains(ev.target)) setQualityMenu(false); }, true);
 
     // Submit Action
     submitBtn.addEventListener("click", () => {
@@ -2121,7 +2214,7 @@
         submitBtn.disabled = true;
         submitBtn.querySelector(".clip-submit-text").textContent = "Klip Hazırlanıyor...";
         console.log(`⚡ [KLIPS] Live clip: last ${n}s of`, liveUrl);
-        triggerCapture(btnWrapper, videoEl, "youtube", liveUrl, null, null, "mp4", n);
+        triggerCapture(btnWrapper, videoEl, "youtube", liveUrl, null, null, "mp4", n, klipsQuality);
         setTimeout(() => { cleanupFlyout(); }, 1200);
         return;
       }
@@ -2155,7 +2248,7 @@
       } catch (_) {}
       console.log(`⚡ [KLIPS] Trimming YouTube ${chosenFormat.toUpperCase()} clip:`, cleanUrl, s, e);
 
-      triggerCapture(btnWrapper, videoEl, "youtube", cleanUrl, s, e, chosenFormat);
+      triggerCapture(btnWrapper, videoEl, "youtube", cleanUrl, s, e, chosenFormat, null, chosenFormat === "mp3" ? null : klipsQuality);
 
       // Close flyout after initiating capture
       setTimeout(() => {
@@ -2539,7 +2632,7 @@
   /**
    * Trigger Video Capture & Windows Clipboard Copy
    */
-  async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null) {
+  async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null, maxHeight = null) {
     if (!isCompanionActive) {
       showDynamicIslandMessage(IS_MAC
         ? "⏸️ KLIPS duraklatıldı. KLIPS servisini yeniden başlatın."
@@ -2623,6 +2716,7 @@
           audioSrc: audioSrc,
           jobId: jobId,
           liveSeconds: liveSeconds,
+          maxHeight: maxHeight,
           title: title,
           startTime: startTime,
           endTime: endTime,

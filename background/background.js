@@ -215,7 +215,7 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
 /**
  * Universal Video & Audio Resolution
  */
-async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null, jobId = null, liveSeconds = null) {
+async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null, jobId = null, liveSeconds = null, maxHeight = null) {
   const cleanUrl = (url || "").trim();
   const platform = detectPlatform(cleanUrl);
   const isMp3 = (String(format).toLowerCase() === "mp3");
@@ -280,6 +280,8 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       if (jobId && /^[a-z0-9]{6,32}$/.test(jobId)) helperUrl += `&job=${jobId}`;
       // Live streams: only the last N seconds (the page URL is the live channel / watch page)
       if (Number.isInteger(liveSeconds) && liveSeconds >= 5 && liveSeconds <= 300) helperUrl += `&live_seconds=${liveSeconds}`;
+      // quality chosen in the Klip Al panel
+      if ([360, 480, 720, 1080].includes(maxHeight)) helperUrl += `&max_height=${maxHeight}`;
       const cookieParam = await cookiesParamFor(cleanUrl);
       if (cookieParam) helperUrl += `&cookies=${cookieParam}`;
       const clipRes = await fetch(helperUrl, { headers: KLIPS_HEADERS, signal: AbortSignal.timeout(175000) });
@@ -573,7 +575,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.action === "RESOLVE_VIDEO") {
     const tabId = sender.tab ? sender.tab.id : null;
-    resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds)
+    resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, message.maxHeight)
       .then(async (result) => {
         if (result && result.success) {
           await saveToHistory({
