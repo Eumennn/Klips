@@ -894,7 +894,7 @@
       <details><summary>“KLIPS desktop service is not running”</summary><div class="ans"><p>Run the install command again — it restarts the service and keeps everything else. On Windows you can also open the <b>KLIPS</b> shortcut on your desktop.</p></div></details>
       <details><summary>How long can a clip be?</summary><div class="ans"><p>Short videos are copied whole. On long YouTube videos you pick a range of up to 10 minutes; on live streams (YouTube, Twitch, Kick) you take the last 15 seconds to 2 minutes. Clips over ~10 MB are made smaller automatically so WhatsApp shows them as a video and Discord accepts them.</p></div></details>
       <details><summary>Dragging into the Discord or WhatsApp app only drops a file name.</summary><div class="ans"><p>Browsers can only hand desktop apps the file <i>name</i> when you drag from a web page. The clip is already on your clipboard, so press <span class="k js-paste">Ctrl+V</span> in the app instead. Dragging works into web chats (WhatsApp Web, Discord and Telegram in a browser tab).</p></div></details>
-      <details><summary>What data does KLIPS collect?</summary><div class="ans"><p>None. Clips are processed locally and temporary files are deleted automatically. The only optional message is the feedback form after uninstalling.</p></div></details>
+      <details><summary>What data does KLIPS collect?</summary><div class="ans"><p>None. Clips are processed locally and temporary files are deleted automatically. The only optional message is the feedback form after uninstalling.</p><p>This website (not the app) counts visits and download clicks with PostHog: no cookies, nothing stored in your browser, no session recording, no personal data.</p></div></details>
       <details><summary>How do I uninstall KLIPS?</summary><div class="ans"><p><b>Windows:</b> Settings → Apps → Installed apps → KLIPS → Uninstall. <b>macOS:</b> open <b>Uninstall KLIPS.command</b> in ~/Applications/KLIPS, or run <span class="k">curl -fsSL https://eumennn.github.io/Klips/install.sh | bash -s -- --uninstall</span>. Then remove the extension from your browser.</p></div></details>
       <details><summary>Is it legal to copy videos?</summary><div class="ans"><p>KLIPS is meant for personal use, like sharing a clip with friends. You’re responsible for respecting copyright and each platform’s terms.</p></div></details>
     </div>
@@ -985,6 +985,45 @@
     document.querySelectorAll("[data-donate-link]").forEach(function (a) { a.href = DONATE_URL; });
     document.querySelectorAll("[data-donate]").forEach(function (el) { el.hidden = false; });
   }
+  // PostHog analytics for this website only (not the app). Cookieless: nothing is stored in the
+  // browser, no session recording, no autocapture — page views plus the few named events below.
+  // Key: PostHog → Project settings → Project API key (phc_…, public by design). Empty → nothing loads.
+  var POSTHOG_KEY = "phc_AeJU5FK58jd5sKG6G74bKThDb95eGBsSpGPZXnWYLAeD";
+  var POSTHOG_HOST = "https://eu.i.posthog.com"; // the region chosen at sign-up (EU or us.i.posthog.com)
+  var track = function () {};
+  if (/^phc_[A-Za-z0-9]{20,}$/.test(POSTHOG_KEY) && !/[?&]notrack/.test(location.search)) {
+    var phQueue = [];
+    track = function (name, props) {
+      var ph = window.posthog;
+      if (ph && ph.__loaded && typeof ph.capture === "function") ph.capture(name, props || {});
+      else if (phQueue.length < 50) phQueue.push([name, props || {}]);
+    };
+    window.posthog = { __SV: 1, _i: [[POSTHOG_KEY, {
+      api_host: POSTHOG_HOST,
+      persistence: "memory",
+      person_profiles: "identified_only",
+      autocapture: false,
+      disable_session_recording: true,
+      capture_pageview: true,
+      capture_pageleave: true,
+      loaded: function (ph) { phQueue.splice(0).forEach(function (e) { ph.capture(e[0], e[1]); }); }
+    }, "posthog"]] };
+    var phs = document.createElement("script");
+    phs.async = true;
+    phs.crossOrigin = "anonymous";
+    phs.src = POSTHOG_HOST.replace(".i.posthog.com", "-assets.i.posthog.com") + "/static/array.js";
+    document.head.appendChild(phs);
+  }
+  // Named events: install command copied, downloads, OS switch, hero button, support link
+  document.addEventListener("click", function (e) {
+    var el = e.target && e.target.closest && e.target.closest("[data-copy], [data-os], .js-hero-dl, #dl-btn, #dl-exe, #dl-mac-arm, #dl-mac-intel, #dl-firefox, [data-donate-link]");
+    if (!el) return;
+    if (el.hasAttribute("data-copy")) track("install_command_copied", { command: el.getAttribute("data-copy") });
+    else if (el.hasAttribute("data-os")) track("os_selected", { os: el.getAttribute("data-os") });
+    else if (el.classList.contains("js-hero-dl")) track("hero_button_clicked");
+    else if (el.hasAttribute("data-donate-link")) track("support_clicked");
+    else track("download_clicked", { file: el.id.replace(/^dl-/, "") });
+  }, true);
   var ua = navigator.userAgent || "";
   var plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
   var isMac = /mac/i.test(plat) && !/iphone|ipad/i.test(ua);
@@ -1451,7 +1490,7 @@
     var ver = new URLSearchParams(location.search).get("v") || tag || "v2.1.6";
     fetch(FEEDBACK_ENDPOINT, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reasons: selected, note: note, version: ver, platform: plat || "Unknown", isUninstall: isUninstall }) })
-      .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); $("#fb-form-view").style.display = "none"; $("#fb-done-view").style.display = "block"; })
+      .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); $("#fb-form-view").style.display = "none"; $("#fb-done-view").style.display = "block"; track("feedback_sent", { uninstall: isUninstall }); })
       .catch(function () { err.textContent = "Couldn’t send right now. Please try again, or open an issue on GitHub."; err.style.display = "block"; })
       .finally(function () { btn.disabled = false; btn.textContent = "Send feedback"; });
   });
