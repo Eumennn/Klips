@@ -432,17 +432,78 @@ def toggle_active_state(icon=None, item=None):
         if IS_ACTIVE:
             if act_img:
                 target.icon = act_img
-            target.title = "KLIPS — Aktif (Açık)"
-            notify_user("KLIPS: Aktif ⚡", "Servis açıldı (Mor mod), videolar kopyalanabilir.")
+            target.title = ui("tipOn")
+            notify_user(ui("onTitle"), ui("onMsg"))
         else:
             if inact_img:
                 target.icon = inact_img
-            target.title = "KLIPS — Kapalı (Duraklatıldı)"
-            notify_user("KLIPS: Kapalı ⏸️", "Servis duraklatıldı (Renksiz mod). Açmak için tekrar tıklayın.")
+            target.title = ui("tipOff")
+            notify_user(ui("offTitle"), ui("offMsg"))
         try:
             target.update_menu()
         except Exception:
             pass
+
+# ---------------------------------------------------------------------------
+# Tray menu / notification language. Same choice as the extension: the installer writes
+# extension/lang.json, and the extension reports later changes with /health?lang=xx.
+# (Error messages sent to the extension stay Turkish: the extension translates those.)
+# ---------------------------------------------------------------------------
+UI_LANGS = ("en", "tr", "es", "it", "fr", "de")
+UI_TEXT = {
+    "tipOn":          ("KLIPS — On", "KLIPS — Aktif (Açık)", "KLIPS — Activado", "KLIPS — Attivo", "KLIPS — Activé", "KLIPS — An"),
+    "tipOff":         ("KLIPS — Off (paused)", "KLIPS — Kapalı (Duraklatıldı)", "KLIPS — Desactivado (en pausa)", "KLIPS — Disattivato (in pausa)", "KLIPS — Désactivé (en pause)", "KLIPS — Aus (pausiert)"),
+    "onTitle":        ("KLIPS: On ⚡", "KLIPS: Aktif ⚡", "KLIPS: Activado ⚡", "KLIPS: Attivo ⚡", "KLIPS : Activé ⚡", "KLIPS: An ⚡"),
+    "onMsg":          ("The service is on — videos can be copied.", "Servis açıldı, videolar kopyalanabilir.", "El servicio está activado: ya puedes copiar vídeos.", "Il servizio è attivo: puoi copiare i video.", "Le service est activé : vous pouvez copier des vidéos.", "Der Dienst ist an — Videos können kopiert werden."),
+    "offTitle":       ("KLIPS: Off ⏸️", "KLIPS: Kapalı ⏸️", "KLIPS: Desactivado ⏸️", "KLIPS: Disattivato ⏸️", "KLIPS : Désactivé ⏸️", "KLIPS: Aus ⏸️"),
+    "offMsg":         ("The service is paused. Click the icon again to turn it on.", "Servis duraklatıldı. Açmak için tekrar tıklayın.", "El servicio está en pausa. Vuelve a hacer clic en el icono para activarlo.", "Il servizio è in pausa. Fai di nuovo clic sull'icona per attivarlo.", "Le service est en pause. Cliquez à nouveau sur l'icône pour l'activer.", "Der Dienst ist pausiert. Klicke erneut auf das Symbol, um ihn einzuschalten."),
+    "statusOn":       ("⚡ Status: On (click to turn off)", "⚡ Durum: Aktif (Kapatmak için tıkla)", "⚡ Estado: activado (clic para desactivar)", "⚡ Stato: attivo (clic per disattivare)", "⚡ État : activé (cliquez pour désactiver)", "⚡ Status: An (zum Ausschalten klicken)"),
+    "statusOff":      ("⏸️ Status: Off (click to turn on)", "⏸️ Durum: Kapalı (Açmak için tıkla)", "⏸️ Estado: desactivado (clic para activar)", "⏸️ Stato: disattivato (clic per attivare)", "⏸️ État : désactivé (cliquez pour activer)", "⏸️ Status: Aus (zum Einschalten klicken)"),
+    "menuSetup":      ("⚙️ Setup & settings", "⚙️ Kurulum Sihirbazı & Ayarlar", "⚙️ Instalación y ajustes", "⚙️ Installazione e impostazioni", "⚙️ Installation et paramètres", "⚙️ Einrichtung & Einstellungen"),
+    "menuFolder":     ("📁 Open the clips folder (temp)", "📁 Klipler Klasörünü Aç (Temp)", "📁 Abrir la carpeta de clips (temporal)", "📁 Apri la cartella delle clip (temporanea)", "📁 Ouvrir le dossier des clips (temporaire)", "📁 Clip-Ordner öffnen (temporär)"),
+    "menuAutostart":  ("🚀 Start with the computer", "🚀 Bilgisayarla Birlikte Başlat", "🚀 Iniciar con el ordenador", "🚀 Avvia con il computer", "🚀 Lancer au démarrage", "🚀 Mit dem Computer starten"),
+    "menuClean":      ("🧹 Delete temporary clips", "🧹 Geçici Hafızayı Temizle", "🧹 Borrar clips temporales", "🧹 Elimina le clip temporanee", "🧹 Supprimer les clips temporaires", "🧹 Temporäre Clips löschen"),
+    "menuExit":       ("❌ Quit", "❌ Çıkış", "❌ Salir", "❌ Esci", "❌ Quitter", "❌ Beenden"),
+    "cleaned":        ("Temporary video files deleted.", "Geçici video dosyaları temizlendi.", "Se han borrado los archivos de vídeo temporales.", "File video temporanei eliminati.", "Fichiers vidéo temporaires supprimés.", "Temporäre Videodateien gelöscht."),
+    "autostartOn":    ("KLIPS will start when you sign in.", "Bilgisayar açıldığında otomatik başlama aktif edildi.", "KLIPS se iniciará al iniciar sesión.", "KLIPS si avvierà all'accesso.", "KLIPS démarrera à l'ouverture de session.", "KLIPS startet bei der Anmeldung."),
+    "autostartOff":   ("Start with the computer turned off.", "Otomatik başlama kapatıldı.", "Inicio automático desactivado.", "Avvio automatico disattivato.", "Démarrage automatique désactivé.", "Autostart ausgeschaltet."),
+    "readyTitle":     ("KLIPS is ready ⚡", "KLIPS Hazır! ⚡", "KLIPS está listo ⚡", "KLIPS è pronto ⚡", "KLIPS est prêt ⚡", "KLIPS ist bereit ⚡"),
+    "readyMsg":       ("Running in the system tray. Copy any video with one click.", "Sistem tepsisinde aktif. Videolar tek tıkla panoya kopyalanabilir.", "Funcionando en la bandeja del sistema. Copia cualquier vídeo con un clic.", "In esecuzione nell'area di notifica. Copia qualsiasi video con un clic.", "Actif dans la zone de notification. Copiez une vidéo en un clic.", "Läuft im Infobereich. Kopiere jedes Video mit einem Klick."),
+}
+
+
+def _initial_ui_lang():
+    try:
+        with open(os.path.join(current_dir, "extension", "lang.json"), encoding="utf-8") as f:
+            lang = str(json.load(f).get("lang", "")).lower()
+        if lang in UI_LANGS:
+            return lang
+    except Exception:
+        pass
+    return "en"
+
+
+UI_LANG = _initial_ui_lang()
+
+
+def ui(key):
+    return UI_TEXT[key][UI_LANGS.index(UI_LANG)]
+
+
+def set_ui_lang(lang):
+    """Called when the extension reports its language; refreshes the tray menu and tooltip."""
+    global UI_LANG
+    lang = (lang or "").lower()[:2]
+    if lang not in UI_LANGS or lang == UI_LANG:
+        return
+    UI_LANG = lang
+    if TRAY_ICON:
+        try:
+            TRAY_ICON.title = ui("tipOn") if IS_ACTIVE else ui("tipOff")
+            TRAY_ICON.update_menu()
+        except Exception:
+            pass
+
 
 def notify_user(title, message):
     if IS_MAC:
@@ -1892,6 +1953,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             if ext_ver and (not origin or origin.startswith(("chrome-extension://", "moz-extension://", "extension://"))):
                 EXTENSION_LAST_SEEN = time.time()
                 EXTENSION_VERSION = ext_ver[:20]
+                set_ui_lang(urllib.parse.parse_qs(parsed.query).get("lang", [""])[0])
             self.send_response(200)
             self.send_cors_headers()
             self.send_header("Content-Type", "application/json")
@@ -1900,7 +1962,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.43",
+                "version": "2.1.44",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"
@@ -2154,7 +2216,7 @@ def setup_tray(server):
 
         def on_clean(icon, item):
             cleanup_temp_files(max_age_seconds=0, max_files=0, max_total_bytes=0)
-            notify_user("KLIPS", "Geçici video dosyaları temizlendi.")
+            notify_user("KLIPS", ui("cleaned"))
 
         def on_toggle_autostart(icon, item):
             currently_enabled = is_autostart_enabled()
@@ -2164,9 +2226,9 @@ def setup_tray(server):
             except Exception:
                 pass
             if not currently_enabled:
-                notify_user("KLIPS", "Bilgisayar açıldığında otomatik başlama aktif edildi.")
+                notify_user("KLIPS", ui("autostartOn"))
             else:
-                notify_user("KLIPS", "Otomatik başlama kapatıldı.")
+                notify_user("KLIPS", ui("autostartOff"))
 
         def on_open_setup(icon, item):
             try:
@@ -2183,20 +2245,21 @@ def setup_tray(server):
             os._exit(0)
 
         def get_status_title(item):
-            return "⚡ Durum: Aktif (Açık — Kapatmak için tıkla)" if IS_ACTIVE else "⏸️ Durum: Kapalı (Açmak için tıkla)"
+            return ui("statusOn") if IS_ACTIVE else ui("statusOff")
 
+        # Texts are functions so the menu follows a language change (set_ui_lang → update_menu)
         menu = pystray.Menu(
             pystray.MenuItem(get_status_title, toggle_active_state, default=True),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("⚙️ Kurulum Sihirbazı & Ayarlar", on_open_setup),
-            pystray.MenuItem("📁 Klipler Klasörünü Aç (Temp)", on_open_folder),
-            pystray.MenuItem("🚀 Bilgisayarla Birlikte Başlat", on_toggle_autostart, checked=lambda item: is_autostart_enabled()),
-            pystray.MenuItem("🧹 Geçici Hafızayı Temizle", on_clean),
+            pystray.MenuItem(lambda item: ui("menuSetup"), on_open_setup),
+            pystray.MenuItem(lambda item: ui("menuFolder"), on_open_folder),
+            pystray.MenuItem(lambda item: ui("menuAutostart"), on_toggle_autostart, checked=lambda item: is_autostart_enabled()),
+            pystray.MenuItem(lambda item: ui("menuClean"), on_clean),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("❌ Çıkış", on_exit)
+            pystray.MenuItem(lambda item: ui("menuExit"), on_exit)
         )
 
-        TRAY_ICON = pystray.Icon("KLIPS", current_img, "KLIPS — Aktif (Açık)" if IS_ACTIVE else "KLIPS — Kapalı", menu)
+        TRAY_ICON = pystray.Icon("KLIPS", current_img, ui("tipOn") if IS_ACTIVE else ui("tipOff"), menu)
         return TRAY_ICON
     except Exception as e:
         print(f"Tray setup notice: {e}")
@@ -2283,7 +2346,7 @@ def main():
     def on_tray_ready(icon):
         icon.visible = True
         try:
-            icon.notify("KLIPS Hazır! ⚡", "Sistem tepsisinde aktif. Videolar tek tıkla panoya kopyalanabilir.")
+            icon.notify(ui("readyMsg"), ui("readyTitle"))
         except Exception:
             pass
 

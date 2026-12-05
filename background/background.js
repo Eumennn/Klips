@@ -41,7 +41,15 @@ const HELPER_OFFLINE = IS_MAC
 async function getHelperHealth() {
   // ?ext= lets the desktop service (and its setup wizard) know the extension is loaded
   const ext = encodeURIComponent((chrome.runtime.getManifest && chrome.runtime.getManifest().version) || "1");
-  const response = await fetch(`${HELPER_URL}/health?ext=${ext}`, { signal: AbortSignal.timeout(2000) });
+  // ?lang= keeps the tray menu in the extension's language
+  // (read from storage, not KLIPS_I18N.lang: right after a change in Settings the storage event
+  //  may not have reached this worker yet)
+  let lang = KLIPS_I18N.lang;
+  try {
+    const { klipsLang } = await chrome.storage.local.get("klipsLang");
+    if (KLIPS_I18N.languages.includes(klipsLang)) lang = klipsLang;
+  } catch (_) {}
+  const response = await fetch(`${HELPER_URL}/health?ext=${ext}&lang=${lang}`, { signal: AbortSignal.timeout(2000) });
   const data = response.ok ? await response.json() : null;
   // "CLIP Helper" = service from installs made before the KLIPS rename (≤2.1.6)
   return data?.service === "KLIPS Helper" || data?.service === "CLIP Helper" ? data : null;

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KLIPS settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <main class="page">
+    <header class="top">
+      <div class="brand-badge">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="6" cy="6" r="3"></circle>
+          <circle cx="6" cy="18" r="3"></circle>
+          <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
+          <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
+          <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
+        </svg>
+      </div>
+      <h1 data-i18n="sTitle">KLIPS settings</h1>
+      <span class="tag" id="ext-version"></span>
+    </header>
+
+    <section class="card">
+      <div class="row">
+        <div class="text">
+          <div class="title" data-i18n="language">Language</div>
+          <div class="desc" data-i18n="sLangDesc">Buttons, messages and the desktop service menu use this language.</div>
+        </div>
+        <div class="control">
+          <span class="saved" id="lang-saved" data-i18n="sSaved" hidden>Saved</span>
+          <select id="lang-select" data-i18n-aria="language" aria-label="Language"></select>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <div class="text">
+          <div class="title"><span data-i18n="sService">Desktop service</span> <span class="pill" id="service-pill"><span class="dot"></span><span id="service-state">…</span></span></div>
+          <div class="desc" data-i18n="sServiceDesc">Downloads, converts and copies the videos on this computer.</div>
+          <div class="desc mono" id="service-details"></div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="text">
+          <div class="title" data-i18n="sSetup">Setup &amp; uninstall</div>
+          <div class="desc" data-i18n="sSetupDesc">Repair or uninstall KLIPS, or open its install folder.</div>
+        </div>
+        <div class="control"><button type="button" class="btn" id="open-setup" data-i18n="sOpen">Open</button></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <div class="text">
+          <div class="title" data-i18n="sClips">Clips</div>
+          <div class="desc" data-i18n="sClipsDesc">Clips are kept in a temporary folder and deleted automatically after 10 minutes.</div>
+        </div>
+        <div class="control">
+          <button type="button" class="btn" id="open-folder" data-i18n="sOpenFolder">Open folder</button>
+          <button type="button" class="btn" id="clean-now" data-i18n="sDeleteNow">Delete now</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <div class="text"><div class="title" data-i18n="sAbout">About</div></div>
+        <div class="control">
+          <a class="btn ghost" href="https://eumennn.github.io/Klips/" target="_blank" rel="noopener" data-i18n="sWebsite">Website</a>
+          <a class="btn ghost" href="https://github.com/Eumennn/Klips" target="_blank" rel="noopener" data-i18n="sSource">Source code</a>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="../content/i18n.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

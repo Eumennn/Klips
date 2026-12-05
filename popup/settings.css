@@ -1,0 +1,58 @@
+/* KLIPS — settings page (same palette as the popup) */
+:root {
+  --bg: #000;
+  --card: #0e0e10;
+  --card-2: #161618;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.12);
+  --ink: #f5f5f7;
+  --ink-2: #a1a1a6;
+  --ink-3: #6e6e73;
+  --brand-a: #3b1046;
+  --brand-b: #9c3f82;
+  --rose: #e8b8d8;
+  --mint: #32d583;
+  --amber: #f5b83d;
+  --red: #ff6b6b;
+  --text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); color: var(--ink); font-family: var(--text); font-size: 13.5px; -webkit-font-smoothing: antialiased; }
+.page { max-width: 640px; margin: 0 auto; padding: 40px 20px 60px; display: flex; flex-direction: column; gap: 14px; }
+
+.top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.top h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.brand-badge { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--brand-a), var(--brand-b)); }
+.tag { font-family: var(--mono); font-size: 11px; color: var(--ink-2); background: var(--card-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+.row { display: flex; align-items: center; gap: 16px; padding: 16px 18px; }
+.row + .row { border-top: 1px solid var(--line); }
+.text { flex: 1; min-width: 0; }
+.title { font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.desc { color: var(--ink-2); font-size: 12.5px; margin-top: 4px; line-height: 1.45; }
+.desc.mono { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+.desc:empty { display: none; }
+.control { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+.btn, select {
+  font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink);
+  background: var(--card-2); border: 1px solid var(--line-2); border-radius: 999px;
+  padding: 7px 14px; cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.btn:hover, select:hover { background: #222226; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
+.btn.ghost:hover { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
+.btn:disabled { opacity: .45; cursor: default; }
+select option { background: #18181b; color: var(--ink); }
+.btn:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-2); background: var(--card-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
+.pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+.pill.ok .dot { background: var(--mint); }
+.pill.paused .dot { background: var(--amber); }
+.pill.off .dot { background: var(--red); }
+.saved { color: var(--mint); font-size: 12px; font-weight: 600; }
+
+@media (max-width: 520px) { .row { flex-direction: column; align-items: stretch; } .control { flex-wrap: wrap; } }

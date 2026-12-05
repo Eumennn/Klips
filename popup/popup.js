@@ -309,7 +309,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   if (openWizardBtn) {
     openWizardBtn.addEventListener("click", () => {
-      fetch("http://127.0.0.1:48123/open_wizard", { headers: { "X-KLIPS-Client": "1" } }).catch(() => {});
+      chrome.runtime.openOptionsPage();
+      window.close();
     });
   }
 
