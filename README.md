@@ -36,6 +36,14 @@ Prefer a setup app? Download `KLIPS-Setup-Windows-v*.exe` from [Releases](https:
 > If you see `WinError 4551` or "Smart App Control blocked KLIPS": this Windows 11 feature blocks **every** app that isn't code-signed, and KLIPS isn't signed yet. Signed builds are on the way ([docs/SIGNING.md](docs/SIGNING.md)) and will fix this for everyone. There's no "run anyway" option, and KLIPS doesn't try to get around it.
 > To use KLIPS before then: **Windows Security → App & browser control → Smart App Control settings → Off**, then run the install again. On some Windows versions it can't be turned back on without resetting Windows, so decide for yourself. Most PCs already have it off.
 
+### Portable (no install)
+
+1. Download `KLIPS-Windows-x64.zip` (or `KLIPS-macOS-arm64.tar.gz` / `KLIPS-macOS-x86_64.tar.gz`) from [Releases](https://github.com/Eumennn/Klips/releases/latest) and unpack it anywhere, for example on a USB stick.
+2. Run `KLIPSHelper.exe` (macOS: `KLIPSHelper`) from the unpacked `KLIPS` folder. It stays in the tray / menu bar.
+3. Add the `extension` folder next to it to your browser as below.
+
+Nothing is registered: KLIPS doesn't start with the computer and there's nothing to uninstall. Delete the folder to remove it. Each `.sha256` file on the release page lets you check the download. Smart App Control (below) blocks the portable version too.
+
 ### Add the browser extension (both platforms)
 
 Open `chrome://extensions` (or `brave://` / `edge://`), turn on **Developer mode**, click **Load unpacked** and choose the installed `extension` folder (on macOS: press ⌘⇧G and paste `~/Applications/KLIPS/extension`). Already added? Click **Reload** on the KLIPS card.

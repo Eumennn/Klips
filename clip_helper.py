@@ -891,6 +891,40 @@ CHAT_LIMIT_MB = 9.5      # Discord's free upload limit is 10 MB; WhatsApp sends 
 CHAT_FIT_MAX_SECONDS = 120
 
 
+def limit_resolution(file_path, max_height):
+    """The quality the user picked (360p / 480p / 720p / 1080p) means the SHORT side, so a
+    vertical 1080x1920 Reel at 720p becomes 720x1280. yt-dlp already picks a fitting stream for
+    sites it downloads; streams taken straight from the page (Instagram, TikTok, X…) come in their
+    own size and are scaled down here. Returns the path to use."""
+    try:
+        if not FFMPEG_PATH or not file_path.lower().endswith(".mp4") or not os.path.exists(file_path):
+            return file_path
+        probe = subprocess.run([FFMPEG_PATH, "-i", file_path], capture_output=True, text=True, errors="ignore", **_SUBPROCESS_FLAGS).stderr or ""
+        m = re.search(r"Video:.*?\b(\d{2,5})x(\d{2,5})\b", probe)
+        if not m:
+            return file_path
+        w, h = int(m.group(1)), int(m.group(2))
+        if min(w, h) <= max_height + 8:   # small tolerance: 1080x1350 at 1080p stays as is
+            return file_path
+        vf = (f"scale={max_height}:-2" if w < h else f"scale=-2:{max_height}") + ",pad=ceil(iw/2)*2:ceil(ih/2)*2"
+        out = os.path.join(os.path.dirname(file_path), f"q{max_height}_{os.path.basename(file_path)}")
+        run_ffmpeg([
+            FFMPEG_PATH, "-y", "-i", file_path, "-vf", vf,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            "-c:a", "copy", "-movflags", "+faststart", out,
+        ], timeout=900)
+        if os.path.exists(out) and os.path.getsize(out) > 15000:
+            print(f"⚡ [KLIPS] Scaled {w}x{h} to {max_height}p")
+            try:
+                os.remove(file_path)
+            except OSError:
+                pass
+            return out
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Could not scale the clip to {max_height}p: {e}")
+    return file_path
+
+
 def fit_for_chat(file_path):
     """Chat apps treat big videos as plain files (WhatsApp: 'preview not available', sent as a
     document) or refuse them (Discord over 10 MB). Short clips over the limit are re-encoded to fit:
@@ -2018,7 +2052,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.45",
+                "version": "2.1.46",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"
@@ -2170,7 +2204,10 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 saved_path = None
                 if res and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
                     set_progress(90, "finish")
-                    saved_path = fit_for_chat(res["path"])
+                    saved_path = res["path"]
+                    if max_height and not live_seconds:
+                        saved_path = limit_resolution(saved_path, max_height)
+                    saved_path = fit_for_chat(saved_path)
                     set_progress(97, "clipboard")   # last stop: a cancelled clip never reaches the clipboard
             except ClipCancelled:
                 print("⏹️ [KLIPS] Clip cancelled by the user")

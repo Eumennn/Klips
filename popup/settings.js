@@ -40,6 +40,20 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   KLIPS_I18N.onChange(() => { applyI18n(); refreshService(); });
 
+  // Default quality for every Klip (the YouTube panel keeps its own pick)
+  const quality = $("quality-select");
+  try {
+    const { klipsDefaultQuality } = await chrome.storage.local.get("klipsDefaultQuality");
+    quality.value = String([360, 480, 720, 1080].includes(klipsDefaultQuality) ? klipsDefaultQuality : 0);
+  } catch (_) {}
+  let qualityTimer = null;
+  quality.addEventListener("change", async () => {
+    await chrome.storage.local.set({ klipsDefaultQuality: Number(quality.value) });
+    $("quality-saved").hidden = false;
+    clearTimeout(qualityTimer);
+    qualityTimer = setTimeout(() => { $("quality-saved").hidden = true; }, 1600);
+  });
+
   // Desktop service
   async function refreshService() {
     const pill = $("service-pill");

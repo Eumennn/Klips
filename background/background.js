@@ -587,6 +587,18 @@ async function saveToHistory(clipItem) {
   }
 }
 
+// Quality: the YouTube panel sends its own pick; every other Klip uses the default from the
+// settings page (klipsDefaultQuality: 0 = original, or 360 / 480 / 720 / 1080 — the short side).
+async function chosenMaxHeight(message) {
+  if (message.maxHeight != null || message.format === "mp3") return message.maxHeight ?? null;
+  try {
+    const { klipsDefaultQuality } = await chrome.storage.local.get("klipsDefaultQuality");
+    return [360, 480, 720, 1080].includes(klipsDefaultQuality) ? klipsDefaultQuality : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 const cancelledJobs = new Set();   // job ids the user cancelled with a second press
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -604,7 +616,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.action === "RESOLVE_VIDEO") {
     const tabId = sender.tab ? sender.tab.id : null;
-    resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, message.maxHeight)
+    chosenMaxHeight(message)
+      .then((maxHeight) => resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, maxHeight))
       .then(async (result) => {
         if (message.jobId && cancelledJobs.has(String(message.jobId))) {
           sendResponse({ success: false, cancelled: true, error: T("cancelled") });

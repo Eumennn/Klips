@@ -33,6 +33,22 @@
           <select id="lang-select" data-i18n-aria="language" aria-label="Language"></select>
         </div>
       </div>
+      <div class="row">
+        <div class="text">
+          <div class="title" data-i18n="sQuality">Video quality</div>
+          <div class="desc" data-i18n="sQualityDesc">For every Klip, vertical videos included. Lower quality copies faster and fits chat limits more easily.</div>
+        </div>
+        <div class="control">
+          <span class="saved" id="quality-saved" data-i18n="sSaved" hidden>Saved</span>
+          <select id="quality-select" data-i18n-aria="sQuality" aria-label="Video quality">
+            <option value="0" data-i18n="sQualityAuto">Original</option>
+            <option value="1080">1080p</option>
+            <option value="720">720p</option>
+            <option value="480">480p</option>
+            <option value="360">360p</option>
+          </select>
+        </div>
+      </div>
     </section>
 
     <section class="card">
