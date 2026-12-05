@@ -1043,8 +1043,8 @@
       var ff = find([/firefox.*\.xpi$/i]);
       if (ff) { $("#dl-firefox").href = ff.browser_download_url; $("#dl-firefox-row").hidden = false; }
       renderOS();
-      // Windows: hero goes straight to the .exe. macOS: hero goes to the Terminal command card.
-      if (!isMobile && !isMac && assets.win) heroLink.href = assets.win.browser_download_url;
+      // The hero button always scrolls to the download section (#pricing): the one-line install
+      // there is the recommended path, so it never starts the .exe download by itself.
     })
     .catch(function () {});
 
