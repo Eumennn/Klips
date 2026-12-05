@@ -5,6 +5,8 @@ Provides real yt-dlp downloading with FFmpeg HD merge and direct CF_HDROP clipbo
 Always produces H.264/AAC with +faststart for instant WhatsApp, Discord & Telegram pasting.
 """
 
+import atexit
+import logging
 import os
 import sys
 import json
@@ -13,6 +15,8 @@ import hashlib
 import importlib.abc
 import importlib.machinery
 import encodings.idna  # Required by http.server -> socket.getfqdn() in PyInstaller builds
+from dotenv import load_dotenv
+from posthog import Posthog
 
 
 # ── yt-dlp updates ──────────────────────────────────────────────────────────────────────────
@@ -128,6 +132,7 @@ sys.dont_write_bytecode = True
 IS_FROZEN = getattr(sys, "frozen", False)
 current_dir = os.path.dirname(os.path.abspath(sys.executable)) if IS_FROZEN else os.path.dirname(os.path.abspath(__file__))
 BUNDLE_DIR = getattr(sys, "_MEIPASS", current_dir)
+load_dotenv(os.path.join(current_dir, ".env"))
 if not IS_FROZEN:
     pycache_dir = os.path.join(current_dir, "__pycache__")
     if os.path.exists(pycache_dir):
@@ -427,6 +432,7 @@ def toggle_active_state(icon=None, item=None):
     global IS_ACTIVE, TRAY_ICON
     target = icon or TRAY_ICON
     IS_ACTIVE = not IS_ACTIVE
+    capture_event("helper_active_state_changed", {"is_active": IS_ACTIVE})
     act_img, inact_img = get_tray_images()
     if target:
         if IS_ACTIVE:
@@ -2043,6 +2049,8 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             path = resolve_clip_path(query.get("path", [None])[0])
             if path:
                 ok = copy_file_to_clipboard(path)
+                if ok:
+                    capture_event("clip_copied", {"copy_source": "saved_clip"})
                 self.send_response(200 if ok else 500)
                 self.send_cors_headers()
                 self.send_header("Content-Type", "application/json")
@@ -2118,6 +2126,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     set_progress(97, "clipboard")   # last stop: a cancelled clip never reaches the clipboard
             except ClipCancelled:
                 print("⏹️ [KLIPS] Clip cancelled by the user")
+                capture_event("clip_cancelled", {"is_live_clip": bool(live_seconds)})
                 self.send_response(200)
                 self.send_cors_headers()
                 self.send_header("Content-Type", "application/json")
@@ -2138,6 +2147,27 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     PROGRESS[_progress_local.job] = {"pct": 100, "stage": "done", "t": time.time()}
                 filename = os.path.basename(saved_path)
                 clipboard_copied = copy_file_to_clipboard(saved_path)
+                capture_event(
+                    "clip_downloaded",
+                    {
+                        "is_audio": saved_path.lower().endswith((".mp3", ".m4a", ".wav", ".aac")),
+                        "is_live_clip": bool(live_seconds),
+                        "has_time_range": bool(start_time or end_time),
+                        "max_height": max_height or 1080,
+                        "clipboard_copied": clipboard_copied,
+                    },
+                )
+                if clipboard_copied:
+                    capture_event("clip_copied", {"copy_source": "new_clip"})
+                POSTHOG_LOGGER.info(
+                    "clip_download_completed",
+                    extra={
+                        "is_audio": saved_path.lower().endswith((".mp3", ".m4a", ".wav", ".aac")),
+                        "is_live_clip": bool(live_seconds),
+                        "has_time_range": bool(start_time or end_time),
+                        "clipboard_copied": clipboard_copied,
+                    },
+                )
                 resp = {
                     "success": True,
                     "filename": filename,
@@ -2151,6 +2181,13 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(json.dumps(resp).encode())
             else:
+                POSTHOG_LOGGER.warning(
+                    "clip_download_failed",
+                    extra={
+                        "is_live_clip": bool(live_seconds),
+                        "has_time_range": bool(start_time or end_time),
+                    },
+                )
                 self.send_response(500)
                 self.send_cors_headers()
                 self.send_header("Content-Type", "application/json")
@@ -2182,6 +2219,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
 
         if parsed.path == "/clean":
             cleanup_temp_files(max_age_seconds=0, max_files=0, max_total_bytes=0)
+            capture_event("clips_cleaned", {"cleanup_source": "extension"})
             self.send_response(200)
             self.send_cors_headers()
             self.send_header("Content-Type", "application/json")
@@ -2216,11 +2254,14 @@ def setup_tray(server):
 
         def on_clean(icon, item):
             cleanup_temp_files(max_age_seconds=0, max_files=0, max_total_bytes=0)
+            capture_event("clips_cleaned", {"cleanup_source": "tray"})
             notify_user("KLIPS", ui("cleaned"))
 
         def on_toggle_autostart(icon, item):
             currently_enabled = is_autostart_enabled()
-            set_autostart(not currently_enabled)
+            enabled = not currently_enabled
+            if set_autostart(enabled):
+                capture_event("autostart_preference_changed", {"is_enabled": enabled})
             try:
                 icon.update_menu()
             except Exception:
@@ -2242,6 +2283,12 @@ def setup_tray(server):
                 server.shutdown()
             except Exception:
                 pass
+            shutdown_posthog_logs()
+            if POSTHOG_CLIENT:
+                try:
+                    POSTHOG_CLIENT.shutdown()
+                except Exception:
+                    pass
             os._exit(0)
 
         def get_status_title(item):
@@ -2312,8 +2359,109 @@ def setup_log_file():
         pass
 
 
+POSTHOG_CLIENT = None
+POSTHOG_LOG_PROVIDER = None
+POSTHOG_LOGGER = logging.getLogger("klips.posthog")
+
+
+def shutdown_posthog_logs():
+    global POSTHOG_LOG_PROVIDER
+
+    provider = POSTHOG_LOG_PROVIDER
+    POSTHOG_LOG_PROVIDER = None
+    if provider:
+        try:
+            provider.shutdown(timeout_millis=3000)
+        except Exception:
+            pass
+
+
+def initialize_posthog_logs():
+    """Export only purpose-written KLIPS operational logs to PostHog."""
+    global POSTHOG_LOG_PROVIDER
+
+    if POSTHOG_LOG_PROVIDER is not None:
+        return
+
+    project_token = (os.getenv("POSTHOG_PROJECT_TOKEN") or "").strip()
+    host = (os.getenv("POSTHOG_HOST") or "").strip()
+    if not project_token or not host:
+        return
+
+    try:
+        from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+        from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+        from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+
+        provider = LoggerProvider()
+        exporter = OTLPLogExporter(
+            endpoint=f"{host.rstrip('/')}/i/v1/logs",
+            headers={"Authorization": f"Bearer {project_token}"},
+        )
+        provider.add_log_record_processor(BatchLogRecordProcessor(exporter))
+        POSTHOG_LOGGER.addHandler(LoggingHandler(logger_provider=provider))
+        POSTHOG_LOGGER.setLevel(logging.INFO)
+        POSTHOG_LOGGER.propagate = False
+        POSTHOG_LOG_PROVIDER = provider
+        atexit.register(shutdown_posthog_logs)
+    except ImportError:
+        print(
+            "PostHog log capture is unavailable; install the OpenTelemetry log exporter packages.",
+            file=sys.stderr,
+        )
+    except Exception:
+        print("PostHog log capture could not be initialized.", file=sys.stderr)
+
+
+def capture_event(event, properties=None):
+    """Queue a personless operational event without interrupting helper actions."""
+    if not POSTHOG_CLIENT:
+        return
+    try:
+        POSTHOG_CLIENT.capture(event=event, properties=properties or {})
+    except Exception:
+        pass
+
+
+def initialize_posthog():
+    """Create the helper's process-wide PostHog client when configuration is available."""
+    project_token = (os.getenv("POSTHOG_PROJECT_TOKEN") or "").strip()
+    host = (os.getenv("POSTHOG_HOST") or "").strip()
+    environment = os.getenv("ENV", os.getenv("PYTHON_ENV", "development")).lower()
+
+    if not project_token or not host:
+        if environment != "production":
+            if not project_token:
+                print(
+                    "POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, "
+                    "this causes events to be silently missed. This error stops appearing once "
+                    "POSTHOG_PROJECT_TOKEN is configured",
+                    file=sys.stderr,
+                )
+            if not host:
+                print(
+                    "POSTHOG_HOST variable required by PostHog is missing or un-configured, "
+                    "this causes events to be silently missed. This error stops appearing once "
+                    "POSTHOG_HOST is configured",
+                    file=sys.stderr,
+                )
+        return None
+
+    client = Posthog(
+        project_token,
+        host=host,
+        enable_exception_autocapture=True,
+    )
+    atexit.register(client.shutdown)
+    return client
+
+
 def main():
+    global POSTHOG_CLIENT
+
     setup_log_file()
+    POSTHOG_CLIENT = initialize_posthog()
+    initialize_posthog_logs()
     if IS_WINDOWS:
         free_port_if_needed(PORT)
     if is_port_in_use(PORT):
@@ -2333,6 +2481,10 @@ def main():
     # Arka planda HTTP sunucusunu çalıştır (ana servis)
     server_thread = threading.Thread(target=server.serve_forever, daemon=False)
     server_thread.start()
+    POSTHOG_LOGGER.info(
+        "helper_started",
+        extra={"platform": platform.system().lower(), "ffmpeg_available": bool(FFMPEG_PATH)},
+    )
 
     print("=" * 60)
     print("⚡ KLIPS Helper — HD Video & Panoya Kopyalama Servisi")
@@ -2389,6 +2541,11 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as e:
+        if POSTHOG_CLIENT:
+            try:
+                POSTHOG_CLIENT.capture_exception(e)
+            except Exception:
+                pass
         with open(os.path.join(current_dir, "error.log"), "w", encoding="utf-8") as f:
             import traceback
             traceback.print_exc(file=f)
