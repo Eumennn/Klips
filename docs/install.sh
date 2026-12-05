@@ -89,6 +89,15 @@ else
       die "Download failed ($URL). Check your connection and try again."
     fi
   fi
+  # Integrity: each release publishes <package>.sha256 next to the package
+  WANT="$(curl -fsSL "$URL.sha256" 2>/dev/null | awk '{print tolower($1)}' || true)"
+  if printf '%s' "$WANT" | grep -Eq '^[0-9a-f]{64}$'; then
+    GOT="$(shasum -a 256 "$TMP/klips.tar.gz" | awk '{print tolower($1)}')"
+    [ "$GOT" = "$WANT" ] || die "The download does not match its published checksum. Please try again."
+    step "Checksum verified"
+  else
+    printf "  %s(no published checksum for this release, skipping the check)%s\n" "$dim" "$reset"
+  fi
 fi
 tar -xzf "$TMP/klips.tar.gz" -C "$TMP" || die "The download looks damaged. Please try again."
 [ -x "$TMP/KLIPS/KLIPSHelper" ] && [ -f "$TMP/KLIPS/extension/manifest.json" ] || die "The download is incomplete. Please try again."

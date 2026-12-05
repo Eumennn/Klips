@@ -1778,7 +1778,10 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
         except OSError:
             cookies_path = None
 
-    cmd.append(clean_url)
+    # Only web links, and "--" so a "URL" starting with "-" can never be read as a yt-dlp option
+    if not re.match(r'^https?://', str(clean_url or ''), re.I):
+        return {"success": False, "error": "Invalid URL"}
+    cmd.extend(["--", clean_url])
 
     try:
         try:
@@ -1887,6 +1890,59 @@ def is_trusted_origin(origin):
     return origin.startswith(("chrome-extension://", "moz-extension://", "extension://"))
 
 
+# Per-start secret that proves a request comes from THE KLIPS extension, not just from any
+# installed extension. It is written into KLIPS's own extension folder (klips-token.json), which
+# the extension reads with chrome.runtime.getURL. Web pages and other extensions can't read that
+# file (it isn't web-accessible). Firefox loads KLIPS from a signed .xpi, not from this folder,
+# so moz-extension:// origins keep the previous check. If the folder can't be found or written,
+# the token is off and the previous checks apply.
+HELPER_TOKEN = None
+TOKEN_FILE_NAME = "klips-token.json"
+
+
+def _extension_dir():
+    for d in (os.path.join(current_dir, "extension"), current_dir):
+        if os.path.isfile(os.path.join(d, "manifest.json")):
+            return d
+    return None
+
+
+def init_helper_token():
+    global HELPER_TOKEN
+    d = _extension_dir()
+    if not d:
+        return
+    import secrets
+    token = HELPER_TOKEN or secrets.token_hex(24)
+    path = os.path.join(d, TOKEN_FILE_NAME)
+    try:
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"token": token}, f)
+        os.replace(tmp, path)
+        HELPER_TOKEN = token
+    except OSError as e:
+        print(f"⚠️ [KLIPS] Could not write {TOKEN_FILE_NAME}: {e}")
+
+
+def ensure_helper_token_file():
+    """An update replaces the extension folder while the helper keeps running: put it back."""
+    if HELPER_TOKEN:
+        d = _extension_dir()
+        if d and not os.path.isfile(os.path.join(d, TOKEN_FILE_NAME)):
+            init_helper_token()
+
+
+def privileged_request_ok(headers):
+    origin = headers.get("Origin") or ""
+    if headers.get("X-KLIPS-Client") != "1" or not is_trusted_origin(origin):
+        return False
+    if HELPER_TOKEN and not origin.startswith("moz-extension://"):
+        import hmac
+        return hmac.compare_digest(headers.get("X-KLIPS-Token") or "", HELPER_TOKEN)
+    return True
+
+
 class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # Suppress console logging for pythonw / system tray silent mode
@@ -1909,7 +1965,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             # Only the extension may send X-KLIPS-Client; a web page's preflight is not approved
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-KLIPS-Client")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-KLIPS-Client, X-KLIPS-Token")
         else:
             self.send_cors_headers()
         self.end_headers()
@@ -1931,10 +1987,9 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
         # Privileged calls also need the X-KLIPS-Client header. A web page can make a GET without
         # an Origin header (<img src=…>, no-cors fetch) but can't add a custom header without a
         # CORS preflight, which this server never approves for it. The extension (host
-        # permission, no CORS) and local tools (curl) can send it.
-        if parsed.path in PRIVILEGED_PATHS and (
-            not is_trusted_origin(self.headers.get("Origin")) or self.headers.get("X-KLIPS-Client") != "1"
-        ):
+        # permission, no CORS) and local tools (curl) can send it. Chromium callers also need the
+        # per-start token from klips-token.json (see init_helper_token).
+        if parsed.path in PRIVILEGED_PATHS and not privileged_request_ok(self.headers):
             self.send_response(403)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -1954,6 +2009,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 EXTENSION_LAST_SEEN = time.time()
                 EXTENSION_VERSION = ext_ver[:20]
                 set_ui_lang(urllib.parse.parse_qs(parsed.query).get("lang", [""])[0])
+                ensure_helper_token_file()
             self.send_response(200)
             self.send_cors_headers()
             self.send_header("Content-Type", "application/json")
@@ -1962,7 +2018,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.44",
+                "version": "2.1.45",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"
@@ -2329,6 +2385,8 @@ def main():
     ThreadingHTTPServer.allow_reuse_address = True
     server = ThreadingHTTPServer(("127.0.0.1", PORT), ClipHTTPHandler)
     server.daemon_threads = True
+    # Only after the port is ours: a second copy that failed to bind must not replace the token
+    init_helper_token()
 
     # Arka planda HTTP sunucusunu çalıştır (ana servis)
     server_thread = threading.Thread(target=server.serve_forever, daemon=False)

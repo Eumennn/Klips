@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const IS_MAC = navigator.platform.toUpperCase().includes("MAC") || navigator.userAgent.includes("Mac");
   const T = (k, v) => KLIPS_I18N.t(k, v);
   const $ = (id) => document.getElementById(id);
-  const helperGet = (path) => fetch(HELPER + path, { headers: { "X-KLIPS-Client": "1" }, signal: AbortSignal.timeout(4000) });
+  const helperGet = (path) => KLIPS_HELPER.fetch(HELPER + path, { signal: AbortSignal.timeout(4000) });
 
   await KLIPS_I18N.ready;
 

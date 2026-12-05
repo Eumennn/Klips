@@ -5,6 +5,7 @@ const { test } = require("node:test");
 const vm = require("node:vm");
 
 const i18n = fs.readFileSync(path.join(__dirname, "../content/i18n.js"), "utf8");
+const helperAuth = fs.readFileSync(path.join(__dirname, "../content/helper-auth.js"), "utf8");
 
 const background = fs.readFileSync(
   process.env.KLIPS_BACKGROUND || path.join(__dirname, "../background/background.js"), "utf8"
@@ -21,7 +22,7 @@ function loadWorker(fetch) {
       webRequest: { onBeforeRequest: event }
     }
   });
-  vm.runInContext(i18n, context);
+  vm.runInContext(i18n, context); vm.runInContext(helperAuth, context);
   vm.runInContext(background, context);
   return context.resolveVideo;
 }

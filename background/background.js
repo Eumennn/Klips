@@ -5,6 +5,7 @@
 
 // UI strings (Chrome: service worker → importScripts; Firefox: listed before this file in the manifest)
 if (typeof KLIPS_I18N === "undefined" && typeof importScripts === "function") importScripts("/content/i18n.js");
+if (typeof KLIPS_HELPER === "undefined" && typeof importScripts === "function") importScripts("/content/helper-auth.js");
 const T = (k, v) => KLIPS_I18N.t(k, v);
 
 // The installer writes extension/lang.json with the language picked there. A new pick (a fresh
@@ -31,8 +32,8 @@ const DEFAULT_SETTINGS = {
 // Map for active tab media streams (short-lived, max 30 seconds)
 const tabMediaStreams = new Map();
 const HELPER_URL = "http://127.0.0.1:48123";
-// Required by the helper on privileged endpoints; web pages cannot send it (see clip_helper.py)
-const KLIPS_HEADERS = { "X-KLIPS-Client": "1" };
+// Privileged helper calls carry X-KLIPS-Client + the helper's per-start token (content/helper-auth.js)
+const helperFetch = (url, opts) => KLIPS_HELPER.fetch(url, opts);
 const IS_MAC = /mac/i.test(navigator.platform);
 const HELPER_OFFLINE = IS_MAC
   ? "helperOfflineMac"
@@ -310,7 +311,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       if ([360, 480, 720, 1080].includes(maxHeight)) helperUrl += `&max_height=${maxHeight}`;
       const cookieParam = await cookiesParamFor(cleanUrl);
       if (cookieParam) helperUrl += `&cookies=${cookieParam}`;
-      const clipRes = await fetch(helperUrl, { headers: KLIPS_HEADERS, signal: AbortSignal.timeout(175000) });
+      const clipRes = await helperFetch(helperUrl, { signal: AbortSignal.timeout(175000) });
       if (clipRes.ok) {
         const data = await clipRes.json();
         if (data && data.success) {
@@ -367,7 +368,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
 
     try {
       const helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(result.videoUrl)}&dom_src=${encodeURIComponent(result.videoUrl)}&format=${encodeURIComponent(format || "mp4")}`;
-      const res = await fetch(helperUrl, { headers: KLIPS_HEADERS, signal: AbortSignal.timeout(20000) });
+      const res = await helperFetch(helperUrl, { signal: AbortSignal.timeout(20000) });
       if (res.ok) {
         const data = await res.json();
         if (data && data.success) {
@@ -596,7 +597,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.action === "OPEN_KLIPS_FOLDER") {
     const path = message.filePath ? `/open_file?path=${encodeURIComponent(message.filePath)}` : "/open_folder";
-    fetch(HELPER_URL + path, { headers: KLIPS_HEADERS })
+    helperFetch(HELPER_URL + path)
       .then(response => sendResponse({ success: response.ok }), () => sendResponse({ success: false }));
     return true;
   }
@@ -638,7 +639,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!/^[a-z0-9]{6,32}$/.test(job)) { sendResponse({ success: false }); return false; }
     cancelledJobs.add(job);
     setTimeout(() => cancelledJobs.delete(job), 10 * 60 * 1000);
-    fetch(`${HELPER_URL}/cancel?job=${job}`, { headers: KLIPS_HEADERS, signal: AbortSignal.timeout(3000) })
+    helperFetch(`${HELPER_URL}/cancel?job=${job}`, { signal: AbortSignal.timeout(3000) })
       .then(r => sendResponse({ success: r.ok }), () => sendResponse({ success: false }));
     return true;
   }

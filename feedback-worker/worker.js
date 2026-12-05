@@ -17,6 +17,8 @@ const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
 ]);
 
+const RECENT = new Map(); // ip -> timestamps of recent posts (fallback rate limit)
+
 function corsHeaders(origin) {
   const allowOrigin = ALLOWED_ORIGINS.has(origin) ? origin : "https://eumennn.github.io";
   return {
@@ -62,6 +64,21 @@ export default {
       return jsonResponse({ ok: false, error: "Forbidden" }, 403, origin);
     }
 
+    // Rate limit per IP: the Origin header is easy to fake from a script, so it alone can't stop
+    // someone flooding the feedback repo. Uses the FEEDBACK_LIMITER binding (wrangler.toml) when
+    // deployed, plus a small per-isolate fallback.
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (env.FEEDBACK_LIMITER) {
+      const { success } = await env.FEEDBACK_LIMITER.limit({ key: ip });
+      if (!success) return jsonResponse({ ok: false, error: "Too many requests, try again later." }, 429, origin);
+    }
+    const now = Date.now();
+    const hits = (RECENT.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
+    if (hits.length >= 5) return jsonResponse({ ok: false, error: "Too many requests, try again later." }, 429, origin);
+    hits.push(now);
+    RECENT.set(ip, hits);
+    if (RECENT.size > 5000) RECENT.clear();
+
     const repo = String(env.FEEDBACK_REPO || "").trim();
     if (!env.GITHUB_TOKEN || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
       return jsonResponse({ ok: false, error: "Server not configured" }, 500, origin);
@@ -75,7 +92,7 @@ export default {
     }
 
     const reasons = Array.isArray(payload.reasons)
-      ? payload.reasons.map((r) => String(r).trim()).filter(Boolean).slice(0, 6)
+      ? payload.reasons.slice(0, 6).map((r) => String(r).trim().slice(0, 60)).filter(Boolean)
       : [];
     const note = String(payload.note || "").trim().slice(0, 1500);
     const version = String(payload.version || "unknown").trim().slice(0, 32);

@@ -246,7 +246,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     dragZone.title = T("dragZoneTitle", { key: PASTE_KEY });
     dragZone.onclick = () => {
       if (!data.filePath) return;
-      fetch(`http://127.0.0.1:48123/open_file?path=${encodeURIComponent(data.filePath)}`, { headers: { "X-KLIPS-Client": "1" } }).catch(() => {});
+      KLIPS_HELPER.fetch(`http://127.0.0.1:48123/open_file?path=${encodeURIComponent(data.filePath)}`).catch(() => {});
     };
 
     const isAudio = (data.filename && data.filename.endsWith(".mp3")) || data.format === "mp3";
@@ -294,16 +294,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (actionFolderBtn) {
     actionFolderBtn.addEventListener("click", () => {
       if (currentResolvedData && currentResolvedData.filePath) {
-        fetch(`http://127.0.0.1:48123/open_file?path=${encodeURIComponent(currentResolvedData.filePath)}`, { headers: { "X-KLIPS-Client": "1" } }).catch(() => {});
+        KLIPS_HELPER.fetch(`http://127.0.0.1:48123/open_file?path=${encodeURIComponent(currentResolvedData.filePath)}`).catch(() => {});
       } else {
-        fetch("http://127.0.0.1:48123/open_folder", { headers: { "X-KLIPS-Client": "1" } }).catch(() => {});
+        KLIPS_HELPER.fetch("http://127.0.0.1:48123/open_folder").catch(() => {});
       }
     });
   }
 
   if (openFolderBtn) {
     openFolderBtn.addEventListener("click", () => {
-      fetch("http://127.0.0.1:48123/open_folder", { headers: { "X-KLIPS-Client": "1" } }).catch(() => {});
+      KLIPS_HELPER.fetch("http://127.0.0.1:48123/open_folder").catch(() => {});
     });
   }
 
@@ -318,7 +318,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (item.filePath) {
       let response;
       try {
-        response = await fetch(`http://127.0.0.1:48123/copy?path=${encodeURIComponent(item.filePath)}`, { headers: { "X-KLIPS-Client": "1" } });
+        response = await KLIPS_HELPER.fetch(`http://127.0.0.1:48123/copy?path=${encodeURIComponent(item.filePath)}`);
       } catch (_) {
         throw new Error(IS_MAC
           ? T("helperOffMac2")
@@ -440,7 +440,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   clearHistoryBtn.addEventListener("click", async () => {
     try {
-      await fetch("http://127.0.0.1:48123/clean", { headers: { "X-KLIPS-Client": "1" } });
+      await KLIPS_HELPER.fetch("http://127.0.0.1:48123/clean");
     } catch (_) {}
     await chrome.storage.local.set({ clipHistory: [] });
     loadHistory();

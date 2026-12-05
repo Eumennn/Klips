@@ -70,6 +70,16 @@
   } else {
     Step "Downloading KLIPS"
     try { Invoke-WebRequest $ZipUrl -OutFile $zip -UseBasicParsing } catch { Fail "Download failed: $($_.Exception.Message)" }
+    # Integrity: the release publishes KLIPS-Windows-x64.zip.sha256 next to the zip
+    $want = $null
+    try { $want = ([Text.Encoding]::ASCII.GetString((Invoke-WebRequest "$ZipUrl.sha256" -UseBasicParsing).RawContentStream.ToArray()).Trim() -split '\s+')[0].ToLower() } catch {}
+    if ($want -match '^[0-9a-f]{64}$') {
+      $got = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+      if ($got -ne $want) { Fail "The download does not match its published checksum. Please try again." }
+      Step "Checksum verified"
+    } else {
+      Write-Host "  (no published checksum for this release, skipping the check)" -ForegroundColor DarkGray
+    }
   }
   Step "Unpacking"
   Expand-Archive $zip -DestinationPath $tmp -Force

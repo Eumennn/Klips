@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "KLIPS — Copy videos, not links",
-  "version": "2.1.44",
+  "version": "2.1.45",
   "minimum_chrome_version": "121",
   "browser_specific_settings": {
     "gecko": {
@@ -64,7 +64,7 @@
   ],
   "background": {
     "service_worker": "background/background.js",
-    "scripts": ["content/i18n.js", "background/background.js"]
+    "scripts": ["content/i18n.js", "content/helper-auth.js", "background/background.js"]
   },
   "content_scripts": [
     {
