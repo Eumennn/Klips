@@ -1,0 +1,32 @@
+KLIPS portable (macOS) - copy videos, not links
+=================================================
+
+Nothing to install. This folder can live anywhere, even on a USB stick.
+
+1. Files downloaded with a browser are quarantined by macOS. Open Terminal,
+   type the line below with a space at the end, drag this KLIPS folder onto
+   the Terminal window and press Return:
+
+       xattr -dr com.apple.quarantine
+
+2. Double-click KLIPSHelper in this folder (or run ./KLIPSHelper in
+   Terminal). KLIPS appears in the menu bar.
+
+3. In Chrome / Brave / Edge open chrome://extensions (brave://, edge://),
+   turn on "Developer mode", click "Load unpacked" and choose the
+   "extension" folder in this folder.
+
+4. Open a video on YouTube, TikTok, Instagram, X, Reddit or LinkedIn,
+   press the Klip button and paste with Cmd+V into WhatsApp, Discord...
+
+Good to know
+- KLIPS does not start at login. Run KLIPSHelper again after a restart,
+  or turn on "Start with the computer" in its menu.
+- To remove it: quit KLIPS from the menu bar, remove the extension and
+  delete this folder. Nothing else is installed.
+- Updates: download the new portable file and replace this folder.
+- Prefer a normal install? One line in Terminal does it all:
+      curl -fsSL https://eumennn.github.io/Klips/install.sh | bash
+
+Website: https://eumennn.github.io/Klips/
+Source:  https://github.com/Eumennn/Klips

@@ -1,0 +1,27 @@
+KLIPS portable (Windows) - copy videos, not links
+===================================================
+
+Nothing to install. This folder can live anywhere, even on a USB stick.
+
+1. Double-click KLIPSHelper.exe in this folder.
+   KLIPS appears in the tray (bottom right, next to the clock).
+   If SmartScreen says "Windows protected your PC": More info -> Run anyway.
+
+2. In Chrome / Brave / Edge open chrome://extensions (brave://, edge://),
+   turn on "Developer mode", click "Load unpacked" and choose the
+   "extension" folder in this folder.
+
+3. Open a video on YouTube, TikTok, Instagram, X, Reddit or LinkedIn,
+   press the Klip button and paste with Ctrl+V into WhatsApp, Discord...
+
+Good to know
+- KLIPS does not start with Windows. Run KLIPSHelper.exe again after a
+  restart, or turn on "Start with the computer" in its tray menu.
+- To remove it: quit KLIPS from the tray, remove the extension and delete
+  this folder. Nothing else is installed.
+- Smart App Control (Windows 11) blocks unsigned apps, the portable
+  version too: https://eumennn.github.io/Klips/#faq-sac
+- Updates: download the new portable zip and replace this folder.
+
+Website: https://eumennn.github.io/Klips/
+Source:  https://github.com/Eumennn/Klips

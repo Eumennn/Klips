@@ -38,7 +38,7 @@ Prefer a setup app? Download `KLIPS-Setup-Windows-v*.exe` from [Releases](https:
 
 ### Portable (no install)
 
-1. Download `KLIPS-Windows-x64.zip` (or `KLIPS-macOS-arm64.tar.gz` / `KLIPS-macOS-x86_64.tar.gz`) from [Releases](https://github.com/Eumennn/Klips/releases/latest) and unpack it anywhere, for example on a USB stick.
+1. Download `KLIPS-Portable-Windows-x64.zip` (or `KLIPS-Portable-macOS-arm64.tar.gz` / `KLIPS-Portable-macOS-x86_64.tar.gz`) from [Releases](https://github.com/Eumennn/Klips/releases/latest) and unpack it anywhere, for example on a USB stick. `PORTABLE.txt` inside has these steps too.
 2. Run `KLIPSHelper.exe` (macOS: `KLIPSHelper`) from the unpacked `KLIPS` folder. It stays in the tray / menu bar.
 3. Add the `extension` folder next to it to your browser as below.
 

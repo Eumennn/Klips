@@ -196,7 +196,13 @@ jobs:
           Copy-Item build_stage/payload/KLIPSHelper.exe pkg/KLIPS/
           Copy-Item build_stage/payload/extension pkg/KLIPS/extension -Recurse
           Compress-Archive -Path pkg/KLIPS -DestinationPath dist_release/KLIPS-Windows-x64.zip -Force
-          Get-Item dist_release/KLIPS-Windows-x64.zip | Select Name, Length
+          # Portable copy: the same files plus PORTABLE.txt (the zip above keeps its name, the
+          # one-line installer and the helper-reuse step depend on it)
+          New-Item -ItemType Directory -Force pkg_portable | Out-Null
+          Copy-Item pkg/KLIPS pkg_portable/KLIPS -Recurse
+          Copy-Item packaging/PORTABLE-Windows.txt pkg_portable/KLIPS/PORTABLE.txt
+          Compress-Archive -Path pkg_portable/KLIPS -DestinationPath dist_release/KLIPS-Portable-Windows-x64.zip -Force
+          Get-Item dist_release/*.zip | Select Name, Length
 
       - name: Smoke test - one-line installer (local package)
         shell: powershell
@@ -269,6 +275,7 @@ jobs:
           files: |
             dist_release/*.exe
             dist_release/KLIPS-Windows-x64.zip
+            dist_release/KLIPS-Portable-Windows-x64.zip
             dist_release/*.sha256
             helper-hash.txt
           generate_release_notes: true
@@ -404,6 +411,15 @@ jobs:
           test -f "$HOME/Applications/KLIPS/extension/manifest.json"
           bash docs/install.sh --uninstall
           test ! -e "$HOME/Applications/KLIPS"
+
+      - name: Portable tarball (same files plus PORTABLE.txt)
+        run: |
+          set -e
+          rm -rf portable && mkdir portable
+          tar -xzf dist_release/KLIPS-macOS-${{ matrix.arch }}.tar.gz -C portable
+          cp packaging/PORTABLE-macOS.txt portable/KLIPS/PORTABLE.txt
+          tar -czf dist_release/KLIPS-Portable-macOS-${{ matrix.arch }}.tar.gz -C portable KLIPS
+          ls -l dist_release/*.tar.gz
 
       - name: SHA-256 checksums (install.sh verifies the tarball against its .sha256)
         run: |
