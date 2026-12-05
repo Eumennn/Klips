@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -25,9 +25,9 @@
         <span class="brand-tag" id="brand-version">v2.1.6</span>
       </div>
 
-      <div class="status-pill" id="service-status-pill" title="Masaüstü Servis Durumu">
+      <div class="status-pill" id="service-status-pill" data-i18n-title="statusTitle" title="Desktop service status">
         <span class="status-pulse" id="status-dot"></span>
-        <span class="status-label" id="status-text">Kontrol…</span>
+        <span class="status-label" id="status-text" data-i18n="checking">Checking…</span>
       </div>
     </header>
 
@@ -47,20 +47,20 @@
             type="url"
             id="video-url-input"
             class="input-elem"
-            placeholder="Video veya ses bağlantısı yapıştırın..."
+            data-i18n-placeholder="pastePlaceholder" placeholder="Paste a video or audio link…"
             autocomplete="off"
             spellcheck="false"
           >
-          <button type="button" id="paste-btn" class="paste-badge" title="Panodan Yapıştır">
+          <button type="button" id="paste-btn" class="paste-badge" data-i18n-title="pasteFromClipboard" title="Paste from clipboard">
             <kbd id="paste-kbd">Ctrl+V</kbd>
           </button>
-          <button type="button" id="clear-input-btn" class="clear-icon" style="display:none;" title="Temizle">✕</button>
+          <button type="button" id="clear-input-btn" class="clear-icon" style="display:none;" data-i18n-title="clear" title="Clear">✕</button>
         </div>
 
         <div class="popup-format-row">
-          <div class="popup-format-segmented" role="radiogroup" aria-label="Format Seçimi">
-            <button type="button" class="popup-format-pill active" data-format="mp4" title="Video (MP4) olarak kaydet">MP4 Video</button>
-            <button type="button" class="popup-format-pill" data-format="mp3" title="Sadece Ses (MP3) olarak kaydet">MP3 Ses</button>
+          <div class="popup-format-segmented" role="radiogroup" data-i18n-aria="formatAria" aria-label="Format">
+            <button type="button" class="popup-format-pill active" data-format="mp4" data-i18n-title="mp4Title" data-i18n="mp4Label" title="Save as video (MP4)">MP4 Video</button>
+            <button type="button" class="popup-format-pill" data-format="mp3" data-i18n-title="mp3Title" data-i18n="mp3Label" title="Save audio only (MP3)">MP3 Audio</button>
           </div>
         </div>
 
@@ -73,7 +73,7 @@
               <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
               <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
             </svg>
-            <span id="process-btn-text">Panoya Kopyala</span>
+            <span id="process-btn-text" data-i18n="copyToClipboard">Copy to clipboard</span>
           </span>
         </button>
       </div>
@@ -81,8 +81,8 @@
       <!-- Processing State -->
       <div class="state-view processing" id="processing-section" style="display: none;">
         <div class="ring-spinner"></div>
-        <div class="state-title">Video Hazırlanıyor...</div>
-        <div class="state-sub">H.264 formatına dönüştürülüp panoya kopyalanıyor</div>
+        <div class="state-title" data-i18n="preparingVideo">Preparing video…</div>
+        <div class="state-sub" data-i18n="convertingH264">Converting to H.264 and copying to your clipboard</div>
       </div>
 
       <!-- Ready State -->
@@ -90,8 +90,8 @@
         <div class="success-callout">
           <span class="success-icon">✓</span>
           <div class="success-msg">
-            <strong>Panoya Kopyalandı!</strong>
-            <span>Discord veya WhatsApp'a <span class="paste-target-key">Ctrl+V</span> yapın</span>
+            <strong data-i18n="copiedBang">Copied!</strong>
+            <span data-i18n-key="pasteInto">Press <span class="paste-target-key">Ctrl+V</span> in Discord or WhatsApp</span>
           </div>
         </div>
 
@@ -99,28 +99,28 @@
           <video id="preview-video" class="media-player" controls loop muted playsinline></video>
         </div>
 
-        <div class="drag-surface" id="popup-drag-zone" draggable="true" title="Sürükle & Bırak">
-          <span>↗ Web sohbetine sürükle · uygulamalarda <span class="paste-target-key">Ctrl+V</span></span>
+        <div class="drag-surface" id="popup-drag-zone" draggable="true" data-i18n-title="dragSurfaceTitle" title="Drag &amp; drop">
+          <span data-i18n-key="dragSurface">↗ Drag into a web chat · in apps press <span class="paste-target-key">Ctrl+V</span></span>
         </div>
 
         <div class="tool-actions">
-          <button type="button" id="action-recopy-btn" class="tool-btn">Kopyala</button>
-          <button type="button" id="action-folder-btn" class="tool-btn">Klasör</button>
-          <button type="button" id="action-download-btn" class="tool-btn">İndir</button>
-          <button type="button" id="action-new-btn" class="tool-btn ghost">+ Yeni</button>
+          <button type="button" id="action-recopy-btn" class="tool-btn" data-i18n="copy">Copy</button>
+          <button type="button" id="action-folder-btn" class="tool-btn" data-i18n="folder">Folder</button>
+          <button type="button" id="action-download-btn" class="tool-btn" data-i18n="download">Download</button>
+          <button type="button" id="action-new-btn" class="tool-btn ghost" data-i18n="newClip">+ New</button>
         </div>
       </div>
 
       <!-- Recent History -->
       <section class="history-block">
         <div class="history-top">
-          <span class="history-label">Son Klipler</span>
-          <button type="button" id="clear-history-btn" class="history-clear">Temizle</button>
+          <span class="history-label" data-i18n="recentClips">Recent clips</span>
+          <button type="button" id="clear-history-btn" class="history-clear" data-i18n="clear">Clear</button>
         </div>
 
         <div class="history-scroll" id="history-list">
-          <div class="empty-hint" id="history-empty">
-            Henüz klip yok. Videodaki klip butonuna basarak anında panoya alabilirsiniz.
+          <div class="empty-hint" id="history-empty" data-i18n="noClips">
+            No clips yet. Press the clip button on a video to copy it instantly.
           </div>
         </div>
       </section>
@@ -128,14 +128,16 @@
 
     <!-- Footer -->
     <footer class="app-footer">
-      <span class="footer-left">Açık Kaynak &amp; Limitsiz</span>
+      <span class="footer-left" data-i18n="footerFree">Open source &amp; unlimited</span>
       <div class="footer-right">
-        <button type="button" id="open-folder-btn" class="footer-link">Klasör</button>
-        <button type="button" id="open-wizard-btn" class="footer-link">Ayarlar</button>
+        <button type="button" id="open-folder-btn" class="footer-link" data-i18n="folder">Folder</button>
+        <button type="button" id="open-wizard-btn" class="footer-link" data-i18n="settings">Settings</button>
+        <button type="button" id="lang-toggle-btn" class="footer-link" data-i18n-title="language" title="Language">EN</button>
       </div>
     </footer>
 
   </div>
+  <script src="../content/i18n.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

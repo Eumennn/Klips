@@ -56,11 +56,10 @@
   // Universal Video Clipboard (100% Free & Unlimited Open Source)
   const IS_MAC = navigator.platform.toUpperCase().indexOf("MAC") >= 0 || navigator.userAgent.includes("Mac");
   const PASTE_KEY = IS_MAC ? "⌘V" : "Ctrl+V";
-  const FILE_EXPLORER_NAME = IS_MAC ? "Finder" : "Dosya Gezgini";
-  const PAUSED_HINT = IS_MAC
-    ? "KLIPS — Duraklatıldı (KLIPS servisini yeniden başlatın)"
-    : "KLIPS — Duraklatıldı (açmak için sistem tepsisindeki KLIPS simgesine tıklayın)";
-  const ACTIVE_HINT = "KLIPS — Videoyu panoya kopyala (WhatsApp / Discord)";
+  const T = (k, v) => KLIPS_I18N.t(k, v);
+  const FILE_EXPLORER_NAME = () => (IS_MAC ? "Finder" : T("fileExplorer"));
+  const PAUSED_HINT = () => T(IS_MAC ? "pausedHintMac" : "pausedHintWin");
+  const ACTIVE_HINT = () => T("activeHint");
 
   // System Companion State (Defaults to true at top level)
   let isCompanionActive = true;
@@ -306,10 +305,10 @@
     const btnWrapper = document.createElement("div");
     btnWrapper.className = "clip-tiktok-bar-btn";
     if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
-    btnWrapper.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+    btnWrapper.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
     btnWrapper.setAttribute("role", "button");
     btnWrapper.setAttribute("tabindex", "0");
-    btnWrapper.setAttribute("aria-label", "KLIPS — Panoya kopyala");
+    btnWrapper.setAttribute("aria-label", T("copyAria"));
     btnWrapper.innerHTML = `<div class="clip-tiktok-action-circle">${ICONS.scissors}</div><span class="clip-bar-label">KLIPS</span>`;
     const stop = (e) => { e.stopPropagation(); };
     btnWrapper.addEventListener("pointerdown", stop, { capture: true });
@@ -526,9 +525,9 @@
       btnWrapper.className = "clip-tiktok-action-wrapper";
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
       btnWrapper.title = isCompanionActive 
-        ? "KLIPS — TikTok'u Panoya Kopyala (WhatsApp / Discord)" 
-        : "KLIPS — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
-      btnWrapper.innerHTML = `<div class="clip-tiktok-action-circle" title="Panoya Kopyala">${ICONS.scissors}</div>`;
+        ? T("copyTikTok") 
+        : T("offHint");
+      btnWrapper.innerHTML = `<div class="clip-tiktok-action-circle" title="${T("copyTitle")}">${ICONS.scissors}</div>`;
 
       btnWrapper.style.position = "absolute";
       btnWrapper.style.left = `${targetLeft}px`;
@@ -669,10 +668,10 @@
     btnWrapper.className = "clip-tiktok-action-wrapper clip-tiktok-arrow-nav-btn";
     if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
     btnWrapper.title = isCompanionActive 
-      ? "KLIPS — TikTok'u Panoya Kopyala (WhatsApp / Discord)" 
-      : "KLIPS — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
+      ? T("copyTikTok") 
+      : T("offHint");
     btnWrapper.innerHTML = `
-      <div class="clip-tiktok-action-circle" title="Panoya Kopyala" style="width: 40px !important; height: 40px !important;">
+      <div class="clip-tiktok-action-circle" title="${T("copyTitle")}" style="width: 40px !important; height: 40px !important;">
         ${ICONS.scissors}
       </div>
     `;
@@ -867,9 +866,9 @@
       const btnWrapper = document.createElement("div");
       btnWrapper.className = "clip-reels-action-wrapper";
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
-      btnWrapper.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+      btnWrapper.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
       btnWrapper.innerHTML = `
-        <div class="clip-action-circle" title="Panoya Kopyala">${ICONS.scissors}</div>
+        <div class="clip-action-circle" title="${T("copyTitle")}">${ICONS.scissors}</div>
       `;
 
       btnWrapper.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.stopImmediatePropagation(); }, { capture: true });
@@ -1088,9 +1087,9 @@
       const btnWrapper = document.createElement("div");
       btnWrapper.className = "clip-x-action-wrapper";
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
-      btnWrapper.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+      btnWrapper.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
       btnWrapper.setAttribute("role", "button");
-      btnWrapper.setAttribute("aria-label", "KLIPS — Panoya kopyala");
+      btnWrapper.setAttribute("aria-label", T("copyAria"));
       btnWrapper.innerHTML = `
         <div class="clip-x-action-circle">
           <span class="clip-x-icon">${ICONS.scissors}</span><span>Klip</span>
@@ -1107,7 +1106,7 @@
         const exactUrl = findTwitterTweetUrl(tweet);
 
         if (!exactUrl) {
-          showDynamicIslandMessage("⚠️ Tweet bağlantısı tespit edilemedi. Lütfen tweet'i açıp tekrar deneyin.");
+          showDynamicIslandMessage(T("tweetNotFound"));
           return;
         }
 
@@ -1304,10 +1303,10 @@
       btnWrapper.className = "clip-shorts-action-wrapper";
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
       btnWrapper.title = isCompanionActive
-        ? "KLIPS — Shorts'u Panoya Kopyala (WhatsApp / Discord)"
-        : "KLIPS — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
+        ? T("copyShort")
+        : T("offHint");
       btnWrapper.innerHTML = `
-        <div class="clip-shorts-action-circle" title="Panoya Kopyala">${ICONS.scissors}</div>
+        <div class="clip-shorts-action-circle" title="${T("copyTitle")}">${ICONS.scissors}</div>
       `;
 
       btnWrapper.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -1349,10 +1348,10 @@
       btnWrapper.className = "clip-shorts-action-wrapper";
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
       btnWrapper.title = isCompanionActive
-        ? "KLIPS — Shorts'u Panoya Kopyala (WhatsApp / Discord)"
-        : "KLIPS — Kapalı (Açmak için sağ alttaki simgeye tıklayın)";
+        ? T("copyShort")
+        : T("offHint");
       btnWrapper.innerHTML = `
-        <div class="clip-shorts-action-circle" title="Panoya Kopyala">${ICONS.scissors}</div>
+        <div class="clip-shorts-action-circle" title="${T("copyTitle")}">${ICONS.scissors}</div>
       `;
 
       btnWrapper.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -1431,11 +1430,11 @@
     watchBtn.className = "clip-yt-watch-btn";
     if (!isCompanionActive) watchBtn.classList.add("clip-paused");
     watchBtn.setAttribute("type", "button");
-    watchBtn.setAttribute("aria-label", "Klip Al (KLIPS)");
-    watchBtn.title = "KLIPS — Videodan klip kırpıp panoya kopyala";
+    watchBtn.setAttribute("aria-label", T("clipBtnAria"));
+    watchBtn.title = T("clipBtnTitle");
     watchBtn.innerHTML = `
       <span class="clip-yt-watch-icon">${ICONS.scissors}</span>
-      <span class="clip-yt-watch-label">Klip Al</span>
+      <span class="clip-yt-watch-label">${T("clipBtn")}</span>
     `;
 
     watchBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -1531,9 +1530,9 @@
     watchBtn.className = "clip-yt-watch-btn";
     if (!isCompanionActive) watchBtn.classList.add("clip-paused");
     watchBtn.type = "button";
-    watchBtn.setAttribute("aria-label", "Klip Al (KLIPS)");
-    watchBtn.title = "KLIPS — Yayından klip al ve panoya kopyala";
-    watchBtn.innerHTML = `<span class="clip-yt-watch-icon">${ICONS.scissors}</span><span class="clip-yt-watch-label">Klip Al</span>`;
+    watchBtn.setAttribute("aria-label", T("clipBtnAria"));
+    watchBtn.title = T("clipLiveBtnTitle");
+    watchBtn.innerHTML = `<span class="clip-yt-watch-icon">${ICONS.scissors}</span><span class="clip-yt-watch-label">${T("clipBtn")}</span>`;
     watchBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1554,8 +1553,8 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "clip-inline-action";
-    btn.setAttribute("aria-label", "KLIPS — Videoyu panoya kopyala");
-    btn.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+    btn.setAttribute("aria-label", T("copyVideoAria"));
+    btn.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
     btn.style.cssText = [
       "display:inline-flex", "align-items:center", "justify-content:center", "gap:5px",
       `height:${height}px`, "min-height:0", "padding:0 12px 0 9px", "margin:0 0 0 4px", "border:0",
@@ -1666,7 +1665,7 @@
         console.log("⚡ [KLIPS] linkedin resolved URL:", url);
         // Only a feed page URL means the video's own file wasn't found (yt-dlp can't read the feed)
         if (!/licdn\.com|\/(posts|feed\/update)\//.test(url)) {
-          showDynamicIslandMessage("⚠️ LinkedIn videosu bulunamadı. Videoyu birkaç saniye oynatıp tekrar deneyin.");
+          showDynamicIslandMessage(T("linkedinNotFound"));
           return;
         }
         triggerCapture(btn, video, "linkedin", url);
@@ -1842,19 +1841,19 @@
       <div class="clip-flyout-top-row">
         <div class="clip-flyout-brand">
           <span class="clip-flyout-icon">${ICONS.scissors}</span>
-          <span class="clip-flyout-title">Klip Al</span>
+          <span class="clip-flyout-title">${T("panelTitle")}</span>
           <span class="clip-flyout-time-tag" id="clip-cur-time-display">${formatTime(curTime)}</span>
         </div>
 
         <div class="clip-flyout-format-wrap">
-          <div class="clip-format-segmented" role="radiogroup" aria-label="Format Seçimi">
-            <button type="button" class="clip-format-pill active" data-format="mp4" title="Video (MP4) olarak kaydet">MP4</button>
-            <button type="button" class="clip-format-pill" data-format="mp3" title="Sadece Ses (MP3) olarak kaydet">MP3</button>
+          <div class="clip-format-segmented" role="radiogroup" aria-label="${T("formatGroup")}">
+            <button type="button" class="clip-format-pill active" data-format="mp4" title="${T("saveMp4")}">MP4</button>
+            <button type="button" class="clip-format-pill" data-format="mp3" title="${T("saveMp3")}">MP3</button>
           </div>
         </div>
 
         <div class="clip-quality-wrap">
-          <button type="button" class="clip-quality-btn" aria-haspopup="listbox" aria-expanded="false" title="Video kalitesi">
+          <button type="button" class="clip-quality-btn" aria-haspopup="listbox" aria-expanded="false" title="${T("quality")}">
             <span class="clip-quality-val">720p</span>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
           </button>
@@ -1866,47 +1865,47 @@
         </div>
 
         <div class="clip-flyout-presets-wrap">
-          <span class="clip-presets-title">Süre:</span>
+          <span class="clip-presets-title">${T("lengthLabel")}</span>
           <button type="button" class="clip-preset-pill" data-preset="15">15s</button>
           <button type="button" class="clip-preset-pill active" data-preset="30">30s</button>
           <button type="button" class="clip-preset-pill" data-preset="60">60s</button>
         </div>
 
-        <button class="clip-flyout-close" type="button" title="Kapat">✕</button>
+        <button class="clip-flyout-close" type="button" title="${T("close")}">✕</button>
       </div>
 
       <div class="clip-range" id="clip-range" hidden>
-        <div class="clip-range-track" title="Kolları sürükleyerek aralığı seç, ortadan tutup kaydır">
+        <div class="clip-range-track" title="${T("rangeHint")}">
           <div class="clip-range-sel"></div>
           <div class="clip-range-playhead"></div>
-          <div class="clip-range-handle" data-h="s" role="slider" aria-label="Başlangıç" tabindex="0"></div>
-          <div class="clip-range-handle" data-h="e" role="slider" aria-label="Bitiş" tabindex="0"></div>
+          <div class="clip-range-handle" data-h="s" role="slider" aria-label="${T("start")}" tabindex="0"></div>
+          <div class="clip-range-handle" data-h="e" role="slider" aria-label="${T("end")}" tabindex="0"></div>
         </div>
         <div class="clip-range-scale"><span class="clip-range-a"></span><span class="clip-range-b"></span></div>
       </div>
 
       <div class="clip-flyout-main-row">
         <div class="clip-time-pill-group">
-          <span class="clip-time-tag">BAŞLANGIÇ</span>
+          <span class="clip-time-tag">${T("startTag")}</span>
           <input type="text" class="clip-time-inp" id="clip-start-inp" value="${formatTime(initStart)}" placeholder="00:00">
-          <button type="button" class="clip-time-snap-btn" id="clip-snap-start" title="Videonun şu anki saniyesini başlangıç yap">Şu An</button>
+          <button type="button" class="clip-time-snap-btn" id="clip-snap-start" title="${T("nowStartTitle")}">${T("now")}</button>
         </div>
 
         <div class="clip-time-pill-group">
-          <span class="clip-time-tag">BİTİŞ</span>
+          <span class="clip-time-tag">${T("endTag")}</span>
           <input type="text" class="clip-time-inp" id="clip-end-inp" value="${formatTime(initEnd)}" placeholder="00:30">
-          <button type="button" class="clip-time-snap-btn" id="clip-snap-end" title="Videonun şu anki saniyesini bitiş yap">Şu An</button>
+          <button type="button" class="clip-time-snap-btn" id="clip-snap-end" title="${T("nowEndTitle")}">${T("now")}</button>
         </div>
 
         <button type="button" class="clip-flyout-submit-btn" id="clip-flyout-submit">
           <span class="clip-submit-icon">${ICONS.scissors}</span>
-          <span class="clip-submit-text">Klibi Kopyala</span>
+          <span class="clip-submit-text">${T("copyClip")}</span>
         </button>
       </div>
 
       <div class="clip-flyout-bottom-row">
-        <span id="clip-duration-summary">Klip Süresi: <strong>30 sn</strong> • <span class="clip-fmt-tag-mp4">MP4 Video</span></span>
-        <span class="clip-summary-compat">WhatsApp / Discord için panoya kopyalanır</span>
+        <span id="clip-duration-summary">${T("clipLength", { d: T("sec", { n: 30 }), badge: '<span class="clip-fmt-tag-mp4">' + T("badgeMp4") + '</span>' })}</span>
+        <span class="clip-summary-compat">${T("compatVideo")}</span>
       </div>
     `;
 
@@ -1934,11 +1933,11 @@
     const livePresetSeconds = () => liveN;
     if (isLive) {
       flyout.classList.add("clip-live");
-      flyout.querySelector(".clip-flyout-title").textContent = "Canlı Klip";
-      flyout.querySelector("#clip-cur-time-display").textContent = "● CANLI";
-      flyout.querySelector(".clip-presets-title").textContent = "Şu andan geriye:";
+      flyout.querySelector(".clip-flyout-title").textContent = T("panelLiveTitle");
+      flyout.querySelector("#clip-cur-time-display").textContent = "● " + T("live");
+      flyout.querySelector(".clip-presets-title").textContent = T("backFromNow");
       const compat = flyout.querySelector(".clip-summary-compat");
-      if (compat) compat.textContent = "Yayının izlediğin anına kadarki kısım — panoya kopyalanır";
+      if (compat) compat.textContent = T("compatLive");
       // (!important: content.css sets display with !important, which beat a plain inline style)
       flyout.querySelectorAll(".clip-time-pill-group, .clip-flyout-format-wrap").forEach(g => { g.style.setProperty("display", "none", "important"); });
     }
@@ -1956,29 +1955,29 @@
     function updateSummary() {
       if (isLive) {
         const n = livePresetSeconds();
-        const label = (s) => s >= 60 ? `${s / 60} dk` : `${s} sn`;
+        const label = (s) => s >= 60 ? T("min", { n: s / 60 }) : T("sec", { n: s });
         // Kick / Twitch keep only the last ~30 s of a live stream; anything longer is recorded
         // as the stream goes on, so say that instead of promising "the last 2 minutes"
         const shortWindow = /(^|\.)(twitch\.tv|kick\.com)$/.test(window.location.hostname);
         if (shortWindow && n > 30) {
-          durationSummary.innerHTML = `Son ~30 sn + sonraki <strong>${label(n - 30)}</strong> kaydedilir • yaklaşık ${label(n - 30)} sürer`;
+          durationSummary.innerHTML = T("liveShort", { d: label(n - 30) });
         } else {
-          durationSummary.innerHTML = `<strong>Şu andan geriye</strong> son ${label(n)} kopyalanır • <span class="clip-fmt-tag-mp4">MP4 Video</span>`;
+          durationSummary.innerHTML = T("liveBack", { d: label(n), badge: '<span class="clip-fmt-tag-mp4">' + T("badgeMp4") + '</span>' });
         }
         return;
       }
       const s = parseTimeToSeconds(startInp.value);
       const e = parseTimeToSeconds(endInp.value);
       const diff = Math.max(0, e - s);
-      const diffStr = diff >= 60 ? `${Math.floor(diff / 60)} dk ${Math.floor(diff % 60)} sn` : `${Math.floor(diff)} sn`;
+      const diffStr = diff >= 60 ? T("minSec", { m: Math.floor(diff / 60), s: Math.floor(diff % 60) }) : T("sec", { n: Math.floor(diff) });
       const isMp3 = selectedFormat === "mp3";
-      const badge = isMp3 ? '<span class="clip-fmt-tag-mp3">MP3 Ses</span>' : '<span class="clip-fmt-tag-mp4">MP4 Video</span>';
-      durationSummary.innerHTML = `Klip Süresi: <strong>${diffStr}</strong> • ${badge}`;
+      const badge = isMp3 ? '<span class="clip-fmt-tag-mp3">' + T("badgeMp3") + '</span>' : '<span class="clip-fmt-tag-mp4">' + T("badgeMp4") + '</span>';
+      durationSummary.innerHTML = T("clipLength", { d: diffStr, badge });
       const compatSpan = flyout.querySelector(".clip-summary-compat");
       if (compatSpan) {
         compatSpan.textContent = isMp3 
-          ? "WhatsApp / Discord için ses dosyası olarak panoya kopyalanır"
-          : "WhatsApp / Discord için panoya kopyalanır";
+          ? T("compatAudio")
+          : T("compatVideo");
       }
     }
 
@@ -1998,7 +1997,7 @@
       }
       const submitText = submitBtn.querySelector(".clip-submit-text");
       if (submitText) {
-        submitText.textContent = isMp3 ? "MP3'ü Kopyala" : "Klibi Kopyala";
+        submitText.textContent = isMp3 ? T("copyMp3") : T("copyClip");
       }
       updateSummary();
     };
@@ -2117,9 +2116,9 @@
         selEl.style.width = `${100 - left}%`;
         playEl.style.display = "";
         playEl.style.left = "100%";
-        scaleA.textContent = `-${LIVE_MAX} sn`;
-        scaleB.textContent = "● CANLI";
-        handleS.setAttribute("aria-valuetext", `${liveN} sn`);
+        scaleA.textContent = "-" + T("sec", { n: LIVE_MAX });
+        scaleB.textContent = "● " + T("live");
+        handleS.setAttribute("aria-valuetext", T("sec", { n: liveN }));
         return;
       }
       const D = videoDuration();
@@ -2252,7 +2251,7 @@
           if (vid) liveUrl = `https://www.youtube.com/watch?v=${vid}`;
         } catch (_) {}
         submitBtn.disabled = true;
-        submitBtn.querySelector(".clip-submit-text").textContent = "Klip Hazırlanıyor...";
+        submitBtn.querySelector(".clip-submit-text").textContent = T("preparingClip");
         console.log(`⚡ [KLIPS] Live clip: last ${n}s of`, liveUrl);
         triggerCapture(btnWrapper, videoEl, "youtube", liveUrl, null, null, "mp4", n, klipsQuality);
         setTimeout(() => { cleanupFlyout(); }, 1200);
@@ -2262,7 +2261,7 @@
       const e = parseTimeToSeconds(endInp.value);
 
       if (e <= s) {
-        showDynamicIslandMessage("⚠️ Bitiş süresi başlangıç süresinden büyük olmalı.");
+        showDynamicIslandMessage(T("endAfterStart"));
         endInp.focus();
         return;
       }
@@ -2277,7 +2276,7 @@
 
       submitBtn.disabled = true;
       submitBtn.querySelector(".clip-submit-icon").innerHTML = ICONS.spinner;
-      submitBtn.querySelector(".clip-submit-text").textContent = isMp3 ? "MP3 Hazırlanıyor..." : "Klip Hazırlanıyor...";
+      submitBtn.querySelector(".clip-submit-text").textContent = isMp3 ? T("preparingMp3") : T("preparingClip");
 
       // Keep ONLY the video id. The old split("&")[0] dropped v= when the URL started with
       // ?list=… or ?app=… (playlists, mixes), so the wrong video was clipped.
@@ -2562,9 +2561,9 @@
 
       const btnWrapper = document.createElement("div");
       btnWrapper.className = "clip-dm-video-wrapper";
-      btnWrapper.title = "KLIPS — Videoyu Panoya Kopyala (WhatsApp / Discord)";
+      btnWrapper.title = T("copyVideoChat");
       btnWrapper.innerHTML = `
-        <div class="clip-dm-action-circle" title="Panoya Kopyala">
+        <div class="clip-dm-action-circle" title="${T("copyTitle")}">
           ${ICONS.scissors}
         </div>
       `;
@@ -2628,9 +2627,9 @@
 
         const btnWrapper = document.createElement("div");
         btnWrapper.className = "clip-dm-video-wrapper";
-        btnWrapper.title = "KLIPS — Videoyu Panoya Kopyala (WhatsApp / Discord)";
+        btnWrapper.title = T("copyVideoChat");
         btnWrapper.innerHTML = `
-          <div class="clip-dm-action-circle" title="Panoya Kopyala">
+          <div class="clip-dm-action-circle" title="${T("copyTitle")}">
             ${ICONS.scissors}
           </div>
         `;
@@ -2675,8 +2674,8 @@
   async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null, maxHeight = null) {
     if (!isCompanionActive) {
       showDynamicIslandMessage(IS_MAC
-        ? "⏸️ KLIPS duraklatıldı. KLIPS servisini yeniden başlatın."
-        : "⏸️ KLIPS duraklatıldı. Açmak için sistem tepsisindeki KLIPS simgesine tıklayın.");
+        ? T("pausedMac")
+        : T("pausedWin"));
       return;
     }
     console.log("⚡ [KLIPS] Capturing video...", platform, exactUrl, startTime, endTime, mediaFormat);
@@ -2712,7 +2711,7 @@
     let lastPct = 4;
     let cancelled = false;
     const startedAt = Date.now();
-    if (ringHost) ringHost.title = "İptal etmek için tekrar tıkla";
+    if (ringHost) ringHost.title = T("clickToCancel");
     targetWrapper.__klipsCancel = () => {
       // the same tap often arrives as pointerup + click: ignore the echo of the press that started it
       if (Date.now() - startedAt < 700) return false;
@@ -2723,7 +2722,7 @@
       targetWrapper.__klipsCancel = null;
       resetButtonState(targetWrapper);
       try { chrome.runtime.sendMessage({ action: "CANCEL_JOB", jobId }, () => void chrome.runtime.lastError); } catch (_) {}
-      showDynamicIslandMessage("İptal edildi", { info: true });
+      showDynamicIslandMessage(T("cancelled"), { info: true });
       return true;
     };
     const progressTimer = setInterval(() => {
@@ -2763,7 +2762,7 @@
       if (targetWrapper.getAttribute("data-loading") === "true") {
         targetWrapper.removeAttribute("data-loading");
         resetButtonState(targetWrapper);
-        showDynamicIslandMessage("⚠️ İşlem zaman aşımına uğradı. Sayfayı yenileyip tekrar deneyin.");
+        showDynamicIslandMessage(T("timeout"));
       }
     }, timeoutMs);
 
@@ -2791,7 +2790,7 @@
           targetWrapper.removeAttribute("data-loading");
 
           if (chrome.runtime.lastError || !response || !response.success) {
-            const errText = (response && response.error) ? response.error : (chrome.runtime.lastError ? chrome.runtime.lastError.message : "Video yakalanamadı. Lütfen sayfayı yenileyip tekrar deneyin.");
+            const errText = (response && response.error) ? KLIPS_I18N.helperMsg(response.error) : (chrome.runtime.lastError ? chrome.runtime.lastError.message : T("captureFailed"));
             showDynamicIslandMessage(`⚠️ ${errText}`);
             resetButtonState(targetWrapper);
             return;
@@ -2846,7 +2845,7 @@
       clearTimeout(safetyTimeout);
       targetWrapper.removeAttribute("data-loading");
       resetButtonState(targetWrapper);
-      showDynamicIslandMessage("⚠️ Eklenti güncellendi. Sayfayı yenileyip tekrar deneyin.");
+      showDynamicIslandMessage(T("extUpdated"));
     }
   }
 
@@ -2895,10 +2894,10 @@
     statusSpan.className = "clip-island-status";
     if (clipboardReady) {
       statusSpan.innerHTML = isAudio
-        ? `${ICONS.check} <span>Ses panoda — ${PASTE_KEY}</span>`
-        : `${ICONS.check} <span>Panoda — ${PASTE_KEY} ile yapıştır</span>`;
+        ? `${ICONS.check} <span>${T("audioReady", { key: PASTE_KEY })}</span>`
+        : `${ICONS.check} <span>${T("videoReady", { key: PASTE_KEY })}</span>`;
     } else {
-      statusSpan.textContent = filePath ? "Dosya hazır, panoya kopyalanamadı" : "Dosya hazır";
+      statusSpan.textContent = filePath ? T("fileReadyNoClip") : T("fileReady");
     }
 
     // 2. Divider
@@ -2908,15 +2907,15 @@
     // 3. Open Folder in Explorer Button
     const folderBtn = document.createElement("button");
     folderBtn.className = "clip-portal-icon-btn";
-    folderBtn.title = `Klipler Klasörünü Aç (${FILE_EXPLORER_NAME})`;
+    folderBtn.title = T("openFolder", { app: FILE_EXPLORER_NAME() });
     folderBtn.innerHTML = ICONS.folder;
     folderBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
       try {
         const result = await chrome.runtime.sendMessage({ action: "OPEN_KLIPS_FOLDER", filePath });
-        statusSpan.textContent = result?.success ? "Klasör açıldı" : "Klasör açılamadı";
+        statusSpan.textContent = result?.success ? T("folderOpened") : T("folderFailed");
       } catch (_) {
-        statusSpan.textContent = "Klasör açılamadı";
+        statusSpan.textContent = T("folderFailed");
       }
     });
 
@@ -2928,12 +2927,12 @@
     const dragBtn = document.createElement("div");
     dragBtn.className = "clip-portal-drag-btn";
     dragBtn.setAttribute("draggable", "true");
-    dragBtn.title = "WhatsApp veya Discord'a doğrudan sürükleyip bırakın!";
+    dragBtn.title = T("dragTitle");
     // Chrome does not let a file created inside a web page be dropped onto ANOTHER site or app
     // (WhatsApp Web, Discord…) — only onto the desktop / a folder. So this control:
     //   • click  → shows the real file selected in Explorer/Finder, from where it drags anywhere
     //   • drag   → still works for dropping onto the desktop or into a folder
-    dragBtn.innerHTML = `${ICONS.drag} <span class="clip-drag-label">Web'e sürükle</span>`;
+    dragBtn.innerHTML = `${ICONS.drag} <span class="clip-drag-label">${T("dragToWeb")}</span>`;
     dragBtn.setAttribute("role", "button");
     dragBtn.setAttribute("tabindex", "0");
     const dragLabel = dragBtn.querySelector(".clip-drag-label");
@@ -2942,10 +2941,8 @@
       dragBtn.classList.toggle("loading", dragFile.state === "loading");
       // "Web'e sürükle": dragging works into web chats (WhatsApp Web, Discord, Telegram Web…) and
       // onto the desktop; desktop APPS only get the file name from a browser, so they use Ctrl+V.
-      dragLabel.textContent = dragFile.state === "loading" ? "Hazırlanıyor…" : "Web'e sürükle";
-      dragBtn.title = `Sürükle: WhatsApp Web, Discord, Telegram Web gibi sekmelere bırak. ` +
-        `Masaüstü uygulamalarında (Discord, WhatsApp uygulaması) ${PASTE_KEY} yap — video zaten panoda. ` +
-        `Tıkla: dosya ${FILE_EXPLORER_NAME}'nde seçili açılır.`;
+      dragLabel.textContent = dragFile.state === "loading" ? T("preparing") : T("dragToWeb");
+      dragBtn.title = T("dragHelp", { key: PASTE_KEY, app: FILE_EXPLORER_NAME() });
     };
     dragFile.onchange = syncDragState;
     syncDragState();
@@ -2954,10 +2951,10 @@
       try {
         const result = await chrome.runtime.sendMessage({ action: "OPEN_KLIPS_FOLDER", filePath });
         statusSpan.innerHTML = result?.success
-          ? `${ICONS.check} <span>Dosya açıldı — oradan sürükle</span>`
-          : `<span>Dosya açılamadı — ${PASTE_KEY} ile yapıştır</span>`;
+          ? `${ICONS.check} <span>${T("fileOpened")}</span>`
+          : `<span>${T("fileOpenFailed", { key: PASTE_KEY })}</span>`;
       } catch (_) {
-        statusSpan.innerHTML = `<span>Dosya açılamadı — ${PASTE_KEY} ile yapıştır</span>`;
+        statusSpan.innerHTML = `<span>${T("fileOpenFailed", { key: PASTE_KEY })}</span>`;
       }
     };
     dragBtn.addEventListener("click", (e) => { e.stopPropagation(); revealFile(); });
@@ -2989,14 +2986,14 @@
       // the clipboard, so Ctrl+V/⌘V pastes the video there.
       const outside = e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight;
       if (outside) {
-        statusSpan.innerHTML = `<span>Masaüstü uygulamasında sürükleme yerine ${PASTE_KEY} yap — video panoda</span>`;
+        statusSpan.innerHTML = `<span>${T("desktopUsePaste", { key: PASTE_KEY })}</span>`;
         startDismissTimer(capsule, targetWrapper, 7000);
         return;
       } else if (e.dataTransfer && e.dataTransfer.dropEffect !== "none") {
-        statusSpan.innerHTML = `${ICONS.check} <span>Bırakıldı</span>`;
+        statusSpan.innerHTML = `${ICONS.check} <span>${T("dropped")}</span>`;
       } else {
         // Dropped somewhere that refused the browser-made file (e.g. another site): explain the way that works
-        statusSpan.innerHTML = `<span>Sohbete: ${PASTE_KEY} ya da “Web'e sürükle”ye tıkla → dosyadan sürükle</span>`;
+        statusSpan.innerHTML = `<span>${T("chatHint", { key: PASTE_KEY })}</span>`;
       }
       startDismissTimer(capsule, targetWrapper, 4000);
     });
@@ -3008,20 +3005,20 @@
     // 7. Download Button
     const downloadBtn = document.createElement("button");
     downloadBtn.className = "clip-portal-icon-btn";
-    downloadBtn.title = isAudio ? "MP3 İndir" : "MP4 İndir";
+    downloadBtn.title = isAudio ? T("downloadMp3") : T("downloadMp4");
     downloadBtn.innerHTML = ICONS.download;
     downloadBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       if (videoUrl) {
         chrome.runtime.sendMessage({ action: "TRIGGER_DOWNLOAD", videoUrl, platform, format: isAudio ? "mp3" : "mp4" });
-        statusSpan.innerHTML = `${ICONS.check} <span>İndiriliyor…</span>`;
+        statusSpan.innerHTML = `${ICONS.check} <span>${T("downloading")}</span>`;
       }
     });
 
     // 8. Close Button
     const closeBtn = document.createElement("button");
     closeBtn.className = "clip-portal-icon-btn clip-portal-close-btn";
-    closeBtn.title = "Kapat";
+    closeBtn.title = T("close");
     closeBtn.innerHTML = ICONS.close;
     closeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -3083,7 +3080,7 @@
     capsule.innerHTML = `
       <span class="clip-island-status ${info ? "clip-island-info" : "clip-island-error"}">${infoIcon}<span class="clip-island-msg"></span></span>
       <span class="clip-island-divider"></span>
-      <button class="clip-portal-icon-btn clip-portal-close-btn" title="Kapat" aria-label="Kapat">${ICONS.close}</button>
+      <button class="clip-portal-icon-btn clip-portal-close-btn" title="${T("close")}" aria-label="${T("close")}">${ICONS.close}</button>
     `;
     // textContent: error strings can come from the helper/network and must never be parsed as HTML
     capsule.querySelector(".clip-island-msg").textContent = String(message);
@@ -3374,11 +3371,11 @@
       const btnWrapper = document.createElement("div");
       btnWrapper.className = "clip-generic-wrapper";
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
-      btnWrapper.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+      btnWrapper.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
       btnWrapper.setAttribute("role", "button");
-      btnWrapper.setAttribute("aria-label", "KLIPS — Panoya kopyala");
+      btnWrapper.setAttribute("aria-label", T("copyAria"));
       btnWrapper.innerHTML = `<div class="clip-dm-action-circle">${ICONS.scissors}</div>`;
-      if (isLiveStream(innerVideo)) btnWrapper.title = "KLIPS — Canlı yayının son 30 saniyesini panoya kopyala";
+      if (isLiveStream(innerVideo)) btnWrapper.title = T("copyLiveHint");
 
       const stopEarly = (e) => { e.stopPropagation(); e.stopImmediatePropagation(); };
       btnWrapper.addEventListener("pointerdown", stopEarly, { capture: true });
@@ -3453,9 +3450,9 @@
     const btnWrapper = document.createElement("div");
     btnWrapper.className = "clip-generic-wrapper clip-story-wrapper";
     if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
-    btnWrapper.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+    btnWrapper.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
     btnWrapper.setAttribute("role", "button");
-    btnWrapper.setAttribute("aria-label", "KLIPS — Hikâyeyi panoya kopyala");
+    btnWrapper.setAttribute("aria-label", T("copyStoryAria"));
     btnWrapper.innerHTML = `<div class="clip-dm-action-circle">${ICONS.scissors}</div>`;
 
     // Story viewers pause / skip on press — keep our presses to ourselves
@@ -3530,12 +3527,17 @@
           isCompanionActive = active;
           document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-bar-btn, .clip-reels-action-wrapper, .clip-shorts-action-wrapper, .clip-x-action-wrapper, .clip-yt-watch-btn, .clip-dm-video-wrapper, .clip-generic-wrapper").forEach(el => {
             el.classList.toggle("clip-paused", !isCompanionActive);
-            el.title = isCompanionActive ? ACTIVE_HINT : PAUSED_HINT;
+            el.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
           });
         }
       }
     } catch (e) {}
   }
+  KLIPS_I18N.onChange(() => {
+    document.querySelectorAll(ALL_KLIPS_SELECTORS + ", .clip-inline-action").forEach(el => el.remove());
+    scheduleScan(50);
+  });
+
   window.__KLIPS_HEALTH_INTERVAL__ = setInterval(syncCompanionState, 5000);
   syncCompanionState();
 

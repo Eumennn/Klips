@@ -20,7 +20,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.42"
+APP_VERSION = "2.1.43"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
@@ -54,6 +54,29 @@ def default_install_dir():
         local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~\\AppData\\Local")
         return os.path.join(local_app, "KLIPS")
     return os.path.expanduser("~/Applications/KLIPS")
+
+
+def default_extension_language(installed_dir):
+    """'en' or 'tr': the previous install's choice, else the system display language."""
+    try:
+        if installed_dir:
+            with open(os.path.join(installed_dir, "extension", "lang.json"), encoding="utf-8") as f:
+                prev = json.load(f).get("lang")
+            if prev in ("en", "tr"):
+                return prev
+    except Exception:
+        pass
+    try:
+        if IS_WINDOWS:
+            import ctypes
+            return "tr" if (ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF) == 0x1F else "en"
+        if IS_MAC:
+            out = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True, timeout=3).stdout
+            first = next((l.strip(' ",') for l in out.splitlines()[1:] if l.strip(' ",()')), "")
+            return "tr" if first.lower().startswith("tr") else "en"
+    except Exception:
+        pass
+    return "en"
 
 
 def helper_binary_name():
@@ -593,6 +616,7 @@ class InstallerAPI:
             "uninstallMode": self.uninstall_mode,
             "sizeMB": APPROX_SIZE_MB,
             "freeMB": free_space_mb(installed_dir or d_dir),
+            "lang": default_extension_language(installed_dir),
         }
 
     def close_app(self):
@@ -772,6 +796,9 @@ class InstallerAPI:
                         shutil.copy2(s, d)
             if not os.path.exists(os.path.join(ext_dir, "manifest.json")):
                 raise RuntimeError("Extension files are missing from this installer package.")
+            lang = opts.get("lang") if opts.get("lang") in ("en", "tr") else default_extension_language(None)
+            with open(os.path.join(ext_dir, "lang.json"), "w", encoding="utf-8") as f:
+                json.dump({"lang": lang}, f)
 
             self._emit("onInstallProgress", 60, "Installing desktop service…", "Placing " + helper_name)
             src_helper = os.path.join(PAYLOAD_DIR, helper_name)
@@ -1256,6 +1283,13 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
             <div class="opt-text"><div class="otitle">Start KLIPS now</div><div class="odesc">Launch the service as soon as installation finishes.</div></div>
             <button class="switch" id="sw-launch" role="switch" aria-checked="true" aria-label="Start KLIPS now"></button>
           </div>
+          <div class="opt">
+            <div class="opt-text"><div class="otitle">Extension language</div><div class="odesc">You can switch it later in the extension popup.</div></div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn sm" id="lang-en" type="button">English</button>
+              <button class="btn sm" id="lang-tr" type="button">Türkçe</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1380,6 +1414,14 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     $("paste-key").textContent = info.isMac ? "⌘V" : "Ctrl+V";
     $("dest-default-path").textContent = info.defaultDir;
     if (!info.isWindows) $("row-reg").classList.add("hidden");
+    const setLang = (l) => {
+      state.lang = l;
+      $("lang-en").classList.toggle("primary", l === "en");
+      $("lang-tr").classList.toggle("primary", l === "tr");
+    };
+    setLang(info.lang || "en");
+    $("lang-en").addEventListener("click", () => setLang("en"));
+    $("lang-tr").addEventListener("click", () => setLang("tr"));
     if (info.installedDir && info.installedDir !== info.defaultDir) {
       state.destChoice = "custom";
       $("dest-custom-path").textContent = info.installedDir;
@@ -1477,6 +1519,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
       shortcut: isOn("sw-shortcut"),
       registerUninstall: isOn("sw-reg"),
       launchNow: isOn("sw-launch"),
+      lang: state.lang,
     });
   }
 

@@ -3,6 +3,24 @@
  * Background Service Worker
  */
 
+// UI strings (Chrome: service worker → importScripts; Firefox: listed before this file in the manifest)
+if (typeof KLIPS_I18N === "undefined" && typeof importScripts === "function") importScripts("/content/i18n.js");
+const T = (k, v) => KLIPS_I18N.t(k, v);
+
+// The installer writes extension/lang.json with the language picked there. A new pick (a fresh
+// install or reinstall) becomes the language; changing it in the popup later still wins.
+async function syncInstallerLanguage() {
+  try {
+    const res = await fetch(chrome.runtime.getURL("lang.json"));
+    if (!res.ok) return;
+    const lang = String((await res.json()).lang || "").toLowerCase();
+    if (lang !== "en" && lang !== "tr") return;
+    const { klipsLangInstall } = await chrome.storage.local.get("klipsLangInstall");
+    if (klipsLangInstall !== lang) await chrome.storage.local.set({ klipsLang: lang, klipsLangInstall: lang });
+  } catch (_) {}   // no lang.json (Firefox add-on, older installs): browser language / popup choice
+}
+syncInstallerLanguage();
+
 const DEFAULT_SETTINGS = {
   maxDuration: 60,
   maxSizeMB: 50,
@@ -17,8 +35,8 @@ const HELPER_URL = "http://127.0.0.1:48123";
 const KLIPS_HEADERS = { "X-KLIPS-Client": "1" };
 const IS_MAC = /mac/i.test(navigator.platform);
 const HELPER_OFFLINE = IS_MAC
-  ? "KLIPS masaüstü servisi çalışmıyor. Uygulamalar › KLIPS klasöründeki KLIPSHelper'ı açın (veya kurulumu yeniden çalıştırın) ve tekrar deneyin."
-  : "KLIPS masaüstü servisi çalışmıyor. Masaüstündeki KLIPS kısayolunu açın (veya kurulumu yeniden çalıştırın) ve tekrar deneyin.";
+  ? "helperOfflineMac"
+  : "helperOfflineWin";
 
 async function getHelperHealth() {
   // ?ext= lets the desktop service (and its setup wizard) know the extension is loaded
@@ -221,7 +239,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   const isMp3 = (String(format).toLowerCase() === "mp3");
 
   if (platform === "x" && !/\/status\/\d+(?:[/?#]|$)/.test(cleanUrl)) {
-    return { success: false, error: "X'te videonun bulunduğu gönderiyi açın veya gönderi bağlantısını yapıştırın." };
+    return { success: false, error: T("xOpenPost") };
   }
 
   // Substitute sniffed stream URL for blob: or missing stream on TikTok or Instagram DM (never when IG shortcode exists or for MP3)
@@ -318,7 +336,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
         if (isMp3) {
           return {
             success: false,
-            error: "MP3 ses dönüştürme başarısız oldu. Lütfen KLIPS masaüstü servisini güncelleyip yeniden başlatın."
+            error: T("mp3Failed")
           };
         }
       }
@@ -326,12 +344,12 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   } catch (e) {
     console.warn("[KLIPS] Local helper request failed:", e);
     helperError = e && e.name === "TimeoutError"
-      ? "Video çok uzun sürdü ve kopyalanamadı. Daha kısa bir video deneyin."
+      ? T("tooLong")
       : null;
   }
 
   if (IS_MAC || isMp3) {
-    return { success: false, error: HELPER_OFFLINE };
+    return { success: false, error: T(HELPER_OFFLINE) };
   }
 
   // Helper: If local companion is running, ensure resolved video stream is copied to OS clipboard
@@ -361,7 +379,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     // hand back a bare URL: the page would fall back to a browser download, which looks like
     // "KLIPS downloads instead of copying". (That download is only for when the service is off.)
     if (helperOnline) {
-      return { success: false, error: helperError || "Bu video kopyalanamadı. Videoyu oynatıp sayfayı yenileyin, sonra tekrar deneyin." };
+      return { success: false, error: helperError || T("notCopied") };
     }
     return result;
   }
@@ -482,7 +500,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
 
   return {
     success: false,
-    error: "Video akışı yakalanamadı. Lütfen sayfayı yenileyip tekrar deneyin."
+    error: T("streamFailed")
   };
 }
 
@@ -580,7 +598,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, message.maxHeight)
       .then(async (result) => {
         if (message.jobId && cancelledJobs.has(String(message.jobId))) {
-          sendResponse({ success: false, cancelled: true, error: "İptal edildi" });
+          sendResponse({ success: false, cancelled: true, error: T("cancelled") });
           return;
         }
         if (result && result.success) {
@@ -596,11 +614,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             title: (message.format === "mp3" ? "🎵 " : "") + (message.title || "KLIPS Video")
           });
         }
-        sendResponse(result || { success: false, error: "Bilinmeyen sonuç." });
+        sendResponse(result || { success: false, error: T("unknownResult") });
       })
       .catch((err) => {
         console.error("resolveVideo error:", err);
-        sendResponse({ success: false, error: err.message || "İşlem sırasında hata oluştu." });
+        sendResponse({ success: false, error: err.message || T("genericError") });
       });
     return true;
   }

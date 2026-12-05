@@ -76,6 +76,22 @@
   $src = Join-Path $tmp "KLIPS"
   if (-not (Test-Path (Join-Path $src "KLIPSHelper.exe"))) { Fail "The package is incomplete." }
 
+  # Extension language (it can be switched later from the extension's popup).
+  # Default: the previous install's choice, else the Windows display language. $env:KLIPS_LANG skips the question.
+  $prevLang = $null
+  try { $prevLang = (Get-Content (Join-Path $ExtDir "lang.json") -Raw | ConvertFrom-Json).lang } catch {}
+  if ($prevLang -in "en", "tr") { $defLang = $prevLang } elseif ((Get-UICulture).Name -like "tr*") { $defLang = "tr" } else { $defLang = "en" }
+  $lang = "$env:KLIPS_LANG".Trim().ToLower()
+  if ($lang -notin "en", "tr") {
+    $lang = $defLang
+    if (-not $env:CI) {
+      $defNum = 1; if ($defLang -eq "tr") { $defNum = 2 }
+      $turkish = "T" + [char]0xFC + "rk" + [char]0xE7 + "e"   # ASCII-only source: irm may not decode UTF-8
+      try { $answer = Read-Host "Language / Dil:  [1] English  [2] $turkish  (Enter = $defNum)" } catch { $answer = "" }
+      if ($answer -match '^\s*(2|tr)') { $lang = "tr" } elseif ($answer -match '^\s*(1|en)') { $lang = "en" }
+    }
+  }
+
   # 2. Install (same folder as the setup wizard, so an already-added extension keeps working)
   Step "Installing to $AppDir"
   # Already installed? Then the browser already has the extension loaded from this folder: it only needs Reload.
@@ -104,6 +120,7 @@
   New-Item -ItemType Directory -Force $AppDir | Out-Null
   Remove-Dir $ExtDir
   Copy-Item (Join-Path $src "extension") $ExtDir -Recurse -Force
+  [IO.File]::WriteAllText((Join-Path $ExtDir "lang.json"), "{`"lang`":`"$lang`"}")
   Copy-Item (Join-Path $src "KLIPSHelper.exe") $Helper -Force
   Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 

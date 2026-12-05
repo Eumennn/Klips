@@ -5,6 +5,36 @@
 document.addEventListener("DOMContentLoaded", async () => {
   const IS_MAC = navigator.platform.toUpperCase().indexOf("MAC") >= 0 || navigator.userAgent.includes("Mac");
   const PASTE_KEY = IS_MAC ? "⌘V" : "Ctrl+V";
+  const T = (k, v) => KLIPS_I18N.t(k, v);
+  await KLIPS_I18N.ready;
+
+  function applyStaticI18n() {
+    document.documentElement.lang = KLIPS_I18N.lang;
+    document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = T(el.dataset.i18n, { key: PASTE_KEY }); });
+    document.querySelectorAll("[data-i18n-title]").forEach(el => { el.title = T(el.dataset.i18nTitle, { key: PASTE_KEY }); });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(el => { el.placeholder = T(el.dataset.i18nPlaceholder); });
+    document.querySelectorAll("[data-i18n-aria]").forEach(el => { el.setAttribute("aria-label", T(el.dataset.i18nAria)); });
+    // Strings that contain the paste shortcut keep it in its own styled <span>
+    document.querySelectorAll("[data-i18n-key]").forEach(el => {
+      const [before, after = ""] = T(el.dataset.i18nKey, { key: "\u0000" }).split("\u0000");
+      const keyEl = document.createElement("span");
+      keyEl.className = "paste-target-key";
+      keyEl.textContent = PASTE_KEY;
+      el.replaceChildren(before, keyEl, after);
+    });
+    const langBtn = document.getElementById("lang-toggle-btn");
+    if (langBtn) langBtn.textContent = KLIPS_I18N.lang === "tr" ? "TR" : "EN";
+  }
+  applyStaticI18n();
+
+  const langToggleBtn = document.getElementById("lang-toggle-btn");
+  if (langToggleBtn) {
+    langToggleBtn.addEventListener("click", async () => {
+      const next = KLIPS_I18N.lang === "tr" ? "en" : "tr";
+      await chrome.storage.local.set({ klipsLang: next });
+      location.reload();
+    });
+  }
 
   try {
     const versionTag = document.getElementById("brand-version");
@@ -81,13 +111,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (data) {
         document.getElementById("service-status-pill")?.removeAttribute("title");
         if (data.active !== false) {
-          if (statusText) statusText.textContent = "Hazır";
+          if (statusText) statusText.textContent = T("ready");
           if (statusDot) {
             statusDot.className = "status-pulse";
             statusDot.style.background = "#10b981";
           }
         } else {
-          if (statusText) statusText.textContent = "Duraklatıldı";
+          if (statusText) statusText.textContent = T("paused");
           if (statusDot) {
             statusDot.className = "status-pulse offline";
             statusDot.style.background = "#f59e0b";
@@ -97,11 +127,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     } catch (_) {}
 
-    if (statusText) statusText.textContent = "Kapalı";
+    if (statusText) statusText.textContent = T("off");
     document.getElementById("service-status-pill")?.setAttribute(
       "title", IS_MAC
-        ? "Masaüstü servisi kapalı: Uygulamalar › KLIPS › KLIPSHelper'ı açın."
-        : "Masaüstü servisi kapalı: masaüstündeki KLIPS kısayolunu açın."
+        ? T("serviceOffMac")
+        : T("serviceOffWin")
     );
     if (statusDot) {
       statusDot.className = "status-pulse offline";
@@ -148,7 +178,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       pill.classList.add("active");
       selectedFormat = pill.getAttribute("data-format") || "mp4";
       if (processBtnText) {
-        processBtnText.textContent = (selectedFormat === "mp3") ? "Sesi Panoya Kopyala" : "Panoya Kopyala";
+        processBtnText.textContent = (selectedFormat === "mp3") ? T("copyAudio") : T("copyToClipboard");
       }
     });
   });
@@ -167,8 +197,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     const isMp3 = selectedFormat === "mp3";
     const stateTitle = processingSection.querySelector(".state-title");
     const stateSub = processingSection.querySelector(".state-sub");
-    if (stateTitle) stateTitle.textContent = isMp3 ? "Ses Hazırlanıyor..." : "Video Hazırlanıyor...";
-    if (stateSub) stateSub.textContent = isMp3 ? "MP3 formatına dönüştürülüp panoya kopyalanıyor" : "H.264 formatına dönüştürülüp panoya kopyalanıyor";
+    if (stateTitle) stateTitle.textContent = isMp3 ? T("preparingAudio") : T("preparingVideo");
+    if (stateSub) stateSub.textContent = isMp3 ? T("convertingMp3") : T("convertingH264");
 
     chrome.runtime.sendMessage(
       { action: "RESOLVE_VIDEO", url: url, format: selectedFormat },
@@ -177,7 +207,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         checkCompanionStatus();
 
         if (chrome.runtime.lastError || !response || !response.success) {
-          alert((response && response.error) ? response.error : "İndirme başarısız oldu. Lütfen bağlantıyı kontrol edin.");
+          alert((response && response.error) ? KLIPS_I18N.helperMsg(response.error) : T("downloadFailed"));
           inputSection.style.display = "flex";
           return;
         }
@@ -199,16 +229,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     readySection.style.display = "flex";
     previewVideo.src = data.videoUrl;
     resultIcon.textContent = data.clipboardCopied ? "✓" : "!";
-    resultTitle.textContent = data.clipboardCopied ? "Panoya kopyalandı" : "Dosya hazır, panoya kopyalanamadı";
+    resultTitle.textContent = data.clipboardCopied ? T("copied") : T("fileReadyNoClip");
     resultHint.textContent = data.clipboardCopied
-      ? `Destekleyen uygulamada ${PASTE_KEY} ile yapıştırın.`
-      : "Tekrar kopyalayabilir veya dosyayı indirebilirsiniz.";
+      ? T("pasteIn", { key: PASTE_KEY })
+      : T("recopyOrDownload");
     // Chrome won't drop a browser-made file onto another site/app, so a click shows the real file
     // selected in Explorer/Finder (drag it from there); dragging still works onto the desktop.
     dragZone.firstElementChild.textContent = data.filePath
-      ? "↗ Dosyayı göster — oradan sohbete sürükle"
-      : "↗ Masaüstüne sürükle";
-    dragZone.title = "Tıkla: dosya seçili halde açılır. Sohbete yapıştırmak için " + PASTE_KEY;
+      ? T("showFile")
+      : T("dragDesktop");
+    dragZone.title = T("dragZoneTitle", { key: PASTE_KEY });
     dragZone.onclick = () => {
       if (!data.filePath) return;
       fetch(`http://127.0.0.1:48123/open_file?path=${encodeURIComponent(data.filePath)}`, { headers: { "X-KLIPS-Client": "1" } }).catch(() => {});
@@ -285,21 +315,21 @@ document.addEventListener("DOMContentLoaded", async () => {
         response = await fetch(`http://127.0.0.1:48123/copy?path=${encodeURIComponent(item.filePath)}`, { headers: { "X-KLIPS-Client": "1" } });
       } catch (_) {
         throw new Error(IS_MAC
-          ? "KLIPS masaüstü servisi kapalı. Uygulamalar › KLIPS › KLIPSHelper'ı açıp tekrar deneyin."
-          : "KLIPS masaüstü servisi kapalı. Masaüstündeki KLIPS kısayolunu açıp tekrar deneyin.");
+          ? T("helperOffMac2")
+          : T("helperOffWin2"));
       }
       if (response.ok && (await response.json()).success) {
         return { ...item, clipboardCopied: true };
       }
-      if (response.status !== 404) throw new Error("Dosya panoya kopyalanamadı.");
+      if (response.status !== 404) throw new Error(T("copyFileFailed"));
     }
-    if (!item.sourceUrl) throw new Error("Klip süresi dolmuş. Videodan yeniden klip alın.");
+    if (!item.sourceUrl) throw new Error(T("clipExpired"));
 
     const result = await chrome.runtime.sendMessage({
       action: "RESOLVE_VIDEO", url: item.sourceUrl, format: item.format, title: item.title,
       startTime: item.startTime, endTime: item.endTime
     });
-    if (!result?.clipboardCopied) throw new Error(result?.error || "Dosya panoya kopyalanamadı.");
+    if (!result?.clipboardCopied) throw new Error(result?.error || T("copyFileFailed"));
     return result;
   }
 
@@ -332,12 +362,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     const { clipHistory = [] } = await chrome.storage.local.get("clipHistory");
     historyList.innerHTML = "";
     const historyLabel = document.querySelector(".history-label");
-    if (historyLabel) historyLabel.textContent = clipHistory.length ? `Son Klipler · ${clipHistory.length}` : "Son Klipler";
+    if (historyLabel) historyLabel.textContent = clipHistory.length ? `${T("recentClips")} · ${clipHistory.length}` : T("recentClips");
 
     if (clipHistory.length === 0) {
       historyList.innerHTML = `
         <div class="empty-hint">
-          Henüz klip yok. Videodaki klip butonuna basarak anında panoya kopyalayabilirsiniz.
+          ${T("noClips")}
         </div>
       `;
       return;
@@ -360,7 +390,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           </div>
         </div>
         <div class="row-actions">
-          <button type="button" class="row-btn" title="Panoya Kopyala">Kopyala</button>
+          <button type="button" class="row-btn" title="${T("copyToClipboard")}">${T("copy")}</button>
         </div>
       `;
 
@@ -380,16 +410,16 @@ document.addEventListener("DOMContentLoaded", async () => {
           currentResolvedData = await recopyClip(item);
           copyBtn.textContent = "✓ Panoda";
           copyBtn.classList.add("done");
-          row.title = `Panoda — ${IS_MAC ? "⌘V" : "Ctrl+V"} ile yapıştır`;
+          row.title = T("pasteRowTitle", { key: IS_MAC ? "⌘V" : "Ctrl+V" });
         } catch (error) {
-          copyBtn.textContent = "Olmadı";
+          copyBtn.textContent = T("failed");
           copyBtn.classList.add("failed");
           row.title = error.message;
           const time = row.querySelector(".row-time");
           if (time) time.textContent = error.message;
         } finally {
           setTimeout(() => {
-            copyBtn.textContent = "Kopyala";
+            copyBtn.textContent = T("copy");
             copyBtn.classList.remove("done", "failed");
             copyBtn.disabled = false;
           }, 2200);
@@ -412,11 +442,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function formatTimeAgo(date) {
     const s = Math.floor((new Date() - date) / 1000);
-    if (s < 60) return "az önce";
+    if (s < 60) return T("justNow");
     const m = Math.floor(s / 60);
-    if (m < 60) return `${m} dk önce`;
+    if (m < 60) return T("minAgo", { n: m });
     const h = Math.floor(m / 60);
-    return `${h} sa önce`;
+    return T("hrAgo", { n: h });
   }
 
   loadHistory();

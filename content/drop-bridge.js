@@ -15,6 +15,7 @@
  */
 (function () {
   "use strict";
+  const T = (k, v) => KLIPS_I18N.t(k, v);
   // When KLIPS is updated or reloaded, the copy already running in an open tab loses its link to
   // the extension (chrome.runtime disappears). Each copy therefore gets a token: the newest copy
   // takes over, and older or disconnected copies step aside instead of grabbing the drop and failing.
@@ -61,7 +62,7 @@
 
   function fetchClip(info) {
     return new Promise((resolve, reject) => {
-      if (!alive()) return reject(new Error("KLIPS güncellendi — bu sekmeyi yenileyin (F5)"));
+      if (!alive()) return reject(new Error(T("tabReload")));
       try {
         chrome.runtime.sendMessage({ action: "FETCH_CLIP_FILE", url: info.url }, (res) => {
           if (chrome.runtime.lastError || !res || !res.success) {
@@ -234,7 +235,7 @@
 
     const composer = IS_WHATSAPP ? findComposer() : null;
     if (IS_WHATSAPP && !composer) {
-      toast("KLIPS: önce bir sohbet açın, sonra videoyu tekrar bırakın.");
+      toast(T("openChatFirst"));
       return;
     }
     toast("KLIPS: video ekleniyor…", 3000);
@@ -247,19 +248,19 @@
           log("fetch failed:", err.message);
           const c = composer || findComposer({ x, y });
           if (c) c.focus();
-          toast(`KLIPS klibi alamadı (${err.message}). Video panoda — mesaj kutusunda ${PASTE_KEY} yapın.`, 6500);
+          toast(T("dropFailed", { err: err.message, key: PASTE_KEY }), 6500);
           return;
         }
       }
       const ok = IS_WHATSAPP ? await deliverWhatsApp(file, composer) : await deliverGeneric(file, target, x, y);
       if (ok === "accepted") {
-        toast(`KLIPS: video bırakıldı. Sohbette görünmüyorsa mesaj kutusunda ${PASTE_KEY} yapın.`, 5000);
+        toast(T("dropMaybe", { key: PASTE_KEY }), 5000);
       } else if (ok) {
-        toast("KLIPS: video eklendi — Gönder’e basın.", 2500);
+        toast(T("dropAdded"), 2500);
       } else {
         const c = composer || findComposer({ x, y });
         if (c) c.focus();
-        toast(`Bu site bırakmayı kabul etmedi. Video panoda — mesaj kutusunda ${PASTE_KEY} yapın.`, 6500);
+        toast(T("dropRefused", { key: PASTE_KEY }), 6500);
       }
     })();
   }, true);

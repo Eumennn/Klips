@@ -6,6 +6,8 @@ const path = require("node:path");
 const { test } = require("node:test");
 const vm = require("node:vm");
 
+const i18n = fs.readFileSync(path.join(__dirname, "../content/i18n.js"), "utf8");
+
 const background = fs.readFileSync(path.join(__dirname, "../background/background.js"), "utf8");
 
 function load(cookieStore) {
@@ -21,6 +23,7 @@ function load(cookieStore) {
       cookies: { getAll: async ({ url }) => cookieStore(url) },
     },
   });
+  vm.runInContext(i18n, ctx);
   vm.runInContext(background, ctx);
   return ctx.cookiesParamFor;
 }

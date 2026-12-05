@@ -93,6 +93,29 @@ fi
 tar -xzf "$TMP/klips.tar.gz" -C "$TMP" || die "The download looks damaged. Please try again."
 [ -x "$TMP/KLIPS/KLIPSHelper" ] && [ -f "$TMP/KLIPS/extension/manifest.json" ] || die "The download is incomplete. Please try again."
 
+# Extension language (it can be switched later from the extension's popup).
+# Default: the previous install's choice, else the Mac's first language. KLIPS_LANG=en|tr skips the question.
+PREV_LANG="$(grep -Eo '"(en|tr)"' "$APP_DIR/extension/lang.json" 2>/dev/null | tr -d '"' | head -n 1 || true)"
+if [ -n "$PREV_LANG" ]; then DEF_LANG="$PREV_LANG"
+else
+  case "$(defaults read -g AppleLanguages 2>/dev/null | sed -n 2p | tr -d ' ",' || true)" in
+    tr*) DEF_LANG="tr" ;; *) DEF_LANG="en" ;;
+  esac
+fi
+LANG_CHOICE="$(printf '%s' "${KLIPS_LANG:-}" | tr '[:upper:]' '[:lower:]')"
+case "$LANG_CHOICE" in
+  en|tr) ;;
+  *)
+    LANG_CHOICE="$DEF_LANG"
+    if [ -z "${CI:-}" ]; then
+      DEF_NUM=1; [ "$DEF_LANG" = "tr" ] && DEF_NUM=2
+      printf "Language / Dil:  [1] English  [2] Türkçe  (Enter = %s) " "$DEF_NUM"
+      ANSWER=""; { read -r ANSWER < /dev/tty; } 2>/dev/null || ANSWER=""
+      case "$ANSWER" in 2*|tr*|TR*) LANG_CHOICE="tr" ;; 1*|en*|EN*) LANG_CHOICE="en" ;; esac
+    fi
+    ;;
+esac
+
 step "Stopping any running KLIPS / CLIP service…"
 stop_service; remove_legacy
 
@@ -100,6 +123,7 @@ step "Installing to $APP_DIR"
 mkdir -p "$APP_DIR"
 rm -rf "$APP_DIR/extension" "$APP_DIR/KLIPSHelper"
 cp -R "$TMP/KLIPS/extension" "$APP_DIR/extension"
+printf '{"lang":"%s"}\n' "$LANG_CHOICE" > "$APP_DIR/extension/lang.json"
 cp "$TMP/KLIPS/KLIPSHelper" "$APP_DIR/KLIPSHelper"
 chmod +x "$APP_DIR/KLIPSHelper"
 xattr -dr com.apple.quarantine "$APP_DIR" 2>/dev/null || true
