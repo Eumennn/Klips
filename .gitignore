@@ -30,3 +30,6 @@ Thumbs.db
 
 # Per-start helper secret (written by KLIPSHelper next to manifest.json)
 klips-token.json
+
+# Wrangler (Cloudflare CLI) local state
+.wrangler/
