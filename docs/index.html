@@ -1454,7 +1454,7 @@
   $("#pop-clear").addEventListener("click", function () { clips = []; lastClip = null; renderHistory(); toast("History cleared"); });
 
   /* Feedback modal (also opened after uninstall via ?uninstalled=1) */
-  var FEEDBACK_ENDPOINT = "https://klips.eymenturkkan468.workers.dev";
+  var FEEDBACK_ENDPOINT = "https://klips.klips-app.workers.dev";
   var modal = $("#fb-modal"), isUninstall = false, lastFocus = null;
   $$("#fb-chips .fb-chip").forEach(function (c) { c.addEventListener("click", function () { c.setAttribute("aria-pressed", String(c.getAttribute("aria-pressed") !== "true")); }); });
   function openFeedback(uninstall) {
