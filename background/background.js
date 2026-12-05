@@ -14,7 +14,7 @@ async function syncInstallerLanguage() {
     const res = await fetch(chrome.runtime.getURL("lang.json"));
     if (!res.ok) return;
     const lang = String((await res.json()).lang || "").toLowerCase();
-    if (lang !== "en" && lang !== "tr") return;
+    if (!KLIPS_I18N.languages.includes(lang)) return;
     const { klipsLangInstall } = await chrome.storage.local.get("klipsLangInstall");
     if (klipsLangInstall !== lang) await chrome.storage.local.set({ klipsLang: lang, klipsLangInstall: lang });
   } catch (_) {}   // no lang.json (Firefox add-on, older installs): browser language / popup choice

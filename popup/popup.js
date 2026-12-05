@@ -22,16 +22,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       keyEl.textContent = PASTE_KEY;
       el.replaceChildren(before, keyEl, after);
     });
-    const langBtn = document.getElementById("lang-toggle-btn");
-    if (langBtn) langBtn.textContent = KLIPS_I18N.lang === "tr" ? "TR" : "EN";
   }
   applyStaticI18n();
 
-  const langToggleBtn = document.getElementById("lang-toggle-btn");
-  if (langToggleBtn) {
-    langToggleBtn.addEventListener("click", async () => {
-      const next = KLIPS_I18N.lang === "tr" ? "en" : "tr";
-      await chrome.storage.local.set({ klipsLang: next });
+  // Language picker: shows the short code (EN, TR…), the list shows each language in its own name
+  const langSelect = document.getElementById("lang-select");
+  if (langSelect) {
+    for (const code of KLIPS_I18N.languages) {
+      const opt = document.createElement("option");
+      opt.value = code;
+      opt.textContent = code === KLIPS_I18N.lang ? code.toUpperCase() : KLIPS_I18N.languageNames[code];
+      langSelect.appendChild(opt);
+    }
+    langSelect.value = KLIPS_I18N.lang;
+    langSelect.addEventListener("change", async () => {
+      await chrome.storage.local.set({ klipsLang: langSelect.value });
       location.reload();
     });
   }

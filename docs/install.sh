@@ -95,23 +95,29 @@ tar -xzf "$TMP/klips.tar.gz" -C "$TMP" || die "The download looks damaged. Pleas
 
 # Extension language (it can be switched later from the extension's popup).
 # Default: the previous install's choice, else the Mac's first language. KLIPS_LANG=en|tr skips the question.
-PREV_LANG="$(grep -Eo '"(en|tr)"' "$APP_DIR/extension/lang.json" 2>/dev/null | tr -d '"' | head -n 1 || true)"
+LANGS="en tr es it fr de"
+PREV_LANG="$(grep -Eo '"(en|tr|es|it|fr|de)"' "$APP_DIR/extension/lang.json" 2>/dev/null | tr -d '"' | head -n 1 || true)"
+SYS_LANG="$(defaults read -g AppleLanguages 2>/dev/null | sed -n 2p | tr -d ' ",' | cut -c1-2 || true)"
 if [ -n "$PREV_LANG" ]; then DEF_LANG="$PREV_LANG"
 else
-  case "$(defaults read -g AppleLanguages 2>/dev/null | sed -n 2p | tr -d ' ",' || true)" in
-    tr*) DEF_LANG="tr" ;; *) DEF_LANG="en" ;;
-  esac
+  case "$SYS_LANG" in en|tr|es|it|fr|de) DEF_LANG="$SYS_LANG" ;; *) DEF_LANG="en" ;; esac
 fi
 LANG_CHOICE="$(printf '%s' "${KLIPS_LANG:-}" | tr '[:upper:]' '[:lower:]')"
 case "$LANG_CHOICE" in
-  en|tr) ;;
+  en|tr|es|it|fr|de) ;;
   *)
     LANG_CHOICE="$DEF_LANG"
     if [ -z "${CI:-}" ]; then
-      DEF_NUM=1; [ "$DEF_LANG" = "tr" ] && DEF_NUM=2
-      printf "Language / Dil:  [1] English  [2] Türkçe  (Enter = %s) " "$DEF_NUM"
+      DEF_NUM=1; i=1
+      for l in $LANGS; do [ "$l" = "$DEF_LANG" ] && DEF_NUM=$i; i=$((i + 1)); done
+      printf "%sLanguage:%s\n  [1] English\n  [2] Türkçe\n  [3] Español\n  [4] Italiano\n  [5] Français\n  [6] Deutsch\n" "$bold" "$reset"
+      printf "Choose 1-6 (Enter = %s) " "$DEF_NUM"
       ANSWER=""; { read -r ANSWER < /dev/tty; } 2>/dev/null || ANSWER=""
-      case "$ANSWER" in 2*|tr*|TR*) LANG_CHOICE="tr" ;; 1*|en*|EN*) LANG_CHOICE="en" ;; esac
+      case "$ANSWER" in
+        1) LANG_CHOICE="en" ;; 2) LANG_CHOICE="tr" ;; 3) LANG_CHOICE="es" ;;
+        4) LANG_CHOICE="it" ;; 5) LANG_CHOICE="fr" ;; 6) LANG_CHOICE="de" ;;
+        en|tr|es|it|fr|de) LANG_CHOICE="$ANSWER" ;;
+      esac
     fi
     ;;
 esac

@@ -80,15 +80,22 @@
   # Default: the previous install's choice, else the Windows display language. $env:KLIPS_LANG skips the question.
   $prevLang = $null
   try { $prevLang = (Get-Content (Join-Path $ExtDir "lang.json") -Raw | ConvertFrom-Json).lang } catch {}
-  if ($prevLang -in "en", "tr") { $defLang = $prevLang } elseif ((Get-UICulture).Name -like "tr*") { $defLang = "tr" } else { $defLang = "en" }
+  $langs = @("en", "tr", "es", "it", "fr", "de")
+  # ASCII-only source (irm may not decode UTF-8), so accented letters are built from char codes
+  $langNames = @("English", ("T" + [char]0xFC + "rk" + [char]0xE7 + "e"), ("Espa" + [char]0xF1 + "ol"), "Italiano", ("Fran" + [char]0xE7 + "ais"), "Deutsch")
+  $uiLang = (Get-UICulture).TwoLetterISOLanguageName
+  if ($prevLang -in $langs) { $defLang = $prevLang } elseif ($uiLang -in $langs) { $defLang = $uiLang } else { $defLang = "en" }
   $lang = "$env:KLIPS_LANG".Trim().ToLower()
-  if ($lang -notin "en", "tr") {
+  if ($lang -notin $langs) {
     $lang = $defLang
     if (-not $env:CI) {
-      $defNum = 1; if ($defLang -eq "tr") { $defNum = 2 }
-      $turkish = "T" + [char]0xFC + "rk" + [char]0xE7 + "e"   # ASCII-only source: irm may not decode UTF-8
-      try { $answer = Read-Host "Language / Dil:  [1] English  [2] $turkish  (Enter = $defNum)" } catch { $answer = "" }
-      if ($answer -match '^\s*(2|tr)') { $lang = "tr" } elseif ($answer -match '^\s*(1|en)') { $lang = "en" }
+      $defNum = [array]::IndexOf($langs, $defLang) + 1
+      Write-Host "Language:" -ForegroundColor White
+      for ($i = 0; $i -lt $langs.Count; $i++) { Write-Host "  [$($i + 1)] $($langNames[$i])" }
+      try { $answer = Read-Host "Choose 1-$($langs.Count) (Enter = $defNum)" } catch { $answer = "" }
+      $n = 0
+      if ([int]::TryParse("$answer".Trim(), [ref]$n) -and $n -ge 1 -and $n -le $langs.Count) { $lang = $langs[$n - 1] }
+      elseif ("$answer".Trim().ToLower() -in $langs) { $lang = "$answer".Trim().ToLower() }
     }
   }
 

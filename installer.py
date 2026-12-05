@@ -56,24 +56,28 @@ def default_install_dir():
     return os.path.expanduser("~/Applications/KLIPS")
 
 
+EXTENSION_LANGUAGES = ("en", "tr", "es", "it", "fr", "de")
+
+
 def default_extension_language(installed_dir):
-    """'en' or 'tr': the previous install's choice, else the system display language."""
+    """One of EXTENSION_LANGUAGES: the previous install's choice, else the system display language."""
     try:
         if installed_dir:
             with open(os.path.join(installed_dir, "extension", "lang.json"), encoding="utf-8") as f:
                 prev = json.load(f).get("lang")
-            if prev in ("en", "tr"):
+            if prev in EXTENSION_LANGUAGES:
                 return prev
     except Exception:
         pass
     try:
         if IS_WINDOWS:
             import ctypes
-            return "tr" if (ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF) == 0x1F else "en"
+            primary = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF  # Windows primary language id
+            return {0x1F: "tr", 0x0A: "es", 0x10: "it", 0x0C: "fr", 0x07: "de"}.get(primary, "en")
         if IS_MAC:
             out = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True, timeout=3).stdout
-            first = next((l.strip(' ",') for l in out.splitlines()[1:] if l.strip(' ",()')), "")
-            return "tr" if first.lower().startswith("tr") else "en"
+            first = next((l.strip(' ",') for l in out.splitlines()[1:] if l.strip(' ",()')), "")[:2].lower()
+            return first if first in EXTENSION_LANGUAGES else "en"
     except Exception:
         pass
     return "en"
@@ -796,7 +800,7 @@ class InstallerAPI:
                         shutil.copy2(s, d)
             if not os.path.exists(os.path.join(ext_dir, "manifest.json")):
                 raise RuntimeError("Extension files are missing from this installer package.")
-            lang = opts.get("lang") if opts.get("lang") in ("en", "tr") else default_extension_language(None)
+            lang = opts.get("lang") if opts.get("lang") in EXTENSION_LANGUAGES else default_extension_language(None)
             with open(os.path.join(ext_dir, "lang.json"), "w", encoding="utf-8") as f:
                 json.dump({"lang": lang}, f)
 
@@ -1285,10 +1289,14 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
           </div>
           <div class="opt">
             <div class="opt-text"><div class="otitle">Extension language</div><div class="odesc">You can switch it later in the extension popup.</div></div>
-            <div style="display:flex;gap:6px;">
-              <button class="btn sm" id="lang-en" type="button">English</button>
-              <button class="btn sm" id="lang-tr" type="button">Türkçe</button>
-            </div>
+            <select class="btn sm" id="lang-select" aria-label="Extension language" style="padding-right:12px;">
+              <option value="en">English</option>
+              <option value="tr">Türkçe</option>
+              <option value="es">Español</option>
+              <option value="it">Italiano</option>
+              <option value="fr">Français</option>
+              <option value="de">Deutsch</option>
+            </select>
           </div>
         </div>
       </div>
@@ -1414,14 +1422,9 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     $("paste-key").textContent = info.isMac ? "⌘V" : "Ctrl+V";
     $("dest-default-path").textContent = info.defaultDir;
     if (!info.isWindows) $("row-reg").classList.add("hidden");
-    const setLang = (l) => {
-      state.lang = l;
-      $("lang-en").classList.toggle("primary", l === "en");
-      $("lang-tr").classList.toggle("primary", l === "tr");
-    };
-    setLang(info.lang || "en");
-    $("lang-en").addEventListener("click", () => setLang("en"));
-    $("lang-tr").addEventListener("click", () => setLang("tr"));
+    state.lang = info.lang || "en";
+    $("lang-select").value = state.lang;
+    $("lang-select").addEventListener("change", (e) => { state.lang = e.target.value; });
     if (info.installedDir && info.installedDir !== info.defaultDir) {
       state.destChoice = "custom";
       $("dest-custom-path").textContent = info.installedDir;
