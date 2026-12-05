@@ -46,6 +46,50 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (versionTag) versionTag.textContent = "v" + chrome.runtime.getManifest().version;
   } catch (_) {}
 
+  // New version? The Chromium extension is loaded unpacked, so it never updates itself: compare
+  // with the latest GitHub release (checked at most every 6 hours) and offer the install line,
+  // which updates both the extension and the desktop service. Firefox updates itself.
+  (async () => {
+    try {
+      if (location.protocol === "moz-extension:") return;
+      const current = chrome.runtime.getManifest().version;
+      const newer = (a, b) => {
+        const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+        for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+        return false;
+      };
+      let { klipsLatest, klipsUpdDismissed } = await chrome.storage.local.get(["klipsLatest", "klipsUpdDismissed"]);
+      if (!klipsLatest || Date.now() - (klipsLatest.t || 0) > 6 * 3600 * 1000) {
+        const res = await fetch("https://api.github.com/repos/Eumennn/Klips/releases/latest", { signal: AbortSignal.timeout(5000) });
+        if (!res.ok) return;
+        const tag = String((await res.json()).tag_name || "").replace(/^v/, "");
+        if (!/^\d+\.\d+\.\d+$/.test(tag)) return;
+        klipsLatest = { v: tag, t: Date.now() };
+        await chrome.storage.local.set({ klipsLatest });
+      }
+      const latest = klipsLatest.v;
+      if (!newer(latest, current) || klipsUpdDismissed === latest) return;
+      const banner = document.getElementById("update-banner");
+      const sub = document.getElementById("upd-sub");
+      const btn = document.getElementById("upd-btn");
+      document.getElementById("upd-title").textContent = T("updTitle", { v: latest });
+      sub.textContent = T("updSub", { v: current });
+      banner.hidden = false;
+      btn.addEventListener("click", async () => {
+        const cmd = IS_MAC
+          ? "curl -fsSL https://eumennn.github.io/Klips/install.sh | bash"
+          : 'powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"';
+        try { await navigator.clipboard.writeText(cmd); } catch (_) { return; }
+        btn.textContent = T("updCopied");
+        sub.textContent = T(IS_MAC ? "updStepsMac" : "updStepsWin");
+      });
+      document.getElementById("upd-x").addEventListener("click", async () => {
+        banner.hidden = true;
+        await chrome.storage.local.set({ klipsUpdDismissed: latest });
+      });
+    } catch (_) {}
+  })();
+
   const pasteKbd = document.getElementById("paste-kbd");
   if (pasteKbd) pasteKbd.textContent = PASTE_KEY;
 

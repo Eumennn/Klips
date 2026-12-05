@@ -291,3 +291,25 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* New-version banner */
+.update-banner[hidden] { display: none; }
+.update-banner {
+  display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px;
+  border-radius: 14px; background: linear-gradient(135deg, rgba(156, 63, 130, 0.28), rgba(59, 16, 70, 0.5));
+  border: 1px solid rgba(232, 184, 216, 0.25);
+}
+.upd-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-family: var(--text); }
+.upd-text strong { font-size: 12.5px; color: var(--ink); font-weight: 650; }
+.upd-text span { font-size: 11.5px; line-height: 1.35; color: rgba(245, 245, 247, 0.72); }
+.upd-btn {
+  flex: none; border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer;
+  background: var(--ink); color: #111; font: 650 12px var(--text);
+}
+.upd-btn:hover { background: #fff; }
+.upd-x {
+  flex: none; align-self: flex-start; border: 0; background: none; cursor: pointer;
+  color: rgba(245, 245, 247, 0.5); font-size: 15px; line-height: 1; padding: 0 2px;
+}
+.upd-x:hover { color: var(--ink); }
+.upd-btn:focus-visible, .upd-x:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }

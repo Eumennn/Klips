@@ -34,6 +34,16 @@
     <!-- Main -->
     <main class="app-main">
 
+      <!-- New version (Chromium: the unpacked extension doesn't update itself) -->
+      <div class="update-banner" id="update-banner" role="status" hidden>
+        <div class="upd-text">
+          <strong id="upd-title"></strong>
+          <span id="upd-sub"></span>
+        </div>
+        <button type="button" class="upd-btn" id="upd-btn" data-i18n="updBtn">Update</button>
+        <button type="button" class="upd-x" id="upd-x" data-i18n-aria="updDismiss" aria-label="Dismiss">×</button>
+      </div>
+
       <!-- URL Input Card -->
       <div class="cmd-bar" id="input-section">
         <div class="input-field-wrap">
