@@ -27,3 +27,4 @@ Thumbs.db
 # macOS launcher runtime
 .clip-runtime/
 .venv/
+.env
