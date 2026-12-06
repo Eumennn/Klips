@@ -960,3 +960,25 @@ button.clip-yt-watch-btn {
   from { transform: rotate(-90deg); }
   to { transform: rotate(270deg); }
 }
+
+/* Quality menu (right-click / long-press on a Klip button) */
+.clip-quality-popover {
+  position: fixed; z-index: 2147483647; min-width: 132px; padding: 6px;
+  display: flex; flex-direction: column; gap: 2px;
+  background: rgba(16, 16, 18, 0.97); color: #f5f5f7;
+  border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 14px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  font: 500 13px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.clip-quality-popover .clip-qp-title {
+  padding: 6px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+  color: rgba(245, 245, 247, 0.55);
+}
+.clip-quality-popover button {
+  all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 8px 10px; border-radius: 9px; cursor: pointer; color: #f5f5f7;
+}
+.clip-quality-popover button:hover, .clip-quality-popover button:focus-visible { background: rgba(255, 255, 255, 0.09); }
+.clip-quality-popover button[aria-checked="true"] { color: #e8b8d8; font-weight: 650; }
+.clip-quality-popover button[aria-checked="true"]::after { content: "✓"; }

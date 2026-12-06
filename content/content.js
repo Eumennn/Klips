@@ -2671,6 +2671,110 @@
   /**
    * Trigger Video Capture & Windows Clipboard Copy
    */
+  /**
+   * Quality menu on the one-click Klip buttons (Shorts, Reels, TikTok, X, Reddit, LinkedIn…):
+   * right-click or long-press opens it. Picking a quality makes it the default (the same setting
+   * as on the settings page) and copies the clip right away. A plain click stays one click.
+   * The YouTube watch-page button has its own panel with a quality picker, so it isn't included.
+   */
+  const QUALITY_TARGETS = ".clip-tiktok-bar-btn, .clip-tiktok-action-wrapper, .clip-reels-action-wrapper, .clip-x-action-wrapper, " +
+    ".clip-shorts-action-wrapper, .clip-inline-action, .clip-dm-video-wrapper, .clip-generic-wrapper";
+  const QUALITY_CHOICES = [0, 1080, 720, 480, 360];
+  let qualityMenuEl = null;
+  let suppressNextClick = null;
+
+  function closeQualityMenu() {
+    if (qualityMenuEl) { qualityMenuEl.remove(); qualityMenuEl = null; }
+  }
+
+  async function openQualityMenu(wrapper, x, y) {
+    closeQualityMenu();
+    let current = 0;
+    try {
+      const r = await chrome.storage.local.get("klipsDefaultQuality");
+      if (QUALITY_CHOICES.includes(r.klipsDefaultQuality)) current = r.klipsDefaultQuality;
+    } catch (_) {}
+    const menu = document.createElement("div");
+    menu.className = "clip-quality-popover";
+    menu.setAttribute("role", "menu");
+    const title = document.createElement("div");
+    title.className = "clip-qp-title";
+    title.textContent = T("qMenuTitle");
+    menu.appendChild(title);
+    for (const q of QUALITY_CHOICES) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.setAttribute("role", "menuitemradio");
+      item.setAttribute("aria-checked", String(q === current));
+      item.textContent = q ? `${q}p` : T("sQualityAuto");
+      item.addEventListener("click", async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeQualityMenu();
+        try { await chrome.storage.local.set({ klipsDefaultQuality: q }); } catch (_) {}
+        wrapper.click();   // the background reads the new default for this clip
+      });
+      menu.appendChild(item);
+    }
+    menu.addEventListener("click", (ev) => ev.stopPropagation());
+    document.documentElement.appendChild(menu);
+    const r = menu.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + "px";
+    qualityMenuEl = menu;
+    const first = menu.querySelector("[aria-checked='true']") || menu.querySelector("button");
+    if (first) first.focus({ preventScroll: true });
+  }
+
+  const qualityTarget = (el) => {
+    const w = el && el.closest && el.closest(QUALITY_TARGETS);
+    return w && w.getAttribute("data-loading") !== "true" ? w : null;
+  };
+  document.addEventListener("contextmenu", (e) => {
+    const w = qualityTarget(e.target);
+    if (!w) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openQualityMenu(w, e.clientX, e.clientY);
+  }, true);
+  let pressTimer = null, pressStart = null;
+  document.addEventListener("pointerdown", (e) => {
+    if (qualityMenuEl && !qualityMenuEl.contains(e.target)) closeQualityMenu();
+    suppressNextClick = null;   // a new press: a long-press that ended without a click is over
+    const w = e.button === 0 ? qualityTarget(e.target) : null;
+    if (!w) return;
+    pressStart = { x: e.clientX, y: e.clientY };
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      suppressNextClick = w;   // the click that ends this press must not start a clip
+      openQualityMenu(w, pressStart.x, pressStart.y);
+    }, 550);
+  }, true);
+  const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
+  document.addEventListener("pointerup", cancelPress, true);
+  document.addEventListener("pointercancel", cancelPress, true);
+  document.addEventListener("pointermove", (e) => {
+    if (pressTimer && pressStart && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 8) cancelPress();
+  }, true);
+  document.addEventListener("click", (e) => {
+    if (suppressNextClick && suppressNextClick.contains(e.target) && e.isTrusted) {
+      suppressNextClick = null;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeQualityMenu(); }, true);
+  window.addEventListener("scroll", closeQualityMenu, { passive: true, capture: true });
+  // Discoverable: the button's tooltip mentions the menu
+  document.addEventListener("pointerover", (e) => {
+    const w = qualityTarget(e.target);
+    if (!w) return;
+    const hint = T("qHint");
+    const holder = w.title ? w : (w.querySelector("[title]") || w);
+    if (!String(holder.title || "").includes(hint)) holder.title = (holder.title ? holder.title + "\n" : "") + hint;
+  }, true);
+
   async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null, maxHeight = null) {
     if (!isCompanionActive) {
       showDynamicIslandMessage(IS_MAC

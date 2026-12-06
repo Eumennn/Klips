@@ -1674,7 +1674,7 @@ def run_ytdlp(args):
     return None
 
 
-def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None, audio_src=None, max_height=1080):
+def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None, audio_src=None, max_height=1080, short_side=False):
     clean_url = (url or "").strip()
     max_height = max_height if max_height in (240, 360, 480, 720, 1080) else 1080
     is_mp3 = (str(media_format).lower() == "mp3")
@@ -1769,6 +1769,11 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
         h = max_height
         video_format = (f"bestvideo[vcodec^=avc][height<={h}]+bestaudio[acodec^=mp4a]/bestvideo[height<={h}]+bestaudio[ext=m4a]"
                         f"/bestvideo[height<={h}]+bestaudio/best[ext=mp4][height<={h}]/best[height<={h}]/best")
+        if short_side:
+            # A quality the user picked means the short side: a vertical Short at 720p is
+            # 720x1280, not 404x720. Vertical streams are matched on width first.
+            video_format = (f"bestvideo[vcodec^=avc][aspect_ratio<1][width<={h}]+bestaudio[acodec^=mp4a]"
+                            f"/bestvideo[aspect_ratio<1][width<={h}]+bestaudio/") + video_format
         cmd = [
             "--paths", KLIPS_DIR,
             "--paths", f"temp:{KLIPS_DIR}",
@@ -2052,7 +2057,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.48",
+                "version": "2.1.49",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"
@@ -2200,7 +2205,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                         msg = TWITCH_AD_MESSAGE if str(e) == TWITCH_AD_MESSAGE else "Canlı yayından klip alınamadı. Yayın açık mı? Biraz sonra tekrar deneyin."
                         res = {"error": "feed_url", "message": msg}
                 else:
-                    res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080)
+                    res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080, short_side=bool(max_height))
                 saved_path = None
                 if res and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
                     set_progress(90, "finish")
