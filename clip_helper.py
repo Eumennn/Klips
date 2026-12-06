@@ -2681,17 +2681,38 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             fpath = resolve_clip_path(os.path.join(KLIPS_DIR, fname))
             if fpath:
                 size = os.path.getsize(fpath)
-                self.send_response(200)
+                start, end = 0, size - 1
+                # One byte range: lets the player jump around when the clip is open in a tab
+                rng = re.fullmatch(r"bytes=(\d*)-(\d*)", (self.headers.get("Range") or "").strip())
+                if rng and (rng.group(1) or rng.group(2)) and size:
+                    if rng.group(1):
+                        start = int(rng.group(1))
+                        end = min(int(rng.group(2)), size - 1) if rng.group(2) else size - 1
+                    else:
+                        start = max(0, size - int(rng.group(2)))
+                    if start > end:
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{size}")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                else:
+                    self.send_response(200)
                 # No CORS header: web pages must not be able to read the user's clips. The extension
                 # reads them with its host permission, which needs no CORS.
                 content_type ="audio/mpeg" if fname.lower().endswith(".mp3") else "video/mp4"
                 self.send_header("Content-Type", content_type)
-                self.send_header("Content-Length", str(size))
+                left = end - start + 1
+                self.send_header("Content-Length", str(left))
                 self.send_header("Accept-Ranges", "bytes")
                 self.end_headers()
                 with open(fpath, "rb") as f:
-                    while chunk := f.read(65536):
+                    f.seek(start)
+                    while left > 0 and (chunk := f.read(min(65536, left))):
                         self.wfile.write(chunk)
+                        left -= len(chunk)
                 return
             else:
                 self.send_response(404)

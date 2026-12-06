@@ -221,8 +221,12 @@
   function Open-ExtensionsPage($exe, $url) {
     try {
       Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop
+      # Keys are posted to the new window only. Where Windows blocks this small piece of compiled
+      # code (strict app control), normal key presses are used while that window has the focus.
+      $post = $true
       if (-not ("KlipsWin" -as [type])) {
-        Add-Type -Namespace "" -Name KlipsWin -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'
+        try { Add-Type -Namespace "" -Name KlipsWin -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);' -ErrorAction Stop }
+        catch { $post = $false; Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop }
       }
       $procName = [IO.Path]::GetFileNameWithoutExtension($exe) -replace "^launcher$", "opera"     # older Opera starts through launcher.exe
       $root = [Windows.Automation.AutomationElement]::RootElement
@@ -246,7 +250,8 @@
         # the field that shows about:blank: Opera's address bar is a field inside another, empty one
         if ($win) { $bar = $win.FindAll("Descendants", $isEdit) | Where-Object { try { $_.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "about:blank" } catch { $false } } | Select-Object -First 1 }
       }
-      if (-not $bar) { return $false }
+      if (-not $win) { $script:OpenError = "no new $procName window appeared"; return $false }
+      if (-not $bar) { $script:OpenError = "the address bar was not found"; return $false }
       $title = $win.Current.Name
       $hwnd = [IntPtr]$win.Current.NativeWindowHandle
       $value = $bar.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
@@ -258,22 +263,29 @@
       for ($try = 0; $try -lt 5; $try++) {
         $bar.SetFocus()
         try { $value.SetValue($url) } catch {
-          # Opera refuses this: clear the field and type the address, letter by letter, in this window only
-          Start-Sleep -Milliseconds 300
-          & $key 0x23 0x14F
-          for ($i = $value.Current.Value.Length; $i -gt 0; $i--) { & $key 0x08 0x0E }
-          foreach ($ch in $url.ToCharArray()) { [KlipsWin]::PostMessage($hwnd, 0x102, [IntPtr][int]$ch, [IntPtr]1) | Out-Null; Start-Sleep -Milliseconds 15 }
-          & $key 0x2E 0x153     # Delete: drops what autocomplete added
+          if (-not $post) {
+            Start-Sleep -Milliseconds 300
+            if ($bar.Current.HasKeyboardFocus) { [Windows.Forms.SendKeys]::SendWait("^a"); [Windows.Forms.SendKeys]::SendWait("$url{DEL}") }
+          } else {
+            # Opera refuses this: clear the field and type the address, letter by letter, in this window only
+            Start-Sleep -Milliseconds 300
+            & $key 0x23 0x14F
+            for ($i = $value.Current.Value.Length; $i -gt 0; $i--) { & $key 0x08 0x0E }
+            foreach ($ch in $url.ToCharArray()) { [KlipsWin]::PostMessage($hwnd, 0x102, [IntPtr][int]$ch, [IntPtr]1) | Out-Null; Start-Sleep -Milliseconds 15 }
+            & $key 0x2E 0x153     # Delete: drops what autocomplete added
+          }
         }
         Start-Sleep -Milliseconds 250
         if ($value.Current.Value.TrimEnd("/") -ne $url) { continue }     # the user was typing: write it again
-        & $key 0x0D 0x1C     # Enter, to this window only
+        if ($post) { & $key 0x0D 0x1C }     # Enter, to this window only
+        elseif ($bar.Current.HasKeyboardFocus) { [Windows.Forms.SendKeys]::SendWait("{ENTER}") }
         for ($i = 0; $i -lt 10; $i++) {
           Start-Sleep -Milliseconds 300
           if ($win.Current.Name -ne $title) { return $true }     # about:blank became the page's title
         }
       }
-    } catch {}
+      $script:OpenError = "the address was not accepted"
+    } catch { $script:OpenError = $_.Exception.Message }
     return $false
   }
 
@@ -293,6 +305,16 @@
   $gecko = @("firefox", "zen", "librewolf", "waterfox", "floorp")
   $schemes = @{ chrome = "chrome://extensions"; brave = "brave://extensions"; msedge = "edge://extensions"; vivaldi = "vivaldi://extensions"; opera = "opera://extensions"; launcher = "opera://extensions"; arc = "chrome://extensions" }
 
+  # No usable default browser? Take an installed one.
+  if (-not $browserExe -or -not (Test-Path $browserExe)) {
+    $browserExe = $null; $name = ""
+    foreach ($key in Get-ChildItem "HKCU:\Software\Clients\StartMenuInternet", "HKLM:\Software\Clients\StartMenuInternet" -ErrorAction SilentlyContinue) {
+      $exe = "$((Get-ItemProperty "$($key.PSPath)\shell\open\command" -ErrorAction SilentlyContinue).'(default)')".Trim('"')
+      $n = if ($exe) { [IO.Path]::GetFileNameWithoutExtension($exe).ToLower() } else { "" }
+      if ($schemes.ContainsKey($n) -and (Test-Path $exe)) { $browserExe = $exe; $name = $n; break }
+    }
+  }
+
   Write-Host ""
   if ($gecko -contains $name) {
     # A local .xpi gets Firefox's normal Add prompt; the GitHub URL can be rejected as "corrupt".
@@ -306,11 +328,15 @@
   } else {
     $url = "chrome://extensions"
     $opened = $false
-    if ($schemes.ContainsKey($name)) {
-      $url = $schemes[$name]
-      Step "Opening your browser's extensions page"
+    $script:OpenError = "no browser found"
+    if ($browserExe) {
+      if ($schemes.ContainsKey($name)) { $url = $schemes[$name] }     # other Chromium browsers know chrome://extensions
+      $label = try { (Get-Item $browserExe).VersionInfo.ProductName } catch { $null }
+      if (-not $label) { $label = $name }
+      Step "Opening the extensions page in $label, your default browser (don't type for a few seconds)"
       $opened = Open-ExtensionsPage $browserExe $url
     }
+    if (-not $opened) { Write-Host "  It did not open by itself: $script:OpenError" -ForegroundColor DarkGray }
     if ($wasInstalled) {
       # Update: the extension is already loaded from this folder; the browser only has to reload it
       Set-Clipboard -Value $url -ErrorAction SilentlyContinue
@@ -324,16 +350,17 @@
       # The KLIPS folder (not the extension folder itself) goes to the clipboard: pasted into the
       # "Load unpacked" dialog it shows the extension folder, which is then selected - pasting the
       # extension folder itself opened it and the dialog picked the wrong folder.
-      Set-Clipboard -Value $AppDir -ErrorAction SilentlyContinue
+      # When the page did not open, its address is what has to be pasted first.
+      Set-Clipboard -Value $(if ($opened) { $AppDir } else { $url }) -ErrorAction SilentlyContinue
       Write-Host "KLIPS is installed." -ForegroundColor Green -NoNewline; Write-Host " Last step - add the extension:"
       Write-Host "  1. " -NoNewline
       if ($opened) { Write-Host "Your browser's extensions page is open" -NoNewline; Write-Host " ($url)" -ForegroundColor DarkGray }
-      else { Write-Host "Type this into your browser's address bar: " -NoNewline; Write-Host $url -ForegroundColor White }
+      else { Write-Host "Click your browser's address bar, press Ctrl+V and Enter. It opens: " -NoNewline; Write-Host $url -ForegroundColor White }
       Write-Host "  2. Turn on " -NoNewline; Write-Host "Developer mode" -ForegroundColor White -NoNewline; Write-Host " (top right)"
       Write-Host "  3. Drag the selected " -NoNewline; Write-Host "extension" -ForegroundColor White -NoNewline; Write-Host " folder from the File Explorer window onto that page"
-      Write-Host "     Or: Load unpacked > paste (Ctrl+V) into the address bar > Enter > select " -NoNewline -ForegroundColor DarkGray
+      Write-Host "     Or: Load unpacked > paste the location below into the address bar > Enter > select " -NoNewline -ForegroundColor DarkGray
       Write-Host "extension" -NoNewline; Write-Host " > Select Folder" -ForegroundColor DarkGray
-      Write-Host "     Location (copied): $AppDir" -ForegroundColor Magenta
+      Write-Host "     Location$(if ($opened) { " (copied)" }): $AppDir" -ForegroundColor Magenta
       # File Explorer with the extension folder selected: dragging it is easier than the "Load unpacked" dialog
       try { Start-Process explorer.exe "/select,`"$ExtDir`"" } catch {}
     }

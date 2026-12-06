@@ -39,7 +39,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt certifi pyinstaller
       - name: Unit tests
-        run: python -B -m unittest tests.test_update
+        run: python -B -m unittest tests.test_update tests.test_video
         env:
           PYTHONIOENCODING: utf-8
       - name: Build KLIPSHelper

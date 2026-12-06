@@ -26,8 +26,10 @@ foreach ($b in @(
 )) {
   if (-not (Test-Path $b[0])) { "::warning::not installed, skipped: $($b[0])"; continue }
   $proc = [IO.Path]::GetFileNameWithoutExtension($b[0])
-  foreach ($state in "running", "closed") {
-    if ($state -eq "running") {
+  foreach ($state in "running", "closed", "blocked") {
+    # blocked: app control refuses the compiled helper (KlipsWin is already loaded, so use a new name)
+    . ([scriptblock]::Create($(if ($state -eq "blocked") { $fn.Extent.Text.Replace("KlipsWin", "KlipsBlocked").Replace("-MemberDefinition '", "-MemberDefinition '#error blocked ") } else { $fn.Extent.Text })))
+    if ($state -ne "closed") {
       Start-Process $b[0] -ArgumentList "--no-first-run", "--no-default-browser-check", "about:blank"   # as for most users
       Start-Sleep 10
     }
@@ -36,7 +38,7 @@ foreach ($b in @(
     $sec = [int]((Get-Date) - $t).TotalSeconds
     Start-Sleep 2
     $names = @([Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $c) | ForEach-Object { $_.Current.Name })
-    "$($b[0]) ($state): returned $ok in $sec s; windows: $($names -join ' | ')"
+    "$($b[0]) ($state): returned $ok in $sec s $(if (-not $ok) { $script:OpenError }); windows: $($names -join ' | ')"
     $s = [Windows.Forms.SystemInformation]::VirtualScreen
     $img = New-Object Drawing.Bitmap $s.Width, $s.Height
     [Drawing.Graphics]::FromImage($img).CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size)

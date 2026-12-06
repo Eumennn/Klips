@@ -2830,6 +2830,13 @@
     if (first) first.focus({ preventScroll: true });
   }
 
+  /** "1:23.5", "83", "83,5" or "1:02:03" → seconds; null when it isn't a time. */
+  function parseTrimTime(text) {
+    const parts = String(text).trim().replace(",", ".").split(":");
+    if (parts.length > 3 || !parts.every((p, i) => (i === parts.length - 1 ? /^\d+(\.\d*)?$/ : /^\d+$/).test(p))) return null;
+    return parts.reduce((sum, p) => sum * 60 + Number(p), 0);
+  }
+
   /** Trim window: preview of the page's own video (drawn on a canvas, so it works for blob:
    *  streams too), play/pause, and a range bar over the whole video. */
   function closeTrimWindow() {
@@ -2872,7 +2879,12 @@
           <div class="clip-range-scale"><span>0:00</span><span class="clip-trim-dur"></span></div>
         </div>
         <div class="clip-trim-foot">
-          <span class="clip-trim-info"></span>
+          <span class="clip-trim-times">
+            <input type="text" class="clip-trim-time" data-t="s" inputmode="decimal" autocomplete="off" spellcheck="false">
+            <span>–</span>
+            <input type="text" class="clip-trim-time" data-t="e" inputmode="decimal" autocomplete="off" spellcheck="false">
+            <span class="clip-trim-info"></span>
+          </span>
           <button type="button" class="clip-trim-go">${menuIcon.trim}<span></span></button>
         </div>
       </div>`;
@@ -2893,6 +2905,11 @@
     const selEl = $(".clip-range-sel"), playEl = $(".clip-range-playhead");
     const hS = $('[data-h="s"]'), hE = $('[data-h="e"]');
     const info = $(".clip-trim-info");
+    const inS = $('[data-t="s"]'), inE = $('[data-t="e"]');
+    inS.title = T("start");
+    inE.title = T("end");
+    inS.setAttribute("aria-label", T("start"));
+    inE.setAttribute("aria-label", T("end"));
 
     // canvas size follows the video's shape (vertical Shorts stay vertical)
     function sizeCanvas() {
@@ -2916,7 +2933,9 @@
       playEl.style.left = pct(video.currentTime || 0) + "%";
       hS.setAttribute("aria-valuetext", fmt(s));
       hE.setAttribute("aria-valuetext", fmt(e));
-      info.textContent = `${fmt(s)} – ${fmt(e)} · ${T("sec", { n: Math.round((e - s) * 10) / 10 })}`;
+      if (document.activeElement !== inS) inS.value = fmt(s);
+      if (document.activeElement !== inE) inE.value = fmt(e);
+      info.textContent = `· ${T("sec", { n: Math.round((e - s) * 10) / 10 })}`;
       playBtn.innerHTML = video.paused ? "▶" : "❚❚";
     }
 
@@ -2996,6 +3015,32 @@
       });
     }
 
+    // Start / end typed by hand: "1:23.5", "83" or "1:02:03". A start after the end (or the other
+    // way round) moves the whole part and keeps its length.
+    function setTime(which, t) {
+      const len = Math.min(e - s, TRIM_MAX);
+      if (which === "s") {
+        s = round(Math.max(0, Math.min(t, D - 1)));
+        if (e < s + 1) e = round(Math.min(D, s + len));
+        e = Math.min(e, round(s + TRIM_MAX));
+      } else {
+        e = round(Math.min(D, Math.max(t, 1)));
+        if (s > e - 1) s = round(Math.max(0, e - len));
+        s = Math.max(s, round(e - TRIM_MAX), 0);
+      }
+      seek(s);
+    }
+    function commitTime(input) {
+      const t = parseTrimTime(input.value);
+      if (t !== null && input.value !== fmt(input === inS ? s : e)) setTime(input.dataset.t, t);
+      input.value = fmt(input === inS ? s : e);
+      render();
+    }
+    for (const input of [inS, inE]) {
+      input.addEventListener("focus", () => input.select());
+      input.addEventListener("blur", () => commitTime(input));
+    }
+
     $(".clip-trim-go").addEventListener("click", () => {
       if (e - s < 0.5) { showDynamicIslandMessage(T("endAfterStart")); return; }
       wrapper.__klipsRange = { s: round(s), e: round(e), at: Date.now() };
@@ -3004,6 +3049,19 @@
     });
 
     const onKey = (ev) => {
+      const input = ev.target === inS || ev.target === inE ? ev.target : null;
+      if (input && ev.key !== "Escape") {
+        ev.stopPropagation();   // the page's shortcuts must not react to what is typed here
+        if (ev.key === "Enter") { ev.preventDefault(); $(".clip-trim-go").focus({ preventScroll: true }); }   // leaving the field applies it
+        else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+          ev.preventDefault();
+          commitTime(input);
+          setTime(input.dataset.t, (input === inS ? s : e) + (ev.key === "ArrowUp" ? 1 : -1));
+          input.value = fmt(input === inS ? s : e);
+          render();
+        }
+        return;
+      }
       if (ev.key === "Escape") { ev.stopPropagation(); cleanup(); }
       else if (ev.key === " " && !ev.target.closest("button")) { ev.preventDefault(); ev.stopPropagation(); togglePlay(); }
     };
@@ -3024,7 +3082,7 @@
     $(".clip-trim-x").addEventListener("click", cleanup);
     back.addEventListener("pointerdown", (ev) => { if (ev.target === back) cleanup(); });
     // the page underneath must not see clicks, keys or scrolls made in the window
-    for (const type of ["click", "mousedown", "pointerup", "dblclick", "contextmenu"]) {
+    for (const type of ["click", "mousedown", "pointerup", "dblclick", "contextmenu", "keyup", "keypress", "focusin", "focusout"]) {
       back.addEventListener(type, (ev) => ev.stopPropagation());
     }
     // a wheel over the window must not scroll the page (on Shorts / Reels that moves to the next video)
@@ -3046,6 +3104,7 @@
   /** Off switch (menu → Turn KLIPS off, popup → toggle): no KLIPS buttons on any site. */
   let klipsOff = false;
   function removeAllKlipsUi() {
+    hidePhotoButton();
     closeQualityMenu();
     closeTrimWindow();
     const sel = ALL_KLIPS_SELECTORS + ", .clip-inline-action";
@@ -3499,6 +3558,9 @@
       const dataMime = isAudio ? "audio/mpeg" : "video/mp4";
       // Chrome-only: lets a drop onto the desktop / a folder save the file
       if (videoUrl) e.dataTransfer.setData("DownloadURL", `${dataMime}:${filename}:${videoUrl}`);
+      // The link: dropped on the tab bar, the clip opens in a new tab (with only the file there,
+      // the browser searched for its name). On chat sites the drop bridge takes the drop first.
+      if (videoUrl) e.dataTransfer.setData("text/uri-list", videoUrl);
       e.dataTransfer.effectAllowed = "copy";
       // Keep the capsule alive while the user drags into another tab
       if (islandDismissTimeout) clearTimeout(islandDismissTimeout);
@@ -3996,6 +4058,88 @@
     container.appendChild(btnWrapper);
   }
 
+  /* ==========================================================================
+     Photos: Instagram covers its photos, so right-click has no "Save image". Pointing at one
+     shows a download button in its corner. One floating button for the whole page: nothing is
+     added inside Instagram's own elements.
+     ========================================================================== */
+  const PHOTO_HOST = /^https:\/\/[^/]+\.(cdninstagram\.com|fbcdn\.net)\//;
+  let photoBtn = null, photoImg = null, photoTimer = null, photoX = 0, photoY = 0;
+
+  function hidePhotoButton() {
+    clearTimeout(photoTimer);
+    photoTimer = null;
+    if (photoBtn) photoBtn.remove();
+    photoBtn = photoImg = null;
+  }
+
+  /** The photo under the pointer: the nearest one above the element that covers it. */
+  function photoAt(x, y) {
+    const stack = document.elementsFromPoint(x, y);   // leaves out what is cut off: the next photo of an album lies under the caption
+    let el = stack[0];
+    for (let i = 0; i < 9 && el && el !== document.body; i++, el = el.parentElement) {
+      const inside = (n) => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && r.width >= 200 && r.height >= 200; };
+      const list = el.tagName === "IMG" ? [el] : Array.from(el.querySelectorAll("img"));
+      if (Array.from(el.querySelectorAll("video")).some(inside)) return null;   // a video's cover: the Klip button's job
+      const img = list.find((n) => stack.includes(n) && PHOTO_HOST.test(n.currentSrc || n.src) && inside(n));
+      if (img) return img.closest("a[href*='/p/'], a[href*='/reel/']") ? null : img;   // profile grid: small previews
+    }
+    return null;
+  }
+
+  /** The largest version the page knows of. */
+  function photoUrl(img) {
+    const best = String(img.srcset || "").split(/,\s+/).map((c) => c.trim().split(/\s+/))
+      .map(([url, w]) => ({ url, w: parseFloat(w) || 0 }))
+      .filter((c) => PHOTO_HOST.test(c.url)).sort((a, b) => b.w - a.w)[0];
+    return best ? best.url : img.currentSrc || img.src;
+  }
+
+  function showPhotoButton(img) {
+    if (photoImg === img && photoBtn && photoBtn.isConnected) return;
+    hidePhotoButton();
+    photoImg = img;
+    const btn = photoBtn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "clip-photo-btn";
+    btn.title = T("photoDownload");
+    btn.setAttribute("aria-label", T("photoDownload"));
+    btn.innerHTML = ICONS.download;
+    for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend"]) btn.addEventListener(t, (e) => e.stopPropagation());
+    btn.addEventListener("click", async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      let res = null;
+      try { res = await chrome.runtime.sendMessage({ action: "DOWNLOAD_PHOTO", url: photoUrl(img) }); } catch (_) {}
+      if (!res || !res.success) { showDynamicIslandMessage(T("downloadFailed")); return; }
+      btn.innerHTML = ICONS.check;
+      setTimeout(() => { btn.innerHTML = ICONS.download; }, 1600);
+    });
+    const r = img.getBoundingClientRect();
+    btn.style.left = Math.min(r.right, innerWidth) - 50 + "px";
+    btn.style.top = Math.min(r.bottom, innerHeight) - 50 + "px";
+    // inside an open <dialog> only that dialog's own content is clickable
+    (img.closest("dialog[open]") || document.documentElement).appendChild(btn);
+  }
+
+  if (/(^|\.)instagram\.com$/.test(window.location.hostname)) {
+    on(document, "pointermove", (e) => {
+      photoX = e.clientX;
+      photoY = e.clientY;
+      if (photoTimer || klipsOff || e.pointerType === "touch") return;
+      photoTimer = setTimeout(() => {
+        photoTimer = null;
+        const x = photoX, y = photoY;
+        if (klipsOff || !isExtensionAlive()) { hidePhotoButton(); return; }
+        if (photoBtn && photoBtn.contains(document.elementFromPoint(x, y))) return;
+        const img = trimEl || qualityMenuEl ? null : photoAt(x, y);
+        if (img) showPhotoButton(img); else hidePhotoButton();
+      }, 80);
+    }, { passive: true, capture: true });
+    on(window, "scroll", hidePhotoButton, { passive: true, capture: true });
+    on(document, "keydown", hidePhotoButton, true);   // arrow keys change the photo
+  }
+
   function scanAll() {
     if (!isExtensionAlive()) { teardown(); return; }
     if (klipsOff) return;   // turned off from the KLIPS menu or the popup
@@ -4095,6 +4239,7 @@
     KLIPS_LISTENERS.splice(0).forEach(([t, type, fn, opts]) => {
       try { t.removeEventListener(type, fn, opts); } catch (_) {}
     });
+    hidePhotoButton();
     closeQualityMenu();
     closeTrimWindow();
     document.querySelectorAll(ALL_KLIPS_SELECTORS + ", .clip-inline-action").forEach(el => el.remove());

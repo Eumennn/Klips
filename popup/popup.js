@@ -337,7 +337,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (data.videoUrl) e.dataTransfer.setData("application/x-klips-clip", JSON.stringify({ name: filename, url: data.videoUrl, mime }));
       const downloadPayload = `${mime}:${filename}:${data.videoUrl}`;
       e.dataTransfer.setData("DownloadURL", downloadPayload);
-      // No text/uri-list or text/plain: chat apps would paste the 127.0.0.1 link instead of the file
+      // The link: dropped on the tab bar, the clip opens in a new tab. On chat sites the drop bridge takes the drop first.
+      if (data.videoUrl) e.dataTransfer.setData("text/uri-list", data.videoUrl);
       e.dataTransfer.effectAllowed = "copy";
     };
 

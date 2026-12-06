@@ -860,6 +860,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.action === "DOWNLOAD_PHOTO") {
+    let url = null;
+    try { url = new URL(message.url); } catch (_) {}
+    if (!url || url.protocol !== "https:" || !/\.(cdninstagram\.com|fbcdn\.net)$/.test(url.hostname)) {
+      sendResponse({ success: false, error: "unsupported" });
+      return;
+    }
+    // "stp=dst-jpg…" says what the server really sends, whatever the name in the address is
+    const sent = /(?:^|_)dst-(jpe?g|webp|png)/.exec(url.searchParams.get("stp") || "");
+    const ext = (sent ? sent[1] : (/\.(jpe?g|png|webp|heic)$/i.exec(url.pathname) || [, "jpg"])[1]).toLowerCase().replace("jpeg", "jpg");
+    chrome.downloads.download({ url: url.href, filename: `KLIPS_instagram_${Date.now()}.${ext}`, saveAs: false }, (downloadId) => {
+      const error = chrome.runtime.lastError;
+      sendResponse(error ? { success: false, error: error.message } : { success: true, downloadId });
+    });
+    return true;
+  }
+
   if (message.action === "TRIGGER_DOWNLOAD") {
     const isAudio = message.format === "mp3" || (message.videoUrl && message.videoUrl.endsWith(".mp3"));
     const ext = isAudio ? "mp3" : "mp4";

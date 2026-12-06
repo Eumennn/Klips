@@ -80,6 +80,7 @@ test("content script passes a shared holder (not a stale null) to the capsule", 
   assert.match(content, /const dragFile = \{ file: null, state:/);
   assert.match(content, /renderDynamicIsland\([^)]*dragFile/);
   assert.match(content, /e\.dataTransfer\.items\.add\(dragFile\.file\)/);
+  assert.match(content, /setData\("text\/uri-list", videoUrl\)/, "dropped on the tab bar, the clip opens in a new tab");
   assert.doesNotMatch(content, /fetch\(response\.videoUrl/, "page-origin fetch to 127.0.0.1 is blocked by CSP / Local Network Access");
 });
 

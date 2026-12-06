@@ -205,8 +205,12 @@ OPEN_EXTENSIONS_PS = r'''
 function Open-ExtensionsPage($exe, $url) {
   try {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop
+    # Keys are posted to the new window only. Where Windows blocks this small piece of compiled
+    # code (strict app control), normal key presses are used while that window has the focus.
+    $post = $true
     if (-not ("KlipsWin" -as [type])) {
-      Add-Type -Namespace "" -Name KlipsWin -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'
+      try { Add-Type -Namespace "" -Name KlipsWin -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);' -ErrorAction Stop }
+      catch { $post = $false; Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop }
     }
     $procName = [IO.Path]::GetFileNameWithoutExtension($exe) -replace "^launcher$", "opera"     # older Opera starts through launcher.exe
     $root = [Windows.Automation.AutomationElement]::RootElement
@@ -230,7 +234,8 @@ function Open-ExtensionsPage($exe, $url) {
       # the field that shows about:blank: Opera's address bar is a field inside another, empty one
       if ($win) { $bar = $win.FindAll("Descendants", $isEdit) | Where-Object { try { $_.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "about:blank" } catch { $false } } | Select-Object -First 1 }
     }
-    if (-not $bar) { return $false }
+    if (-not $win) { $script:OpenError = "no new $procName window appeared"; return $false }
+    if (-not $bar) { $script:OpenError = "the address bar was not found"; return $false }
     $title = $win.Current.Name
     $hwnd = [IntPtr]$win.Current.NativeWindowHandle
     $value = $bar.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
@@ -242,22 +247,29 @@ function Open-ExtensionsPage($exe, $url) {
     for ($try = 0; $try -lt 5; $try++) {
       $bar.SetFocus()
       try { $value.SetValue($url) } catch {
-        # Opera refuses this: clear the field and type the address, letter by letter, in this window only
-        Start-Sleep -Milliseconds 300
-        & $key 0x23 0x14F
-        for ($i = $value.Current.Value.Length; $i -gt 0; $i--) { & $key 0x08 0x0E }
-        foreach ($ch in $url.ToCharArray()) { [KlipsWin]::PostMessage($hwnd, 0x102, [IntPtr][int]$ch, [IntPtr]1) | Out-Null; Start-Sleep -Milliseconds 15 }
-        & $key 0x2E 0x153     # Delete: drops what autocomplete added
+        if (-not $post) {
+          Start-Sleep -Milliseconds 300
+          if ($bar.Current.HasKeyboardFocus) { [Windows.Forms.SendKeys]::SendWait("^a"); [Windows.Forms.SendKeys]::SendWait("$url{DEL}") }
+        } else {
+          # Opera refuses this: clear the field and type the address, letter by letter, in this window only
+          Start-Sleep -Milliseconds 300
+          & $key 0x23 0x14F
+          for ($i = $value.Current.Value.Length; $i -gt 0; $i--) { & $key 0x08 0x0E }
+          foreach ($ch in $url.ToCharArray()) { [KlipsWin]::PostMessage($hwnd, 0x102, [IntPtr][int]$ch, [IntPtr]1) | Out-Null; Start-Sleep -Milliseconds 15 }
+          & $key 0x2E 0x153     # Delete: drops what autocomplete added
+        }
       }
       Start-Sleep -Milliseconds 250
       if ($value.Current.Value.TrimEnd("/") -ne $url) { continue }     # the user was typing: write it again
-      & $key 0x0D 0x1C     # Enter, to this window only
+      if ($post) { & $key 0x0D 0x1C }     # Enter, to this window only
+      elseif ($bar.Current.HasKeyboardFocus) { [Windows.Forms.SendKeys]::SendWait("{ENTER}") }
       for ($i = 0; $i -lt 10; $i++) {
         Start-Sleep -Milliseconds 300
         if ($win.Current.Name -ne $title) { return $true }     # about:blank became the page's title
       }
     }
-  } catch {}
+    $script:OpenError = "the address was not accepted"
+  } catch { $script:OpenError = $_.Exception.Message }
   return $false
 }
 '''
