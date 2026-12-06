@@ -41,6 +41,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
+  // On/off for every site (the KLIPS menu on a Klip button can turn it off too)
+  const power = document.getElementById("klips-power");
+  const offNote = document.getElementById("off-note");
+  if (power) {
+    const showPower = (off) => {
+      power.checked = !off;
+      if (offNote) offNote.hidden = !off;
+      document.body.classList.toggle("klips-off", !!off);
+    };
+    const { klipsOff } = await chrome.storage.local.get("klipsOff");
+    showPower(klipsOff);
+    power.addEventListener("change", async () => {
+      const off = !power.checked;
+      await chrome.storage.local.set({ klipsOff: off });
+      showPower(off);
+    });
+  }
+
   try {
     const versionTag = document.getElementById("brand-version");
     if (versionTag) versionTag.textContent = "v" + chrome.runtime.getManifest().version;

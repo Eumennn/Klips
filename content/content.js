@@ -2672,20 +2672,47 @@
    * Trigger Video Capture & Windows Clipboard Copy
    */
   /**
-   * Quality menu on the one-click Klip buttons (Shorts, Reels, TikTok, X, Reddit, LinkedIn…):
-   * right-click or long-press opens it. Picking a quality makes it the default (the same setting
-   * as on the settings page) and copies the clip right away. A plain click stays one click.
-   * The YouTube watch-page button has its own panel with a quality picker, so it isn't included.
+   * KLIPS menu on the one-click Klip buttons (Shorts, Reels, TikTok, X, Reddit, LinkedIn…):
+   * right-click or long-press opens it. It holds:
+   *  - Trim clip…: a window in the middle of the page with a preview of the video and a range
+   *    bar; the chosen part is cut and copied (the same button click, with a range attached)
+   *  - Video quality: the default for every clip (the same setting as on the settings page)
+   *  - Turn KLIPS off: hides every KLIPS button on every site until it's turned back on from
+   *    the extension popup
+   * A plain click stays one click. The YouTube watch-page button has its own panel.
    */
   const QUALITY_TARGETS = ".clip-tiktok-bar-btn, .clip-tiktok-action-wrapper, .clip-reels-action-wrapper, .clip-x-action-wrapper, " +
     ".clip-shorts-action-wrapper, .clip-inline-action, .clip-dm-video-wrapper, .clip-generic-wrapper";
   const QUALITY_CHOICES = [0, 1080, 720, 480, 360];
+  const TRIM_MAX = 600;
   let qualityMenuEl = null;
+  let trimEl = null;
   let suppressNextClick = null;
 
   function closeQualityMenu() {
     if (qualityMenuEl) { qualityMenuEl.remove(); qualityMenuEl = null; }
   }
+
+  /** The video a Klip button belongs to: the nearest visible one (the playing one wins ties). */
+  function videoNear(w) {
+    const wr = w.getBoundingClientRect();
+    const cx = wr.left + wr.width / 2, cy = wr.top + wr.height / 2;
+    let best = null, bestD = Infinity;
+    for (const v of document.querySelectorAll("video")) {
+      const r = v.getBoundingClientRect();
+      if (r.width < 80 || r.height < 80 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+      const dx = Math.max(r.left - cx, 0, cx - r.right), dy = Math.max(r.top - cy, 0, cy - r.bottom);
+      const d = Math.hypot(dx, dy) - (v.paused ? 0 : 60);
+      if (d < bestD) { bestD = d; best = v; }
+    }
+    return best;
+  }
+  const trimmable = (v) => !!v && isFinite(v.duration) && v.duration >= 2 && !isLiveStream(v);
+
+  const menuIcon = {
+    trim: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>',
+    off: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>',
+  };
 
   async function openQualityMenu(wrapper, x, y) {
     closeQualityMenu();
@@ -2697,34 +2724,302 @@
     const menu = document.createElement("div");
     menu.className = "clip-quality-popover";
     menu.setAttribute("role", "menu");
+    const addItem = (icon, label, cls, onPick) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      item.className = cls;
+      item.innerHTML = `<span class="clip-qp-ico">${icon}</span><span class="clip-qp-label"></span>`;
+      item.querySelector(".clip-qp-label").textContent = label;
+      item.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); closeQualityMenu(); onPick(); });
+      menu.appendChild(item);
+      return item;
+    };
+    const sep = () => { const s = document.createElement("div"); s.className = "clip-qp-sep"; menu.appendChild(s); };
+
+    const video = videoNear(wrapper);
+    if (trimmable(video)) {
+      addItem(menuIcon.trim, T("mTrim"), "clip-qp-item", () => openTrimWindow(wrapper, video));
+      sep();
+    }
+
     const title = document.createElement("div");
     title.className = "clip-qp-title";
     title.textContent = T("qMenuTitle");
     menu.appendChild(title);
+    const row = document.createElement("div");
+    row.className = "clip-qp-chips";
+    row.setAttribute("role", "group");
     for (const q of QUALITY_CHOICES) {
-      const item = document.createElement("button");
-      item.type = "button";
-      item.setAttribute("role", "menuitemradio");
-      item.setAttribute("aria-checked", String(q === current));
-      item.textContent = q ? `${q}p` : T("sQualityAuto");
-      item.addEventListener("click", async (ev) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "clip-qp-chip";
+      chip.setAttribute("role", "menuitemradio");
+      chip.setAttribute("aria-checked", String(q === current));
+      chip.textContent = q ? `${q}p` : T("sQualityAuto");
+      chip.addEventListener("click", async (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
         closeQualityMenu();
         try { await chrome.storage.local.set({ klipsDefaultQuality: q }); } catch (_) {}
-        wrapper.click();   // the background reads the new default for this clip
+        showDynamicIslandMessage(T("mQualitySet", { q: q ? `${q}p` : T("sQualityAuto") }), { info: true });
       });
-      menu.appendChild(item);
+      row.appendChild(chip);
     }
+    menu.appendChild(row);
+    sep();
+    addItem(menuIcon.off, T("mOff"), "clip-qp-item clip-qp-off", async () => {
+      try { await chrome.storage.local.set({ klipsOff: true }); } catch (_) {}
+      setKlipsOff(true);
+      showDynamicIslandMessage(T("mOffDone"), { info: true });
+    });
+
     menu.addEventListener("click", (ev) => ev.stopPropagation());
     document.documentElement.appendChild(menu);
     const r = menu.getBoundingClientRect();
     menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px";
     menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + "px";
     qualityMenuEl = menu;
-    const first = menu.querySelector("[aria-checked='true']") || menu.querySelector("button");
+    const first = menu.querySelector("button");
     if (first) first.focus({ preventScroll: true });
   }
+
+  /** Trim window: preview of the page's own video (drawn on a canvas, so it works for blob:
+   *  streams too), play/pause, and a range bar over the whole video. */
+  function closeTrimWindow() {
+    if (trimEl && trimEl.__cleanup) trimEl.__cleanup();
+  }
+
+  function openTrimWindow(wrapper, video) {
+    closeTrimWindow();
+    const D = video.duration;
+    const fmt = (t) => {
+      t = Math.max(0, t);
+      const m = Math.floor(t / 60), s = Math.floor(t % 60), d = Math.floor((t * 10) % 10);
+      return `${m}:${String(s).padStart(2, "0")}.${d}`;
+    };
+    const cur = video.currentTime || 0;
+    let s = 0, e = D;
+    if (D > 60) { s = Math.max(0, Math.min(D - 30, cur - 15)); e = Math.min(D, s + 30); }
+    const wasPlaying = !video.paused;
+    const wasMuted = video.muted;
+
+    const back = document.createElement("div");
+    back.className = "clip-trim-backdrop";
+    back.innerHTML = `
+      <div class="clip-trim-card" role="dialog" aria-modal="true">
+        <div class="clip-trim-head">
+          <span class="clip-trim-title">${menuIcon.trim}<span></span></span>
+          <button type="button" class="clip-trim-x">✕</button>
+        </div>
+        <div class="clip-trim-stage">
+          <canvas class="clip-trim-canvas"></canvas>
+          <button type="button" class="clip-trim-play"></button>
+        </div>
+        <div class="clip-range">
+          <div class="clip-range-track">
+            <div class="clip-range-sel"></div>
+            <div class="clip-range-playhead"></div>
+            <div class="clip-range-handle" data-h="s" role="slider" tabindex="0"></div>
+            <div class="clip-range-handle" data-h="e" role="slider" tabindex="0"></div>
+          </div>
+          <div class="clip-range-scale"><span>0:00</span><span class="clip-trim-dur"></span></div>
+        </div>
+        <div class="clip-trim-foot">
+          <span class="clip-trim-info"></span>
+          <button type="button" class="clip-trim-go">${menuIcon.trim}<span></span></button>
+        </div>
+      </div>`;
+    const $ = (sel) => back.querySelector(sel);
+    $(".clip-trim-title span").textContent = T("trimTitle");
+    $(".clip-trim-x").title = T("close");
+    $(".clip-trim-play").title = T("trimPlay");
+    $(".clip-range-track").title = T("rangeHint");
+    $('[data-h="s"]').setAttribute("aria-label", T("start"));
+    $('[data-h="e"]').setAttribute("aria-label", T("end"));
+    $(".clip-trim-dur").textContent = fmt(D);
+    $(".clip-trim-go span").textContent = T("copyClip");
+
+    const canvas = $(".clip-trim-canvas");
+    const ctx = canvas.getContext("2d");
+    const playBtn = $(".clip-trim-play");
+    const track = $(".clip-range-track");
+    const selEl = $(".clip-range-sel"), playEl = $(".clip-range-playhead");
+    const hS = $('[data-h="s"]'), hE = $('[data-h="e"]');
+    const info = $(".clip-trim-info");
+
+    // canvas size follows the video's shape (vertical Shorts stay vertical)
+    function sizeCanvas() {
+      const vw = video.videoWidth || 9, vh = video.videoHeight || 16;
+      const maxW = Math.min(innerWidth * 0.86, 720), maxH = innerHeight * 0.58;
+      const k = Math.min(maxW / vw, maxH / vh);
+      const w = Math.round(vw * k), h = Math.round(vh * k), dpr = Math.min(2, devicePixelRatio || 1);
+      canvas.style.width = w + "px";
+      canvas.style.height = h + "px";
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    sizeCanvas();
+
+    const pct = (t) => (t / D) * 100;
+    function render() {
+      hS.style.left = pct(s) + "%";
+      hE.style.left = pct(e) + "%";
+      selEl.style.left = pct(s) + "%";
+      selEl.style.width = Math.max(0, pct(e) - pct(s)) + "%";
+      playEl.style.left = pct(video.currentTime || 0) + "%";
+      hS.setAttribute("aria-valuetext", fmt(s));
+      hE.setAttribute("aria-valuetext", fmt(e));
+      info.textContent = `${fmt(s)} – ${fmt(e)} · ${T("sec", { n: Math.round((e - s) * 10) / 10 })}`;
+      playBtn.innerHTML = video.paused ? "▶" : "❚❚";
+    }
+
+    let drag = null, raf = 0;
+    // loop inside the chosen part while it plays (every frame, and on timeupdate as a backstop
+    // for when frames don't run, e.g. a background tab)
+    const keepInRange = () => {
+      if (!drag && !video.paused && (video.currentTime >= e - 0.04 || video.currentTime < s - 0.25)) video.currentTime = s;
+    };
+    const onTime = () => { keepInRange(); render(); };
+    video.addEventListener("timeupdate", onTime);
+    video.addEventListener("play", onTime);
+    video.addEventListener("pause", onTime);
+    function frame() {
+      raf = requestAnimationFrame(frame);
+      if (!video.isConnected) { cleanup(); return; }
+      keepInRange();
+      try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch (_) {}
+      render();
+    }
+
+    const seek = (t) => { try { video.currentTime = Math.max(0, Math.min(D, t)); } catch (_) {} };
+    const play = () => { const p = video.play(); if (p && p.catch) p.catch(() => {}); };
+    const togglePlay = () => { if (video.paused) { if (video.currentTime >= e - 0.05 || video.currentTime < s) seek(s); play(); } else video.pause(); render(); };
+    playBtn.addEventListener("click", togglePlay);
+    canvas.addEventListener("click", togglePlay);
+
+    const timeAt = (clientX) => {
+      const r = track.getBoundingClientRect();
+      return Math.max(0, Math.min(D, ((clientX - r.left) / r.width) * D));
+    };
+    const round = (t) => Math.round(t * 10) / 10;
+    function dragTo(clientX) {
+      const t = timeAt(clientX);
+      if (drag.mode === "s") { s = round(Math.max(e - TRIM_MAX, Math.min(t, e - 1))); seek(s); }
+      else if (drag.mode === "e") { e = round(Math.min(s + TRIM_MAX, Math.max(t, s + 1), D)); seek(e); }
+      else {
+        const len = drag.e0 - drag.s0;
+        s = round(Math.max(0, Math.min(D - len, drag.s0 + (t - drag.t0))));
+        e = round(s + len);
+        seek(s);
+      }
+      render();
+    }
+    track.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      const t = timeAt(ev.clientX);
+      const h = ev.target.closest(".clip-range-handle");
+      const mode = h ? h.getAttribute("data-h") : ev.target.closest(".clip-range-sel") ? "m" : Math.abs(t - s) <= Math.abs(t - e) ? "s" : "e";
+      drag = { mode, t0: t, s0: s, e0: e, playing: !video.paused };
+      video.pause();
+      track.classList.add("dragging");
+      try { track.setPointerCapture(ev.pointerId); } catch (_) {}
+      if (mode !== "m") dragTo(ev.clientX);
+    });
+    track.addEventListener("pointermove", (ev) => { if (drag) dragTo(ev.clientX); });
+    const endDrag = () => {
+      if (!drag) return;
+      const resume = drag.playing || drag.mode !== "e";
+      drag = null;
+      track.classList.remove("dragging");
+      seek(s);
+      if (resume) play();
+    };
+    track.addEventListener("pointerup", endDrag);
+    track.addEventListener("pointercancel", endDrag);
+    for (const h of [hS, hE]) {
+      h.addEventListener("keydown", (ev) => {
+        if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const step = (ev.shiftKey ? 1 : 0.1) * (ev.key === "ArrowLeft" ? -1 : 1);
+        if (h === hS) { s = round(Math.max(0, e - TRIM_MAX, Math.min(s + step, e - 1))); seek(s); }
+        else { e = round(Math.min(D, s + TRIM_MAX, Math.max(e + step, s + 1))); seek(e); }
+        render();
+      });
+    }
+
+    $(".clip-trim-go").addEventListener("click", () => {
+      if (e - s < 0.5) { showDynamicIslandMessage(T("endAfterStart")); return; }
+      wrapper.__klipsRange = { s: round(s), e: round(e), at: Date.now() };
+      cleanup();
+      wrapper.click();   // the button's own handler finds the video URL; triggerCapture adds the range
+    });
+
+    const onKey = (ev) => {
+      if (ev.key === "Escape") { ev.stopPropagation(); cleanup(); }
+      else if (ev.key === " " && !ev.target.closest("button")) { ev.preventDefault(); ev.stopPropagation(); togglePlay(); }
+    };
+    const onResize = () => sizeCanvas();
+    function cleanup() {
+      cancelAnimationFrame(raf);
+      video.removeEventListener("timeupdate", onTime);
+      video.removeEventListener("play", onTime);
+      video.removeEventListener("pause", onTime);
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", onResize);
+      back.remove();
+      if (trimEl === back) trimEl = null;
+      video.muted = wasMuted;
+      if (!wasPlaying) video.pause(); else play();
+    }
+    back.__cleanup = cleanup;
+    $(".clip-trim-x").addEventListener("click", cleanup);
+    back.addEventListener("pointerdown", (ev) => { if (ev.target === back) cleanup(); });
+    // the page underneath must not see clicks, keys or scrolls made in the window
+    for (const type of ["click", "mousedown", "pointerup", "dblclick", "contextmenu"]) {
+      back.addEventListener(type, (ev) => ev.stopPropagation());
+    }
+    // a wheel over the window must not scroll the page (on Shorts / Reels that moves to the next video)
+    back.addEventListener("wheel", (ev) => { ev.preventDefault(); ev.stopPropagation(); }, { passive: false });
+    back.addEventListener("touchmove", (ev) => { if (!ev.target.closest(".clip-range-track")) ev.preventDefault(); }, { passive: false });
+    back.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", onResize);
+    if (!video.videoWidth) video.addEventListener("loadedmetadata", sizeCanvas, { once: true });
+
+    document.documentElement.appendChild(back);
+    trimEl = back;
+    seek(s);
+    play();
+    raf = requestAnimationFrame(frame);
+    $(".clip-trim-go").focus({ preventScroll: true });
+  }
+
+  /** Off switch (menu → Turn KLIPS off, popup → toggle): no KLIPS buttons on any site. */
+  let klipsOff = false;
+  function removeAllKlipsUi() {
+    closeQualityMenu();
+    closeTrimWindow();
+    const sel = ALL_KLIPS_SELECTORS + ", .clip-inline-action";
+    document.querySelectorAll(sel).forEach(el => el.remove());
+    // Reddit / LinkedIn put their action bars in shadow roots
+    document.querySelectorAll("*").forEach(el => {
+      if (el.shadowRoot) el.shadowRoot.querySelectorAll(sel).forEach(x => x.remove());
+    });
+  }
+  function setKlipsOff(off) {
+    klipsOff = !!off;
+    if (klipsOff) removeAllKlipsUi();
+    else scheduleScan(50);
+  }
+  try {
+    chrome.storage.local.get("klipsOff", (r) => { if (r && r.klipsOff) setKlipsOff(true); });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.klipsOff && !!changes.klipsOff.newValue !== klipsOff) setKlipsOff(changes.klipsOff.newValue);
+    });
+  } catch (_) {}
 
   const qualityTarget = (el) => {
     const w = el && el.closest && el.closest(QUALITY_TARGETS);
@@ -2781,6 +3076,16 @@
         ? T("pausedMac")
         : T("pausedWin"));
       return;
+    }
+    // Trim window: the range rides along with the button click it makes (see openTrimWindow)
+    const rangeHolder = [targetWrapper, targetWrapper.closest && targetWrapper.closest(QUALITY_TARGETS)].find(w => w && w.__klipsRange);
+    if (rangeHolder) {
+      const r = rangeHolder.__klipsRange;
+      rangeHolder.__klipsRange = null;
+      if ((startTime === undefined || startTime === null) && !liveSeconds && Date.now() - r.at < 5000) {
+        startTime = r.s;
+        endTime = r.e;
+      }
     }
     console.log("⚡ [KLIPS] Capturing video...", platform, exactUrl, startTime, endTime, mediaFormat);
 
@@ -3577,6 +3882,7 @@
 
   function scanAll() {
     if (!isExtensionAlive()) { teardown(); return; }
+    if (klipsOff) return;   // turned off from the KLIPS menu or the popup
     handleUrlChange();
     if (isUserScrolling || document.hidden) return;
 

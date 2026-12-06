@@ -25,6 +25,11 @@
         <span class="brand-tag" id="brand-version">v2.1.6</span>
       </div>
 
+      <label class="power-switch" data-i18n-title="pOnTitle" title="Turn KLIPS on or off on every site">
+        <input type="checkbox" id="klips-power" checked data-i18n-aria="pOnTitle">
+        <span class="power-track"><span class="power-knob"></span></span>
+      </label>
+
       <div class="status-pill" id="service-status-pill" data-i18n-title="statusTitle" title="Desktop service status">
         <span class="status-pulse" id="status-dot"></span>
         <span class="status-label" id="status-text" data-i18n="checking">Checking…</span>
@@ -33,6 +38,8 @@
 
     <!-- Main -->
     <main class="app-main">
+
+      <div class="off-note" id="off-note" data-i18n="pOffNote" hidden>KLIPS is off: no buttons on any site.</div>
 
       <!-- New version (Chromium: the unpacked extension doesn't update itself) -->
       <div class="update-banner" id="update-banner" role="status" hidden>

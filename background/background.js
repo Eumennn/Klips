@@ -156,6 +156,22 @@ if (chrome.runtime.onStartup) {
   chrome.runtime.onStartup.addListener(() => { scheduleHelperPing(); getHelperHealth().catch(() => {}); });
 }
 
+// "OFF" on the toolbar icon while KLIPS is turned off (menu on a Klip button, or the popup switch)
+const klipsAction = chrome.action || chrome.browserAction;
+function showOffBadge(off) {
+  try {
+    if (!klipsAction) return;
+    klipsAction.setBadgeText({ text: off ? "OFF" : "" });
+    if (off) klipsAction.setBadgeBackgroundColor({ color: "#6b7280" });
+  } catch (_) {}
+}
+try {
+  chrome.storage.local.get("klipsOff", (r) => showOffBadge(!!(r && r.klipsOff)));
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.klipsOff) showOffBadge(!!changes.klipsOff.newValue);
+  });
+} catch (_) {}
+
 // LinkedIn video sources per tab: { mp4, mp4At, hls, hlsAt }
 const linkedinStreams = new Map();
 

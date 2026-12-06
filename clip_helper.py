@@ -925,6 +925,33 @@ def limit_resolution(file_path, max_height):
     return file_path
 
 
+def trim_clip(file_path, start_sec, end_sec):
+    """Cuts [start, end] out of a downloaded clip (the Trim window on Shorts, Reels, TikTok…).
+    Those videos are short, so the whole file is downloaded first (page stream, TikWM, yt-dlp —
+    whichever works) and cut here, frame-accurately. Returns the path to use."""
+    try:
+        if not FFMPEG_PATH or not os.path.exists(file_path) or not file_path.lower().endswith(".mp4"):
+            return file_path
+        if start_sec is None or end_sec is None or end_sec <= start_sec:
+            return file_path
+        out = os.path.join(os.path.dirname(file_path), f"cut_{os.path.basename(file_path)}")
+        run_ffmpeg([
+            FFMPEG_PATH, "-y", "-ss", f"{start_sec:.3f}", "-i", file_path, "-t", f"{end_sec - start_sec:.3f}",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out,
+        ], timeout=900)
+        if os.path.exists(out) and os.path.getsize(out) > 5000:
+            print(f"⚡ [KLIPS] Cut {start_sec:.1f}s-{end_sec:.1f}s")
+            try:
+                os.remove(file_path)
+            except OSError:
+                pass
+            return out
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Could not cut the clip: {e}")
+    return file_path
+
+
 def fit_for_chat(file_path):
     """Chat apps treat big videos as plain files (WhatsApp: 'preview not available', sent as a
     document) or refuse them (Discord over 10 MB). Short clips over the limit are re-encoded to fit:
@@ -2057,7 +2084,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.50",
+                "version": "2.1.51",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"
@@ -2205,7 +2232,19 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                         msg = TWITCH_AD_MESSAGE if str(e) == TWITCH_AD_MESSAGE else "Canlı yayından klip alınamadı. Yayın açık mı? Biraz sonra tekrar deneyin."
                         res = {"error": "feed_url", "message": msg}
                 else:
+                    # A range on a short-form video (the Trim window): download the whole clip
+                    # by the usual route, then cut it here. YouTube watch videos can be hours
+                    # long, so they keep yt-dlp's --download-sections.
+                    cut_range = None
+                    s_sec, e_sec = parse_time_sec(start_time), parse_time_sec(end_time)
+                    is_yt_watch = bool(re.search(r'(youtube\.com/(watch|live/)|youtu\.be/)', url or "", re.I))
+                    if (media_format != "mp3" and not is_yt_watch and s_sec is not None
+                            and e_sec is not None and e_sec > s_sec):
+                        cut_range = (s_sec, e_sec)
+                        start_time = end_time = None
                     res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080, short_side=True)
+                    if cut_range and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
+                        res["path"] = trim_clip(res["path"], *cut_range)
                 saved_path = None
                 if res and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
                     set_progress(90, "finish")
