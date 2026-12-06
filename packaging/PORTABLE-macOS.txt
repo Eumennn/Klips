@@ -24,7 +24,8 @@ Good to know
   or turn on "Start with the computer" in its menu.
 - To remove it: quit KLIPS from the menu bar, remove the extension and
   delete this folder. Nothing else is installed.
-- Updates: download the new portable file and replace this folder.
+- Updates: press Update when KLIPS says there is a new version (or download
+  the new portable file and replace this folder).
 - Prefer a normal install? One line in Terminal does it all:
       curl -fsSL https://eumennn.github.io/Klips/install.sh | bash
 

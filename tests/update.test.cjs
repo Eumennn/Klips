@@ -1,0 +1,103 @@
+// New-version flow in the background worker: who gets the offer, and when the extension reloads.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { test } = require("node:test");
+const vm = require("node:vm");
+
+const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+
+function worker({ latest = "2.0.1", update = { success: true }, statuses = [], store = {}, scheme = "chrome-extension" } = {}) {
+  const seen = { reloads: 0, stages: [], github: 0, polls: 0 };
+  const event = { addListener() {} };
+  let onMessage = null;
+  const json = (o) => ({ ok: true, status: 200, json: async () => o });
+  const context = vm.createContext({
+    URL, AbortSignal, TextEncoder, btoa, console: { log() {}, warn() {}, error() {} },
+    setTimeout: (f) => setImmediate(f), clearTimeout() {},
+    navigator: { platform: "Win32", language: "en" },
+    location: { href: `${scheme}://id/background/background.js` },
+    fetch: async (url) => {
+      const u = new URL(url);
+      if (u.hostname === "api.github.com") { seen.github++; return json({ tag_name: "v" + latest }); }
+      if (u.pathname === "/update") return update ? json(update) : { ok: false, status: 404 };
+      if (u.pathname === "/update_status") {
+        const s = statuses[Math.min(seen.polls++, statuses.length - 1)];
+        if (!s) throw new Error("restarting");
+        return json(s);
+      }
+      return { ok: false, status: 404 };
+    },
+    chrome: {
+      runtime: {
+        onInstalled: event, onMessage: { addListener(f) { onMessage = f; } },
+        getManifest: () => ({ version: "2.0.0" }), getURL: (p) => `${scheme}://id/${p}`, reload: () => { seen.reloads++; },
+      },
+      storage: {
+        onChanged: event,
+        local: {
+          get(_k, cb) { const r = { ...store }; if (cb) return cb(r); return Promise.resolve(r); },
+          async set(o) { Object.assign(store, o); if (o.klipsUpdate) seen.stages.push(o.klipsUpdate.error || o.klipsUpdate.stage); },
+        },
+      },
+      tabs: { query: async () => [], onRemoved: event }, webRequest: { onBeforeRequest: event },
+    },
+  });
+  context.self = context;
+  for (const f of ["content/i18n.js", "content/helper-auth.js", "background/background.js"]) vm.runInContext(read(f), context);
+  const ask = (action) => new Promise((resolve) => onMessage({ action }, {}, resolve));
+  return { seen, store, ask, run: () => vm.runInContext("startUpdate()", context) };
+}
+
+test("the page note comes once a day and not after it was closed for that version", async () => {
+  const w = worker();
+  assert.equal((await w.ask("UPDATE_OFFER")).latest, "2.0.1");
+  assert.equal(await w.ask("UPDATE_OFFER"), null);
+  assert.equal((await w.ask("UPDATE_INFO")).latest, "2.0.1");   // the popup still shows it
+  assert.equal(w.seen.github, 1);
+  w.store.klipsUpdShown = Date.now() - 25 * 3600 * 1000;
+  assert.equal((await w.ask("UPDATE_OFFER")).latest, "2.0.1");
+  w.store.klipsUpdShown = 0;
+  w.store.klipsUpdPageOff = "2.0.1";
+  assert.equal(await w.ask("UPDATE_OFFER"), null);
+});
+
+test("no offer when this is the newest version, and never on Firefox", async () => {
+  assert.equal(await worker({ latest: "2.0.0" }).ask("UPDATE_OFFER"), null);
+  const ff = worker({ scheme: "moz-extension" });
+  assert.equal(await ff.ask("UPDATE_OFFER"), null);
+  assert.equal(ff.seen.github, 0);
+});
+
+test("reloads once the new files are in, also across a helper restart", async () => {
+  const w = worker({ statuses: [
+    { stage: "downloading", pct: 40, installed: "2.0.0" },
+    { stage: "restarting", pct: 96, installed: "2.0.1" },
+    null,                                              // nobody answers for a moment
+    { stage: "idle", pct: 0, installed: "2.0.1" },     // the new helper
+  ] });
+  await w.run();
+  assert.equal(w.seen.reloads, 1);
+  assert.deepEqual(w.seen.stages, ["downloading", "downloading", "restarting", "restarting", "done"]);
+});
+
+test("a rolled-back, blocked or unsupported update says so and does not reload", async () => {
+  for (const [opts, expected] of [
+    [{ statuses: [null, { stage: "idle", pct: 0, installed: "2.0.0" }] }, "failed"],
+    [{ statuses: [{ stage: "error", error: "blocked", installed: "2.0.0" }] }, "blocked"],
+    [{ update: null }, "unsupported"],
+    [{ update: { success: false, error: "unsupported" } }, "unsupported"],
+  ]) {
+    const w = worker(opts);
+    await w.run();
+    assert.equal(w.seen.reloads, 0);
+    assert.equal(w.seen.stages.at(-1), expected);
+  }
+});
+
+test("every update text exists in all six languages", () => {
+  const src = read("content/i18n.js");
+  for (const key of ["updPageSub", "updRunning", "updRestart", "updDone", "updFailed", "updBlocked", "updNotReady", "updCopyCmd", "updHow"]) {
+    assert.equal(src.split(`${key}: `).length - 1, 5, key);   // [en, tr] + es, it, fr, de
+  }
+});

@@ -95,7 +95,7 @@ async function injectIntoExistingTabs() {
         });
         await chrome.scripting.executeScript({
           target: { tabId: tab.id },
-          files: ["content/content.js"]
+          files: ["content/i18n.js", "content/content.js"]
         });
         if (!/youtube\.com/.test(tab.url || "")) {
           await chrome.scripting.executeScript({
@@ -117,7 +117,7 @@ async function injectIntoExistingTabs() {
     const waTabs = await chrome.tabs.query({ url: bridge ? bridge.matches : ["https://web.whatsapp.com/*"] });
     for (const tab of waTabs) {
       if (!tab.id) continue;
-      chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content/drop-bridge.js"] }).catch(() => {});
+      chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content/i18n.js", "content/drop-bridge.js"] }).catch(() => {});
     }
   } catch (_) {}
 }
@@ -130,6 +130,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   if (!existing.settings) {
     await chrome.storage.local.set({ settings: DEFAULT_SETTINGS, clipHistory: [] });
   }
+  chrome.storage.local.remove("klipsUpdate").catch(() => {});   // an update ends with this reload
   // Tell the desktop service right away that the extension is loaded (setup wizard waits for this)
   getHelperHealth().catch(() => {});
   scheduleHelperPing();
@@ -620,6 +621,95 @@ async function chosenMaxHeight(message) {
 
 const cancelledJobs = new Set();   // job ids the user cancelled with a second press
 
+// ---------- New versions ----------
+// The Chromium extension is loaded unpacked, so the browser never updates it. The popup and, once
+// a day, a small note on the page after pressing Klip offer the new version; the desktop helper
+// swaps the files (clip_helper.py, install_update) and this worker reloads the extension.
+// The Firefox add-on updates itself.
+const IS_FIREFOX = /^moz-extension:/.test(typeof location === "undefined" ? "" : location.href);
+let clipsRunning = 0;
+
+function newerVersion(a, b) {
+  const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+}
+
+/** { latest, current } when GitHub has a newer release (asked at most every 6 hours), else null. */
+async function updateInfo() {
+  if (IS_FIREFOX) return null;
+  const current = chrome.runtime.getManifest().version;
+  let { klipsLatest } = await chrome.storage.local.get("klipsLatest");
+  if (!klipsLatest || Date.now() - (klipsLatest.t || 0) > 6 * 3600 * 1000) {
+    const res = await fetch("https://api.github.com/repos/Eumennn/Klips/releases/latest", { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    const tag = String((await res.json()).tag_name || "").replace(/^v/, "");
+    if (!/^\d+\.\d+\.\d+$/.test(tag)) return null;
+    klipsLatest = { v: tag, t: Date.now() };
+    await chrome.storage.local.set({ klipsLatest });
+  }
+  return newerVersion(klipsLatest.v, current) ? { latest: klipsLatest.v, current } : null;
+}
+
+/** The note on the page: once a day, and never again for a version the user closed it for. */
+async function updateOfferForPage() {
+  const info = await updateInfo();
+  if (!info) return null;
+  const { klipsUpdPageOff, klipsUpdShown } = await chrome.storage.local.get(["klipsUpdPageOff", "klipsUpdShown"]);
+  if (klipsUpdPageOff === info.latest || Date.now() - (klipsUpdShown || 0) < 24 * 3600 * 1000) return null;
+  await chrome.storage.local.set({ klipsUpdShown: Date.now() });
+  return info;
+}
+
+let updateRun = null;
+function startUpdate() {
+  if (!updateRun) updateRun = runUpdate().catch(() => reportUpdate("error", 0, "failed")).finally(() => { updateRun = null; });
+  return updateRun;
+}
+
+// Popup and page follow storage.klipsUpdate (the write also keeps this worker awake)
+function reportUpdate(stage, pct, error = null) {
+  return chrome.storage.local.set({ klipsUpdate: { stage, pct, error, t: Date.now() } });
+}
+
+async function runUpdate() {
+  const current = chrome.runtime.getManifest().version;
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  await reportUpdate("downloading", 0);
+  let started = null;
+  try {
+    const res = await helperFetch(`${HELPER_URL}/update`, { signal: AbortSignal.timeout(5000) });
+    started = res.ok ? await res.json() : null;
+  } catch (_) {}
+  // no helper, one from before this feature (404), or a source checkout
+  if (!started || !started.success) return reportUpdate("error", 0, "unsupported");
+
+  let pct = 0;
+  const deadline = Date.now() + 12 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await pause(1000);
+    let s = null;
+    try {
+      const res = await fetch(`${HELPER_URL}/update_status`, { signal: AbortSignal.timeout(2000) });
+      s = res.ok ? await res.json() : null;
+    } catch (_) {}
+    if (!s) { await reportUpdate("restarting", pct); continue; }   // the helper is changing places
+    if (s.stage === "error") return reportUpdate("error", 0, s.error || "failed");
+    if (s.stage === "idle" || s.stage === "done") {
+      // "idle" = a freshly started helper: the version on disk says whether the update went in
+      if (!newerVersion(s.installed, current)) return reportUpdate("error", 0, "failed");
+      for (let i = 0; i < 180 && clipsRunning > 0; i++) await pause(1000);   // don't cut off a clip
+      await reportUpdate("done", 100);
+      await pause(1200);
+      chrome.runtime.reload();
+      return;
+    }
+    pct = s.pct || pct;
+    await reportUpdate(s.stage, pct);
+  }
+  return reportUpdate("error", 0, "failed");
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === "HELPER_HEALTH") {
     getHelperHealth().then(sendResponse, () => sendResponse(null));
@@ -633,8 +723,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.action === "UPDATE_INFO" || message.action === "UPDATE_OFFER") {
+    (message.action === "UPDATE_INFO" ? updateInfo() : updateOfferForPage()).then(sendResponse, () => sendResponse(null));
+    return true;
+  }
+
+  if (message.action === "UPDATE_KLIPS") {
+    startUpdate();
+    sendResponse({ success: true });
+    return false;
+  }
+
   if (message.action === "RESOLVE_VIDEO") {
     const tabId = sender.tab ? sender.tab.id : null;
+    clipsRunning++;
     chosenMaxHeight(message)
       .then((maxHeight) => resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, maxHeight))
       .then(async (result) => {
@@ -660,7 +762,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch((err) => {
         console.error("resolveVideo error:", err);
         sendResponse({ success: false, error: err.message || T("genericError") });
-      });
+      })
+      .finally(() => { clipsRunning--; });
     return true;
   }
 

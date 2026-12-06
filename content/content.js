@@ -22,7 +22,7 @@
     KLIPS_LISTENERS.push([target, type, fn, opts]);
   }
 
-  const ALL_KLIPS_SELECTORS = ".clip-tiktok-action-wrapper, .clip-tiktok-bar-btn, .clip-reels-action-wrapper, .clip-shorts-action-wrapper, .clip-x-action-wrapper, .clip-yt-watch-btn-wrapper, .clip-dm-video-wrapper, .clip-generic-wrapper, .clip-yt-flyout-panel, .clip-portal-capsule";
+  const ALL_KLIPS_SELECTORS = ".clip-tiktok-action-wrapper, .clip-tiktok-bar-btn, .clip-reels-action-wrapper, .clip-shorts-action-wrapper, .clip-x-action-wrapper, .clip-yt-watch-btn-wrapper, .clip-dm-video-wrapper, .clip-generic-wrapper, .clip-yt-flyout-panel, .clip-portal-capsule, .clip-update-note";
 
   console.log("⚡ [KLIPS] Universal Video Clipboard active.");
 
@@ -3097,6 +3097,7 @@
       return;
     }
     targetWrapper.setAttribute("data-loading", "true");
+    offerUpdate();   // a new version? says so in the corner, the clip goes on as usual
 
     const circle = targetWrapper.querySelector(".clip-shorts-action-circle, .clip-tiktok-action-circle, .clip-action-circle, .clip-x-action-circle, .clip-dm-action-circle, .clip-inline-icon");
     const boltIcon = targetWrapper.querySelector(".clip-ext-icon-bolt");
@@ -3256,6 +3257,75 @@
       resetButtonState(targetWrapper);
       showDynamicIslandMessage(T("extUpdated"));
     }
+  }
+
+  /** "KLIPS x is available" in the corner, with an Update button. The background worker decides
+   *  whether it's time (new version, at most once a day, not closed for this version). */
+  function offerUpdate() {
+    try {
+      chrome.runtime.sendMessage({ action: "UPDATE_OFFER" }, (info) => {
+        if (chrome.runtime.lastError || !info || !info.latest) return;
+        showUpdateNote(info);
+      });
+    } catch (_) {}
+  }
+
+  function showUpdateNote(info) {
+    document.querySelectorAll(".clip-update-note").forEach(el => el.remove());
+    const make = (tag, cls, text) => {
+      const el = document.createElement(tag);
+      el.className = cls;
+      if (text) el.textContent = text;
+      return el;
+    };
+    const note = make("div", "clip-update-note");
+    note.setAttribute("role", "status");
+    ["pointerdown", "mousedown", "click", "keydown"].forEach(t => note.addEventListener(t, (e) => e.stopPropagation()));
+    const texts = make("div", "clip-update-texts");
+    const sub = make("span", "clip-update-sub", T("updPageSub"));
+    texts.append(make("strong", "clip-update-title", T("updTitle", { v: info.latest })), sub);
+    const go = make("button", "clip-update-go", T("updBtn"));
+    const x = make("button", "clip-update-x", "×");
+    go.type = x.type = "button";
+    x.setAttribute("aria-label", T("updDismiss"));
+    note.append(texts, go, x);
+
+    let hideTimer = setTimeout(close, 15000);      // ignored: back tomorrow
+    let mode = "update";
+    const onStorage = (changes, area) => {
+      const u = area === "local" && changes.klipsUpdate && changes.klipsUpdate.newValue;
+      if (!u || mode === "update") return;
+      sub.textContent = KLIPS_I18N.updateText(u);
+      if (u.stage === "error") {
+        mode = "site";
+        go.textContent = T("updHow");
+        go.style.removeProperty("display");
+        hideTimer = setTimeout(close, 20000);
+      }
+    };
+    function close() {
+      clearTimeout(hideTimer);
+      try { chrome.storage.onChanged.removeListener(onStorage); } catch (_) {}
+      note.remove();
+    }
+    try { chrome.storage.onChanged.addListener(onStorage); } catch (_) {}
+    go.addEventListener("click", () => {
+      if (mode === "site") {
+        window.open("https://eumennn.github.io/Klips/#pricing", "_blank", "noopener");
+        close();
+        return;
+      }
+      mode = "running";
+      clearTimeout(hideTimer);
+      go.style.setProperty("display", "none", "important");
+      sub.textContent = KLIPS_I18N.updateText({ stage: "downloading", pct: 0 });
+      try { chrome.runtime.sendMessage({ action: "UPDATE_KLIPS" }, () => void chrome.runtime.lastError); } catch (_) { close(); }
+    });
+    x.addEventListener("click", () => {
+      if (mode === "update") { try { chrome.storage.local.set({ klipsUpdPageOff: info.latest }); } catch (_) {} }
+      close();
+    });
+    document.body.appendChild(note);
   }
 
   /** Cancel the clip this button is making. True if there was one to cancel (or it was the

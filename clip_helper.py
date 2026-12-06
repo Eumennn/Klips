@@ -142,6 +142,7 @@ import subprocess
 import tempfile
 import urllib.parse
 import urllib.request
+import urllib.error
 import time
 import re
 import threading
@@ -467,6 +468,7 @@ UI_TEXT = {
     "cleaned":        ("Temporary video files deleted.", "Geçici video dosyaları temizlendi.", "Se han borrado los archivos de vídeo temporales.", "File video temporanei eliminati.", "Fichiers vidéo temporaires supprimés.", "Temporäre Videodateien gelöscht."),
     "autostartOn":    ("KLIPS will start when you sign in.", "Bilgisayar açıldığında otomatik başlama aktif edildi.", "KLIPS se iniciará al iniciar sesión.", "KLIPS si avvierà all'accesso.", "KLIPS démarrera à l'ouverture de session.", "KLIPS startet bei der Anmeldung."),
     "autostartOff":   ("Start with the computer turned off.", "Otomatik başlama kapatıldı.", "Inicio automático desactivado.", "Avvio automatico disattivato.", "Démarrage automatique désactivé.", "Autostart ausgeschaltet."),
+    "updated":        ("KLIPS was updated to {v}.", "KLIPS {v} sürümüne güncellendi.", "KLIPS se ha actualizado a la versión {v}.", "KLIPS è stato aggiornato alla versione {v}.", "KLIPS a été mis à jour vers la version {v}.", "KLIPS wurde auf {v} aktualisiert."),
     "readyTitle":     ("KLIPS is ready ⚡", "KLIPS Hazır! ⚡", "KLIPS está listo ⚡", "KLIPS è pronto ⚡", "KLIPS est prêt ⚡", "KLIPS ist bereit ⚡"),
     "readyMsg":       ("Running in the system tray. Copy any video with one click.", "Sistem tepsisinde aktif. Videolar tek tıkla panoya kopyalanabilir.", "Funcionando en la bandeja del sistema. Copia cualquier vídeo con un clic.", "In esecuzione nell'area di notifica. Copia qualsiasi video con un clic.", "Actif dans la zone de notification. Copiez une vidéo en un clic.", "Läuft im Infobereich. Kopiere jedes Video mit einem Klick."),
 }
@@ -1384,6 +1386,350 @@ def ytdlp_update_loop():
         time.sleep(YTDLP_CHECK_EVERY)
 
 
+# ---------- One-click update (the Update button in the extension's popup) ----------
+# The browser never updates an unpacked extension, so the helper does it: download the newest
+# release package, check it, swap the files in place and, when the helper itself changed, restart
+# into the new one. The extension then reloads itself (background.js, UPDATE_KLIPS).
+# Nothing is touched before the new files are complete, verified and proven to start.
+KLIPS_RELEASES = "https://github.com/Eumennn/Klips/releases"
+UPDATE_MAX_BYTES = 400 * 1024 * 1024
+UPDATE_STAGING = os.path.join(current_dir, "update-staging")
+UPDATE_KEEP = ("lang.json", "klips-token.json")       # ours, not part of the package
+UPDATE_STATUS = {"stage": "idle", "pct": 0, "error": None}
+_UPDATE_LOCK = threading.Lock()
+_CLIPS_LOCK = threading.Lock()
+ACTIVE_CLIPS = 0                                      # /clip requests being served right now
+HTTP_SERVER = None
+RESTARTING = threading.Event()
+
+
+class UpdateError(Exception):
+    """code: unsupported | notready | blocked | failed (the popup has a text for each)"""
+
+    def __init__(self, code, detail=""):
+        super().__init__(detail or code)
+        self.code = code
+
+
+def _version_tuple(v):
+    return tuple(int(p) for p in v.split(".")) if re.fullmatch(r"\d+\.\d+\.\d+", v or "") else None
+
+
+def _manifest_version(ext_dir):
+    try:
+        with open(os.path.join(ext_dir, "manifest.json"), encoding="utf-8") as f:
+            return str(json.load(f).get("version") or "")
+    except Exception:
+        return ""
+
+
+def _helper_path():
+    return os.path.join(current_dir, "KLIPSHelper.exe" if IS_WINDOWS else "KLIPSHelper")
+
+
+def can_self_update():
+    """Only an installed or portable copy: KLIPSHelper with the extension folder next to it."""
+    return bool(IS_FROZEN and (IS_WINDOWS or IS_MAC)
+                and os.path.isfile(os.path.join(current_dir, "extension", "manifest.json")))
+
+
+def _update_package_name():
+    if IS_WINDOWS:
+        return "KLIPS-Windows-x64.zip"
+    return f"KLIPS-macOS-{platform.machine()}.tar.gz"
+
+
+def _open_release(url, timeout=30):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "KLIPS-Helper"}), timeout=timeout)
+
+
+def _fetch_update_package(dest):
+    """Download the newest release's package to `dest`. Returns its version. The version comes
+    first and the files from that exact release, so a release published meanwhile can't mix."""
+    name = _update_package_name()
+    local = os.environ.get("KLIPS_UPDATE_SOURCE")     # CI: a folder with version.txt + the package
+    if local:
+        with open(os.path.join(local, "version.txt"), encoding="utf-8") as f:
+            version = f.read().strip()
+        shutil.copyfile(os.path.join(local, name), dest)
+        with open(os.path.join(local, name + ".sha256"), encoding="utf-8") as f:
+            want = f.read()
+    else:
+        with _open_release(KLIPS_RELEASES + "/latest") as r:      # redirects to …/tag/vX.Y.Z
+            m = re.search(r"/releases/tag/v(\d+\.\d+\.\d+)$", r.geturl())
+        if not m:
+            raise UpdateError("failed", "could not read the latest version")
+        version = m.group(1)
+        base = f"{KLIPS_RELEASES}/download/v{version}/{name}"
+        try:
+            with _open_release(base + ".sha256") as r:
+                want = r.read(4096).decode("ascii", "replace")
+            with _open_release(base, timeout=60) as r, open(dest, "wb") as out:
+                size = int(r.headers.get("Content-Length") or 0)
+                total = 0
+                while chunk := r.read(1 << 17):
+                    total += len(chunk)
+                    if total > UPDATE_MAX_BYTES:
+                        raise UpdateError("failed", "package too large")
+                    out.write(chunk)
+                    if size:
+                        UPDATE_STATUS["pct"] = min(80, int(total * 80 / size))
+        except urllib.error.HTTPError as e:
+            # this computer's package isn't in the release (its build failed or is still running)
+            raise UpdateError("notready" if e.code == 404 else "failed", f"HTTP {e.code}")
+    want = (want.split() or [""])[0].lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", want) or _sha256_file(dest) != want:
+        raise UpdateError("failed", "checksum mismatch")
+    return version
+
+
+def _unpack_update(package, dest):
+    """Unpack into `dest` and return the KLIPS folder inside it."""
+    if package.endswith(".zip"):
+        import zipfile
+        with zipfile.ZipFile(package) as z:
+            root = os.path.realpath(dest)
+            for n in z.namelist():
+                if not os.path.realpath(os.path.join(dest, n)).startswith(root + os.sep):
+                    raise UpdateError("failed", "bad path in package")
+            z.extractall(dest)
+    else:
+        import tarfile
+        with tarfile.open(package) as t:
+            t.extractall(dest, filter="data")
+    folder = os.path.join(dest, "KLIPS")
+    if not os.path.isfile(os.path.join(folder, os.path.basename(_helper_path()))):
+        raise UpdateError("failed", "package is incomplete")
+    return folder
+
+
+def _child_env(**extra):
+    """Environment for starting another KLIPSHelper: it must unpack itself and use its own
+    certificate file, not this process's temporary copies (deleted when this one exits)."""
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1", **extra)
+    for k in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"):
+        if env.get(k, "").startswith(BUNDLE_DIR):
+            env.pop(k)
+    return env
+
+
+def _test_new_helper(exe):
+    """Run the downloaded helper once, before anything is replaced."""
+    result_file = os.path.join(UPDATE_STAGING, "selftest.json")
+    try:
+        subprocess.run([exe, "--yt-dlp-selftest", result_file], env=_child_env(KLIPS_NO_YTDLP_UPDATE="1"),
+                       timeout=240, capture_output=True, **_SUBPROCESS_FLAGS)
+    except OSError as e:
+        # 4551 = Smart App Control, 1260 = blocked by policy: the installed helper stays in use
+        raise UpdateError("blocked" if getattr(e, "winerror", None) in (4551, 1260) else "failed", str(e))
+    try:
+        with open(result_file, encoding="utf-8") as f:
+            res = json.load(f)
+    except Exception:
+        res = {}
+    if not res.get("version"):
+        raise UpdateError("failed", "the new helper does not start: " + str(res.get("error"))[:200])
+
+
+def _retry_io(fn, *args):
+    """Antivirus or the browser can hold a file for a moment right after it was written."""
+    for attempt in range(8):
+        try:
+            return fn(*args)
+        except PermissionError:
+            if attempt == 7:
+                raise
+            time.sleep(0.4)
+
+
+def _sync_tree(src, dst, keep=()):
+    """Make `dst` equal to `src`, file by file. The folder itself stays (the browser loaded the
+    extension from it); top-level names in `keep` are left alone."""
+    wanted = set()
+    for base, _dirs, files in os.walk(src):
+        rel = os.path.relpath(base, src)
+        os.makedirs(os.path.normpath(os.path.join(dst, rel)), exist_ok=True)
+        for name in files:
+            r = os.path.normpath(os.path.join(rel, name))
+            wanted.add(r)
+            if r in keep:
+                continue
+            target = os.path.join(dst, r)
+            shutil.copyfile(os.path.join(base, name), target + ".new")
+            _retry_io(os.replace, target + ".new", target)
+    for base, _dirs, files in os.walk(dst, topdown=False):
+        for name in files:
+            r = os.path.normpath(os.path.relpath(os.path.join(base, name), dst))
+            if r not in wanted and r not in keep:
+                _retry_io(os.remove, os.path.join(base, name))
+        if base != dst and not os.listdir(base):
+            os.rmdir(base)
+
+
+def _record_installed_version(version):
+    """Settings > Apps shows this number (only if that entry is for this copy)."""
+    if not winreg:
+        return
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\KLIPS",
+                            0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
+            where = winreg.QueryValueEx(key, "InstallLocation")[0]
+            if os.path.normcase(os.path.normpath(where)) == os.path.normcase(os.path.normpath(current_dir)):
+                winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, version)
+    except OSError:
+        pass
+
+
+def _new_helper_answers(proc, seconds=90):
+    end = time.time() + seconds
+    while time.time() < end and proc.poll() is None:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2) as r:
+                if json.load(r).get("service") == "KLIPS Helper":
+                    return True
+        except Exception:
+            pass
+        time.sleep(0.5)
+    return False
+
+
+def _spawn_helper(**env):
+    kw = {"creationflags": CREATE_NO_WINDOW | 0x00000200} if IS_WINDOWS else {"start_new_session": True}
+    return subprocess.Popen([_helper_path()], cwd=current_dir, env=_child_env(**env),
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+
+
+def _restart_into_new_helper(version, rollback):
+    """Hand the port to the new helper and leave. If it doesn't answer, put the old files back
+    and start the old helper again."""
+    RESTARTING.set()                          # main() must not end the process under us
+    if IS_MAC and os.environ.get("XPC_SERVICE_NAME") == LAUNCH_AGENT_LABEL:
+        os._exit(0)                           # launchd (KeepAlive) starts the new binary
+    HTTP_SERVER.shutdown()
+    HTTP_SERVER.server_close()
+    if TRAY_ICON:
+        try:
+            TRAY_ICON.visible = False
+        except Exception:
+            pass
+    proc = None
+    try:
+        proc = _spawn_helper(KLIPS_UPDATED=version)
+        ok = _new_helper_answers(proc)
+    except OSError as e:
+        print(f"⚠️ [KLIPS] New helper did not start: {e}")
+        ok = False
+    if not ok:
+        print("⚠️ [KLIPS] Update rolled back: the new helper did not answer")
+        if proc and proc.poll() is None:
+            if IS_WINDOWS:
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, **_SUBPROCESS_FLAGS)
+            else:
+                proc.kill()
+            time.sleep(1)
+        try:
+            rollback()
+        finally:
+            _spawn_helper()
+    os._exit(0)
+
+
+def install_update():
+    """Returns the installed version. Raises UpdateError with the old version still in place."""
+    if not can_self_update():
+        raise UpdateError("unsupported")
+    ext_dir = os.path.join(current_dir, "extension")
+    shutil.rmtree(UPDATE_STAGING, ignore_errors=True)
+    os.makedirs(UPDATE_STAGING, exist_ok=True)
+    UPDATE_STATUS.update(stage="downloading", pct=0)
+    package = os.path.join(UPDATE_STAGING, _update_package_name())
+    version = _fetch_update_package(package)
+    installed = _manifest_version(ext_dir)
+    if not _version_tuple(version) or (_version_tuple(installed) or (0,)) >= _version_tuple(version):
+        return installed                      # already on disk: the browser only has to reload it
+
+    UPDATE_STATUS.update(stage="checking", pct=82)
+    new = _unpack_update(package, os.path.join(UPDATE_STAGING, "new"))
+    new_ext = os.path.join(new, "extension")
+    if _manifest_version(new_ext) != version:
+        raise UpdateError("failed", "package version does not match the release")
+    helper = _helper_path()
+    new_helper = os.path.join(new, os.path.basename(helper))
+    if IS_MAC:
+        os.chmod(new_helper, 0o755)
+    # Releases reuse the same exe when the helper's code didn't change: then nothing restarts
+    swap_helper = _sha256_file(new_helper) != _sha256_file(helper)
+    if swap_helper:
+        _test_new_helper(new_helper)
+
+    end = time.time() + 180                   # let a clip that is being made finish first
+    while swap_helper and ACTIVE_CLIPS and time.time() < end:
+        time.sleep(0.5)
+
+    UPDATE_STATUS.update(stage="installing", pct=92)
+    old_ext = os.path.join(UPDATE_STAGING, "old-extension")
+    old_helper = os.path.join(UPDATE_STAGING, "old-" + os.path.basename(helper))
+    shutil.copytree(ext_dir, old_ext)
+    moved = []                                # old_helper may exist from an earlier update: don't trust the file
+
+    def rollback():
+        if moved:
+            _retry_io(os.replace, old_helper, helper)
+        _sync_tree(old_ext, ext_dir, keep=UPDATE_KEEP)
+        _record_installed_version(installed)
+
+    try:
+        if swap_helper:
+            _retry_io(os.replace, helper, old_helper)     # a running exe can be moved, not overwritten
+            moved.append(True)
+            _retry_io(os.replace, new_helper, helper)
+        _sync_tree(new_ext, ext_dir, keep=UPDATE_KEEP)
+        _record_installed_version(version)
+    except Exception as e:
+        rollback()
+        raise UpdateError("failed", str(e))
+    if swap_helper:
+        print(f"⚡ [KLIPS] Updated to {version}, restarting")
+        UPDATE_STATUS.update(stage="restarting", pct=96)
+        time.sleep(1.5)                       # one more status poll gets its answer
+        _restart_into_new_helper(version, rollback)
+    return version
+
+
+def _update_thread():
+    try:
+        before = _manifest_version(os.path.join(current_dir, "extension"))
+        version = install_update()
+        UPDATE_STATUS.update(stage="done", pct=100, error=None)
+        print(f"⚡ [KLIPS] Extension files are at {version}")
+        if version != before:
+            notify_user("KLIPS", ui("updated").replace("{v}", version))
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Update failed: {e}")
+        UPDATE_STATUS.update(stage="error", error=getattr(e, "code", None) if isinstance(e, UpdateError) else "failed")
+    finally:
+        shutil.rmtree(UPDATE_STAGING, ignore_errors=True)
+
+
+def start_update():
+    """False if this copy can't update itself. A second call while one is running changes nothing."""
+    if not can_self_update():
+        return False
+    with _UPDATE_LOCK:
+        if UPDATE_STATUS["stage"] in ("idle", "done", "error"):
+            UPDATE_STATUS.update(stage="downloading", pct=0, error=None)
+            # not a daemon: the process must not go away between the two file moves
+            threading.Thread(target=_update_thread, daemon=False).start()
+    return True
+
+
+def clean_update_leftovers():
+    """The previous helper's exe can only be deleted once that process is gone."""
+    time.sleep(30)
+    if UPDATE_STATUS["stage"] == "idle":
+        shutil.rmtree(UPDATE_STAGING, ignore_errors=True)
+
+
 # ---------- Progress of the clip being made (the extension's button ring shows it) ----------
 PROGRESS = {}                       # job id -> {"pct": 0-100, "stage": str, "t": time}
 _progress_local = threading.local()  # the job of the request this thread is serving
@@ -1947,7 +2293,7 @@ def resolve_clip_path(path):
 EXTENSION_LAST_SEEN = None
 EXTENSION_VERSION = None
 
-PRIVILEGED_PATHS = {"/clip", "/cancel", "/copy", "/open_file", "/open_folder", "/open_wizard", "/clean"}
+PRIVILEGED_PATHS = {"/clip", "/cancel", "/copy", "/open_file", "/open_folder", "/open_wizard", "/clean", "/update"}
 
 
 def is_trusted_origin(origin):
@@ -2043,6 +2389,18 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
         return host in (f"127.0.0.1:{PORT}", f"localhost:{PORT}", "127.0.0.1", "localhost")
 
     def do_GET(self):
+        global ACTIVE_CLIPS
+        if not self.path.startswith("/clip"):
+            return self.serve_get()
+        with _CLIPS_LOCK:
+            ACTIVE_CLIPS += 1                 # an update waits for running clips before it restarts
+        try:
+            self.serve_get()
+        finally:
+            with _CLIPS_LOCK:
+                ACTIVE_CLIPS -= 1
+
+    def serve_get(self):
         parsed = urllib.parse.urlparse(self.path)
 
         if not self.host_ok():
@@ -2105,6 +2463,29 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(json.dumps({"pct": info["pct"], "stage": info["stage"]}).encode())
+            return
+
+        if parsed.path == "/update":
+            # Stricter than the other calls: only the extension in this very folder (it has the
+            # token) may replace the files. The Firefox add-on updates through Mozilla's way.
+            import hmac
+            ok = bool(HELPER_TOKEN) and hmac.compare_digest(self.headers.get("X-KLIPS-Token") or "", HELPER_TOKEN)
+            ok = ok and start_update()
+            self.send_response(200)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"success": ok, **({} if ok else {"error": "unsupported"})}).encode())
+            return
+
+        if parsed.path == "/update_status":
+            # Not privileged, like /progress. "installed" is the extension version on disk: after a
+            # restart the new helper is "idle" and this tells whether the update went in.
+            self.send_response(200)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({**UPDATE_STATUS, "installed": _manifest_version(os.path.join(current_dir, "extension"))}).encode())
             return
 
         if parsed.path == "/cancel":
@@ -2466,6 +2847,9 @@ def main():
     ThreadingHTTPServer.allow_reuse_address = True
     server = ThreadingHTTPServer(("127.0.0.1", PORT), ClipHTTPHandler)
     server.daemon_threads = True
+    global HTTP_SERVER
+    HTTP_SERVER = server
+    threading.Thread(target=clean_update_leftovers, daemon=True).start()
     # Only after the port is ours: a second copy that failed to bind must not replace the token
     init_helper_token()
 
@@ -2482,10 +2866,12 @@ def main():
     print("🧹 Otomatik Temizleme: Aktif (Maks 5 klip / 120MB / 10 dk ömür)")
     print("=" * 60)
 
+    updated_to = os.environ.pop("KLIPS_UPDATED", "")     # set when an update restarted the helper
+
     def on_tray_ready(icon):
         icon.visible = True
         try:
-            icon.notify(ui("readyMsg"), ui("readyTitle"))
+            icon.notify(ui("updated").replace("{v}", updated_to) if updated_to else ui("readyMsg"), ui("readyTitle"))
         except Exception:
             pass
 
@@ -2514,6 +2900,8 @@ def main():
                 server.shutdown()
             except Exception:
                 pass
+    if RESTARTING.is_set():       # an update closed the server; its thread ends this process
+        time.sleep(300)
 
 if __name__ == "__main__":
     if len(sys.argv) >= 2 and sys.argv[1] == "--yt-dlp":

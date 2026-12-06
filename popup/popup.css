@@ -306,6 +306,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   flex: none; border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer;
   background: var(--ink); color: #111; font: 650 12px var(--text);
 }
+.upd-btn[hidden], .upd-x[hidden] { display: none; }
 .upd-btn:hover { background: #fff; }
 .upd-x {
   flex: none; align-self: flex-start; border: 0; background: none; cursor: pointer;

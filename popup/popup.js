@@ -64,36 +64,40 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (versionTag) versionTag.textContent = "v" + chrome.runtime.getManifest().version;
   } catch (_) {}
 
-  // New version? The Chromium extension is loaded unpacked, so it never updates itself: compare
-  // with the latest GitHub release (checked at most every 6 hours) and offer the install line,
-  // which updates both the extension and the desktop service. Firefox updates itself.
+  // New version? One press: the desktop service swaps the files and the extension reloads itself
+  // (background.js, UPDATE_KLIPS). If that isn't possible, the button copies the install line.
   (async () => {
     try {
-      if (location.protocol === "moz-extension:") return;
-      const current = chrome.runtime.getManifest().version;
-      const newer = (a, b) => {
-        const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
-        for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
-        return false;
-      };
-      let { klipsLatest, klipsUpdDismissed } = await chrome.storage.local.get(["klipsLatest", "klipsUpdDismissed"]);
-      if (!klipsLatest || Date.now() - (klipsLatest.t || 0) > 6 * 3600 * 1000) {
-        const res = await fetch("https://api.github.com/repos/Eumennn/Klips/releases/latest", { signal: AbortSignal.timeout(5000) });
-        if (!res.ok) return;
-        const tag = String((await res.json()).tag_name || "").replace(/^v/, "");
-        if (!/^\d+\.\d+\.\d+$/.test(tag)) return;
-        klipsLatest = { v: tag, t: Date.now() };
-        await chrome.storage.local.set({ klipsLatest });
-      }
-      const latest = klipsLatest.v;
-      if (!newer(latest, current) || klipsUpdDismissed === latest) return;
+      const info = await chrome.runtime.sendMessage({ action: "UPDATE_INFO" });
+      const { klipsUpdDismissed, klipsUpdate } = await chrome.storage.local.get(["klipsUpdDismissed", "klipsUpdate"]);
+      const isRunning = (u) => !!u && u.stage !== "error" && Date.now() - u.t < 15000;
+      if (!info || (klipsUpdDismissed === info.latest && !isRunning(klipsUpdate))) return;
       const banner = document.getElementById("update-banner");
       const sub = document.getElementById("upd-sub");
       const btn = document.getElementById("upd-btn");
-      document.getElementById("upd-title").textContent = T("updTitle", { v: latest });
-      sub.textContent = T("updSub", { v: current });
+      const x = document.getElementById("upd-x");
+      let copyMode = false;
+      document.getElementById("upd-title").textContent = T("updTitle", { v: info.latest });
+      sub.textContent = T("updSub", { v: info.current });
+      const show = (u) => {
+        if (!u) return;
+        btn.hidden = x.hidden = u.stage !== "error";
+        sub.textContent = KLIPS_I18N.updateText(u);
+        if (u.stage === "error") {
+          copyMode = u.error !== "blocked" && u.error !== "notready";
+          btn.textContent = T(copyMode ? "updCopyCmd" : "updBtn");
+        }
+      };
+      if (isRunning(klipsUpdate)) show(klipsUpdate);
       banner.hidden = false;
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === "local" && changes.klipsUpdate) show(changes.klipsUpdate.newValue);
+      });
       btn.addEventListener("click", async () => {
+        if (!copyMode) {
+          chrome.runtime.sendMessage({ action: "UPDATE_KLIPS" });
+          return;
+        }
         const cmd = IS_MAC
           ? "curl -fsSL https://eumennn.github.io/Klips/install.sh | bash"
           : 'powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"';
@@ -101,9 +105,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         btn.textContent = T("updCopied");
         sub.textContent = T(IS_MAC ? "updStepsMac" : "updStepsWin");
       });
-      document.getElementById("upd-x").addEventListener("click", async () => {
+      x.addEventListener("click", async () => {
         banner.hidden = true;
-        await chrome.storage.local.set({ klipsUpdDismissed: latest });
+        await chrome.storage.local.set({ klipsUpdDismissed: info.latest });
       });
     } catch (_) {}
   })();

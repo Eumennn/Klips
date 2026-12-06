@@ -210,6 +210,15 @@
     updStepsWin: ["Paste it in Terminal (Start → Terminal) and press Enter, then click Reload on the KLIPS card.", "Terminal'e yapıştırıp (Başlat → Terminal) Enter'a bas, sonra KLIPS kartında Yeniden yükle'ye tıkla."],
     updStepsMac: ["Paste it in Terminal and press Return, then click Reload on the KLIPS card.", "Terminal'e yapıştırıp Return'e bas, sonra KLIPS kartında Yeniden yükle'ye tıkla."],
     updDismiss: ["Dismiss", "Kapat"],
+    updPageSub: ["Your clip is copied as usual.", "Klibin her zamanki gibi kopyalanıyor."],
+    updRunning: ["Updating… {p}%", "Güncelleniyor… %{p}"],
+    updRestart: ["Restarting KLIPS…", "KLIPS yeniden başlatılıyor…"],
+    updDone: ["KLIPS is updated.", "KLIPS güncellendi."],
+    updFailed: ["Couldn't update automatically. Update with the install command instead.", "Otomatik güncellenemedi. Kurulum komutuyla güncelleyebilirsin."],
+    updBlocked: ["Windows blocked the new version. Your current KLIPS keeps working.", "Windows yeni sürümü engelledi. Şu anki KLIPS çalışmaya devam ediyor."],
+    updNotReady: ["The new version isn't ready for this computer yet. Try again later.", "Yeni sürüm bu bilgisayar için henüz hazır değil. Daha sonra tekrar dene."],
+    updCopyCmd: ["Copy command", "Komutu kopyala"],
+    updHow: ["How to update", "Nasıl güncellenir"],
     qMenuTitle: ["Video quality", "Video kalitesi"],
     mTrim: ["Trim clip…", "Klip kes…"],
     mOff: ["Turn KLIPS off", "KLIPS'i kapat"],
@@ -252,6 +261,15 @@
       updStepsWin: "Pégalo en Terminal (Inicio → Terminal) y pulsa Intro; después haz clic en Recargar en la tarjeta de KLIPS.",
       updStepsMac: "Pégalo en Terminal y pulsa Retorno; después haz clic en Recargar en la tarjeta de KLIPS.",
       updDismiss: "Cerrar",
+      updPageSub: "Tu clip se copia como siempre.",
+      updRunning: "Actualizando… {p} %",
+      updRestart: "Reiniciando KLIPS…",
+      updDone: "KLIPS está actualizado.",
+      updFailed: "No se pudo actualizar automáticamente. Actualiza con el comando de instalación.",
+      updBlocked: "Windows bloqueó la nueva versión. Tu KLIPS actual sigue funcionando.",
+      updNotReady: "La nueva versión aún no está lista para este ordenador. Inténtalo más tarde.",
+      updCopyCmd: "Copiar comando",
+      updHow: "Cómo actualizar",
       qMenuTitle: "Calidad de vídeo",
       mTrim: "Recortar clip…",
       mOff: "Desactivar KLIPS",
@@ -437,6 +455,15 @@
       updStepsWin: "Incollalo nel Terminale (Start → Terminale) e premi Invio, poi fai clic su Ricarica nella scheda di KLIPS.",
       updStepsMac: "Incollalo nel Terminale e premi Invio, poi fai clic su Ricarica nella scheda di KLIPS.",
       updDismiss: "Chiudi",
+      updPageSub: "La tua clip viene copiata come sempre.",
+      updRunning: "Aggiornamento… {p}%",
+      updRestart: "Riavvio di KLIPS…",
+      updDone: "KLIPS è aggiornato.",
+      updFailed: "Aggiornamento automatico non riuscito. Aggiorna con il comando di installazione.",
+      updBlocked: "Windows ha bloccato la nuova versione. Il tuo KLIPS attuale continua a funzionare.",
+      updNotReady: "La nuova versione non è ancora pronta per questo computer. Riprova più tardi.",
+      updCopyCmd: "Copia comando",
+      updHow: "Come aggiornare",
       qMenuTitle: "Qualità video",
       mTrim: "Taglia clip…",
       mOff: "Disattiva KLIPS",
@@ -622,6 +649,15 @@
       updStepsWin: "Collez-la dans le Terminal (Démarrer → Terminal) et appuyez sur Entrée, puis cliquez sur Actualiser sur la carte KLIPS.",
       updStepsMac: "Collez-la dans le Terminal et appuyez sur Entrée, puis cliquez sur Actualiser sur la carte KLIPS.",
       updDismiss: "Fermer",
+      updPageSub: "Votre clip est copié comme d'habitude.",
+      updRunning: "Mise à jour… {p} %",
+      updRestart: "Redémarrage de KLIPS…",
+      updDone: "KLIPS est à jour.",
+      updFailed: "La mise à jour automatique a échoué. Utilisez la commande d'installation.",
+      updBlocked: "Windows a bloqué la nouvelle version. Votre KLIPS actuel continue de fonctionner.",
+      updNotReady: "La nouvelle version n'est pas encore prête pour cet ordinateur. Réessayez plus tard.",
+      updCopyCmd: "Copier la commande",
+      updHow: "Comment mettre à jour",
       qMenuTitle: "Qualité vidéo",
       mTrim: "Couper le clip…",
       mOff: "Désactiver KLIPS",
@@ -807,6 +843,15 @@
       updStepsWin: "Füge ihn im Terminal ein (Start → Terminal), drücke Enter und klicke dann auf der KLIPS-Karte auf Neu laden.",
       updStepsMac: "Füge ihn im Terminal ein, drücke Return und klicke dann auf der KLIPS-Karte auf Neu laden.",
       updDismiss: "Schließen",
+      updPageSub: "Dein Clip wird wie gewohnt kopiert.",
+      updRunning: "Wird aktualisiert… {p} %",
+      updRestart: "KLIPS wird neu gestartet…",
+      updDone: "KLIPS ist aktualisiert.",
+      updFailed: "Automatisches Update nicht möglich. Aktualisiere mit dem Installationsbefehl.",
+      updBlocked: "Windows hat die neue Version blockiert. Dein aktuelles KLIPS funktioniert weiter.",
+      updNotReady: "Die neue Version ist für diesen Computer noch nicht bereit. Versuche es später erneut.",
+      updCopyCmd: "Befehl kopieren",
+      updHow: "So aktualisierst du",
       qMenuTitle: "Videoqualität",
       mTrim: "Clip zuschneiden…",
       mOff: "KLIPS ausschalten",
@@ -1005,6 +1050,13 @@
     return HELPER_KEYS[k] ? (s.startsWith("⚠️") ? "⚠️ " : "") + t(HELPER_KEYS[k]) : s;
   }
 
+  /** One line for storage.klipsUpdate, shown in the popup and in the note on the page */
+  function updateText(u) {
+    if (u.stage === "error") return t({ blocked: "updBlocked", notready: "updNotReady" }[u.error] || "updFailed");
+    if (u.stage === "done") return t("updDone");
+    return u.stage === "restarting" ? t("updRestart") : t("updRunning", { p: u.pct || 0 });
+  }
+
   const ready = new Promise((resolve) => {
     try {
       chrome.storage.local.get("klipsLang", (r) => {
@@ -1019,7 +1071,7 @@
   });
 
   g.KLIPS_I18N = {
-    t, setLang, helperMsg, ready, languages: LANGS, languageNames: LANG_NAMES,
+    t, setLang, helperMsg, updateText, ready, languages: LANGS, languageNames: LANG_NAMES,
     get lang() { return lang; },
     onChange(f) { subs.push(f); },
   };
