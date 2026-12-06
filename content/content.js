@@ -1559,7 +1559,7 @@
       "display:inline-flex", "align-items:center", "justify-content:center", "gap:5px",
       `height:${height}px`, "min-height:0", "padding:0 12px 0 9px", "margin:0 0 0 4px", "border:0",
       `border-radius:${radius}px`, "background:linear-gradient(135deg,#3b1046,#9c3f82)", "color:#fff",
-      "font:inherit", `font-size:${fontSize}px`, "font-weight:600", "line-height:1", "cursor:pointer",
+      "font:inherit", `font-size:${fontSize}px`, "font-weight:600", "line-height:1", "cursor:context-menu",
       "white-space:nowrap", "flex:0 0 auto", "width:max-content", "box-sizing:border-box",
       "box-shadow:inset 0 1px 0 rgba(255,255,255,.18)", "vertical-align:middle", "align-self:center",
       // above the card-wide "open post" link (Reddit lays one over the whole post in feeds)

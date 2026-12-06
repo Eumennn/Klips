@@ -982,3 +982,42 @@ button.clip-yt-watch-btn {
 .clip-quality-popover button:hover, .clip-quality-popover button:focus-visible { background: rgba(255, 255, 255, 0.09); }
 .clip-quality-popover button[aria-checked="true"] { color: #e8b8d8; font-weight: 650; }
 .clip-quality-popover button[aria-checked="true"]::after { content: "✓"; }
+
+/* Klip buttons: the arrow-with-menu cursor hints that right-click (long-press on touch) opens the quality menu */
+.clip-tiktok-bar-btn,
+.clip-tiktok-action-wrapper,
+.clip-reels-action-wrapper,
+.clip-x-action-wrapper,
+.clip-shorts-action-wrapper,
+.clip-inline-action,
+.clip-dm-video-wrapper,
+.clip-generic-wrapper,
+.clip-tiktok-bar-btn *,
+.clip-tiktok-action-wrapper *,
+.clip-reels-action-wrapper *,
+.clip-x-action-wrapper *,
+.clip-shorts-action-wrapper *,
+.clip-inline-action *,
+.clip-dm-video-wrapper *,
+.clip-generic-wrapper * {
+  cursor: context-menu !important;
+}
+/* while a clip is being made the menu is off, so the usual cursor comes back */
+.clip-tiktok-bar-btn[data-loading="true"],
+.clip-tiktok-action-wrapper[data-loading="true"],
+.clip-reels-action-wrapper[data-loading="true"],
+.clip-x-action-wrapper[data-loading="true"],
+.clip-shorts-action-wrapper[data-loading="true"],
+.clip-inline-action[data-loading="true"],
+.clip-dm-video-wrapper[data-loading="true"],
+.clip-generic-wrapper[data-loading="true"],
+.clip-tiktok-bar-btn[data-loading="true"] *,
+.clip-tiktok-action-wrapper[data-loading="true"] *,
+.clip-reels-action-wrapper[data-loading="true"] *,
+.clip-x-action-wrapper[data-loading="true"] *,
+.clip-shorts-action-wrapper[data-loading="true"] *,
+.clip-inline-action[data-loading="true"] *,
+.clip-dm-video-wrapper[data-loading="true"] *,
+.clip-generic-wrapper[data-loading="true"] * {
+  cursor: progress !important;
+}

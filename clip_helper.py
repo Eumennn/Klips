@@ -1757,7 +1757,6 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
             "--paths", f"temp:{KLIPS_DIR}",
             "--no-playlist",
             "--force-overwrites",
-            "--extractor-args", "youtube:player_client=android,web",
             "-x",
             "--audio-format", "mp3",
             "--audio-quality", "0",
@@ -1774,12 +1773,13 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
             # 720x1280, not 404x720. Vertical streams are matched on width first.
             video_format = (f"bestvideo[vcodec^=avc][aspect_ratio<1][width<={h}]+bestaudio[acodec^=mp4a]"
                             f"/bestvideo[aspect_ratio<1][width<={h}]+bestaudio/") + video_format
+        # No forced player_client: since late 2026 "android,web" only gets format 18 (360p) or
+        # storyboard images from YouTube; yt-dlp's default clients get every resolution.
         cmd = [
             "--paths", KLIPS_DIR,
             "--paths", f"temp:{KLIPS_DIR}",
             "--no-playlist",
             "--force-overwrites",
-            "--extractor-args", "youtube:player_client=android,web",
             "--concurrent-fragments", "5",
             "-f", video_format,
             "--merge-output-format", "mp4",
@@ -2057,7 +2057,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.49",
+                "version": "2.1.50",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"
@@ -2205,7 +2205,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                         msg = TWITCH_AD_MESSAGE if str(e) == TWITCH_AD_MESSAGE else "Canlı yayından klip alınamadı. Yayın açık mı? Biraz sonra tekrar deneyin."
                         res = {"error": "feed_url", "message": msg}
                 else:
-                    res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080, short_side=bool(max_height))
+                    res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080, short_side=True)
                 saved_path = None
                 if res and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
                     set_progress(90, "finish")
