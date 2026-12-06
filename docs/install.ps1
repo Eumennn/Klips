@@ -86,28 +86,13 @@
   $src = Join-Path $tmp "KLIPS"
   if (-not (Test-Path (Join-Path $src "KLIPSHelper.exe"))) { Fail "The package is incomplete." }
 
-  # Extension language (it can be switched later from the extension's popup).
-  # Default: the previous install's choice, else the Windows display language. $env:KLIPS_LANG skips the question.
+  # Extension language: English, or what an earlier install / $env:KLIPS_LANG says.
+  # It is changed in the extension (right-click a Klip button, or the popup).
   $prevLang = $null
   try { $prevLang = (Get-Content (Join-Path $ExtDir "lang.json") -Raw | ConvertFrom-Json).lang } catch {}
   $langs = @("en", "tr", "es", "it", "fr", "de")
-  # ASCII-only source (irm may not decode UTF-8), so accented letters are built from char codes
-  $langNames = @("English", ("T" + [char]0xFC + "rk" + [char]0xE7 + "e"), ("Espa" + [char]0xF1 + "ol"), "Italiano", ("Fran" + [char]0xE7 + "ais"), "Deutsch")
-  $uiLang = (Get-UICulture).TwoLetterISOLanguageName
-  if ($prevLang -in $langs) { $defLang = $prevLang } elseif ($uiLang -in $langs) { $defLang = $uiLang } else { $defLang = "en" }
   $lang = "$env:KLIPS_LANG".Trim().ToLower()
-  if ($lang -notin $langs) {
-    $lang = $defLang
-    if (-not $env:CI) {
-      $defNum = [array]::IndexOf($langs, $defLang) + 1
-      Write-Host "Language:" -ForegroundColor White
-      for ($i = 0; $i -lt $langs.Count; $i++) { Write-Host "  [$($i + 1)] $($langNames[$i])" }
-      try { $answer = Read-Host "Choose 1-$($langs.Count) (Enter = $defNum)" } catch { $answer = "" }
-      $n = 0
-      if ([int]::TryParse("$answer".Trim(), [ref]$n) -and $n -ge 1 -and $n -le $langs.Count) { $lang = $langs[$n - 1] }
-      elseif ("$answer".Trim().ToLower() -in $langs) { $lang = "$answer".Trim().ToLower() }
-    }
-  }
+  if ($lang -notin $langs) { $lang = if ($prevLang -in $langs) { $prevLang } else { "en" } }
 
   # 2. Install (same folder as the setup wizard, so an already-added extension keeps working)
   Step "Installing to $AppDir"
@@ -239,11 +224,17 @@
       if (-not ("KlipsWin" -as [type])) {
         Add-Type -Namespace "" -Name KlipsWin -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'
       }
-      $procName = [IO.Path]::GetFileNameWithoutExtension($exe)
+      $procName = [IO.Path]::GetFileNameWithoutExtension($exe) -replace "^launcher$", "opera"     # older Opera starts through launcher.exe
       $root = [Windows.Automation.AutomationElement]::RootElement
       $isBrowser = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), "Chrome_WidgetWin_1"
       $isEdit = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Edit)
       $list = { @($root.FindAll("Children", $isBrowser) | Where-Object { try { (Get-Process -Id $_.Current.ProcessId).ProcessName -eq $procName } catch { $false } }) }
+      if (-not (& $list)) {     # closed browser: let it start first, with its own tabs or welcome page
+        Start-Process $exe
+        $until = (Get-Date).AddSeconds(20)
+        while (-not (& $list) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 300 }
+        Start-Sleep -Seconds 4
+      }
       $known = @(& $list | ForEach-Object { $_.Current.NativeWindowHandle })
       Start-Process $exe -ArgumentList "--new-window", "about:blank"
 
@@ -252,19 +243,31 @@
       while (-not $bar -and (Get-Date) -lt $until) {
         Start-Sleep -Milliseconds 300
         if (-not $win) { $win = & $list | Where-Object { $known -notcontains $_.Current.NativeWindowHandle -and $_.Current.Name -like "about:blank*" } | Select-Object -First 1 }
-        if ($win) { $bar = $win.FindFirst("Descendants", $isEdit) }
+        # the field that shows about:blank: Opera's address bar is a field inside another, empty one
+        if ($win) { $bar = $win.FindAll("Descendants", $isEdit) | Where-Object { try { $_.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "about:blank" } catch { $false } } | Select-Object -First 1 }
       }
       if (-not $bar) { return $false }
       $title = $win.Current.Name
       $hwnd = [IntPtr]$win.Current.NativeWindowHandle
       $value = $bar.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+      $key = { param($vk, $scan)
+        [KlipsWin]::PostMessage($hwnd, 0x100, [IntPtr]$vk, [IntPtr](1 + $scan * 65536)) | Out-Null
+        [KlipsWin]::PostMessage($hwnd, 0x101, [IntPtr]$vk, [IntPtr](0xC0000001L + $scan * 65536)) | Out-Null
+        Start-Sleep -Milliseconds 15
+      }
       for ($try = 0; $try -lt 5; $try++) {
         $bar.SetFocus()
-        $value.SetValue($url)
+        try { $value.SetValue($url) } catch {
+          # Opera refuses this: clear the field and type the address, letter by letter, in this window only
+          Start-Sleep -Milliseconds 300
+          & $key 0x23 0x14F
+          for ($i = $value.Current.Value.Length; $i -gt 0; $i--) { & $key 0x08 0x0E }
+          foreach ($ch in $url.ToCharArray()) { [KlipsWin]::PostMessage($hwnd, 0x102, [IntPtr][int]$ch, [IntPtr]1) | Out-Null; Start-Sleep -Milliseconds 15 }
+          & $key 0x2E 0x153     # Delete: drops what autocomplete added
+        }
         Start-Sleep -Milliseconds 250
         if ($value.Current.Value.TrimEnd("/") -ne $url) { continue }     # the user was typing: write it again
-        [KlipsWin]::PostMessage($hwnd, 0x100, [IntPtr]13, [IntPtr]0x1C0001) | Out-Null     # Enter, to this window only
-        [KlipsWin]::PostMessage($hwnd, 0x101, [IntPtr]13, [IntPtr]0xC01C0001L) | Out-Null
+        & $key 0x0D 0x1C     # Enter, to this window only
         for ($i = 0; $i -lt 10; $i++) {
           Start-Sleep -Milliseconds 300
           if ($win.Current.Name -ne $title) { return $true }     # about:blank became the page's title

@@ -1,0 +1,38 @@
+name: Extension test
+
+# The extension in a real Chrome: right-click menu, language, off switch. Publishes nothing.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - background/**
+      - content/**
+      - manifest.json
+      - tools/extension_e2e.mjs
+      - .github/workflows/extension-test.yml
+
+permissions:
+  contents: read
+
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Set up Node 22
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22"
+      - name: Menu, language, off switch
+        run: |
+          mkdir /tmp/ext && git archive HEAD manifest.json background content icons popup | tar -x -C /tmp/ext
+          npm i --no-save --no-audit --no-fund puppeteer@24
+          xvfb-run -a node tools/extension_e2e.mjs /tmp/ext
+      - if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: e2e-shots
+          path: e2e-shots

@@ -2677,8 +2677,9 @@
    *  - Trim clip…: a window in the middle of the page with a preview of the video and a range
    *    bar; the chosen part is cut and copied (the same button click, with a range attached)
    *  - Video quality: the default for every clip (the same setting as on the settings page)
+   *  - Language: the language of the buttons, messages and the desktop service
    *  - Turn KLIPS off: hides every KLIPS button on every site until it's turned back on from
-   *    the extension popup
+   *    the extension popup (or by switching the extension off and on in the browser)
    * A plain click stays one click. The YouTube watch-page button has its own panel.
    */
   const QUALITY_TARGETS = ".clip-tiktok-bar-btn, .clip-tiktok-action-wrapper, .clip-reels-action-wrapper, .clip-x-action-wrapper, " +
@@ -2711,6 +2712,7 @@
 
   const menuIcon = {
     trim: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>',
+    lang: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 3 4 6 4 9.5s-1 6.500-4 9.500c-3-3-4-6-4-9.500s1-6.500 4-9.500z"/></svg>',
     off: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>',
   };
 
@@ -2768,6 +2770,47 @@
     }
     menu.appendChild(row);
     sep();
+
+    // Language: one row with the current one; a click opens the list under it
+    const langItem = document.createElement("button");
+    langItem.type = "button";
+    langItem.setAttribute("role", "menuitem");
+    langItem.setAttribute("aria-expanded", "false");
+    langItem.className = "clip-qp-item clip-qp-lang";
+    langItem.innerHTML = `<span class="clip-qp-ico">${menuIcon.lang}</span><span class="clip-qp-label"></span><span class="clip-qp-value"></span>`;
+    langItem.querySelector(".clip-qp-label").textContent = T("language");
+    langItem.querySelector(".clip-qp-value").textContent = KLIPS_I18N.languageNames[KLIPS_I18N.lang];
+    const langList = document.createElement("div");
+    langList.className = "clip-qp-chips";
+    langList.setAttribute("role", "group");
+    langList.style.display = "none";
+    for (const code of KLIPS_I18N.languages) {
+      const opt = document.createElement("button");
+      opt.type = "button";
+      opt.className = "clip-qp-chip";
+      opt.setAttribute("role", "menuitemradio");
+      opt.setAttribute("aria-checked", String(code === KLIPS_I18N.lang));
+      opt.textContent = KLIPS_I18N.languageNames[code];
+      opt.addEventListener("click", async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeQualityMenu();
+        try { await chrome.storage.local.set({ klipsLang: code }); } catch (_) {}
+        KLIPS_I18N.setLang(code);
+        showDynamicIslandMessage(`${T("language")}: ${KLIPS_I18N.languageNames[code]}`, { info: true });
+      });
+      langList.appendChild(opt);
+    }
+    langItem.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const open = langList.style.display === "none";
+      langList.style.display = open ? "" : "none";
+      langItem.setAttribute("aria-expanded", String(open));
+      place();
+    });
+    menu.append(langItem, langList);
+    sep();
     addItem(menuIcon.off, T("mOff"), "clip-qp-item clip-qp-off", async () => {
       try { await chrome.storage.local.set({ klipsOff: true }); } catch (_) {}
       setKlipsOff(true);
@@ -2776,9 +2819,12 @@
 
     menu.addEventListener("click", (ev) => ev.stopPropagation());
     document.documentElement.appendChild(menu);
-    const r = menu.getBoundingClientRect();
-    menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px";
-    menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + "px";
+    const place = () => {   // keeps the whole menu on the screen, also after the language list opens
+      const r = menu.getBoundingClientRect();
+      menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px";
+      menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + "px";
+    };
+    place();
     qualityMenuEl = menu;
     const first = menu.querySelector("button");
     if (first) first.focus({ preventScroll: true });
@@ -3025,7 +3071,7 @@
     const w = el && el.closest && el.closest(QUALITY_TARGETS);
     return w && w.getAttribute("data-loading") !== "true" ? w : null;
   };
-  document.addEventListener("contextmenu", (e) => {
+  on(document, "contextmenu", (e) => {
     const w = qualityTarget(e.target);
     if (!w) return;
     e.preventDefault();
@@ -3033,7 +3079,7 @@
     openQualityMenu(w, e.clientX, e.clientY);
   }, true);
   let pressTimer = null, pressStart = null;
-  document.addEventListener("pointerdown", (e) => {
+  on(document, "pointerdown", (e) => {
     if (qualityMenuEl && !qualityMenuEl.contains(e.target)) closeQualityMenu();
     suppressNextClick = null;   // a new press: a long-press that ended without a click is over
     const w = e.button === 0 ? qualityTarget(e.target) : null;
@@ -3047,22 +3093,22 @@
     }, 550);
   }, true);
   const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
-  document.addEventListener("pointerup", cancelPress, true);
-  document.addEventListener("pointercancel", cancelPress, true);
-  document.addEventListener("pointermove", (e) => {
+  on(document, "pointerup", cancelPress, true);
+  on(document, "pointercancel", cancelPress, true);
+  on(document, "pointermove", (e) => {
     if (pressTimer && pressStart && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 8) cancelPress();
   }, true);
-  document.addEventListener("click", (e) => {
+  on(document, "click", (e) => {
     if (suppressNextClick && suppressNextClick.contains(e.target) && e.isTrusted) {
       suppressNextClick = null;
       e.preventDefault();
       e.stopImmediatePropagation();
     }
   }, true);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeQualityMenu(); }, true);
-  window.addEventListener("scroll", closeQualityMenu, { passive: true, capture: true });
+  on(document, "keydown", (e) => { if (e.key === "Escape") closeQualityMenu(); }, true);
+  on(window, "scroll", (e) => { if (qualityMenuEl && !qualityMenuEl.contains(e.target)) closeQualityMenu(); }, { passive: true, capture: true });
   // Discoverable: the button's tooltip mentions the menu
-  document.addEventListener("pointerover", (e) => {
+  on(document, "pointerover", (e) => {
     const w = qualityTarget(e.target);
     if (!w) return;
     const hint = T("qHint");
@@ -4049,7 +4095,9 @@
     KLIPS_LISTENERS.splice(0).forEach(([t, type, fn, opts]) => {
       try { t.removeEventListener(type, fn, opts); } catch (_) {}
     });
-    document.querySelectorAll(ALL_KLIPS_SELECTORS).forEach(el => el.remove());
+    closeQualityMenu();
+    closeTrimWindow();
+    document.querySelectorAll(ALL_KLIPS_SELECTORS + ", .clip-inline-action").forEach(el => el.remove());
     if (window.__KLIPS_TEARDOWN__ === teardown) window.__KLIPS_TEARDOWN__ = null;
   }
   window.__KLIPS_TEARDOWN__ = teardown;

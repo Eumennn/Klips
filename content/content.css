@@ -989,6 +989,10 @@ button.clip-yt-watch-btn {
 /* quality: a plain vertical list, ✓ on the current one (indented under its title) */
 .clip-quality-popover .clip-qp-chips { display: flex; flex-direction: column; gap: 2px; }
 .clip-quality-popover .clip-qp-chip { padding-left: 36px; }
+.clip-quality-popover { max-height: calc(100vh - 16px); overflow-y: auto; }
+.clip-quality-popover .clip-qp-value { margin-left: auto; font-weight: 500; opacity: 0.6; }
+.clip-quality-popover .clip-qp-lang::after { content: "›"; opacity: 0.6; }
+.clip-quality-popover .clip-qp-lang[aria-expanded="true"]::after { transform: rotate(90deg); }
 .clip-quality-popover .clip-qp-off { color: #ff8a8a; }
 .clip-quality-popover .clip-qp-off:hover, .clip-quality-popover .clip-qp-off:focus-visible { background: rgba(255, 90, 90, 0.12); }
 

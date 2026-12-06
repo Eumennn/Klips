@@ -122,7 +122,30 @@ async function injectIntoExistingTabs() {
   } catch (_) {}
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
+// KLIPS turned off from its menu stays "on" in the browser's own extensions page, so people switch
+// it off and on there to get it back. That must work: when the extension was loaded again by hand
+// (storage.session is empty and it isn't a browser start or a new version), turn KLIPS on again and
+// put the buttons back on the open tabs.
+let browserStarted = false;
+let installEvent = null;
+if (chrome.runtime.onStartup) chrome.runtime.onStartup.addListener(() => { browserStarted = true; });
+(async () => {
+  try {
+    if (!chrome.storage.session) return;
+    const { klipsLoaded } = await chrome.storage.session.get("klipsLoaded");
+    if (klipsLoaded) return;   // the worker only woke up again
+    await chrome.storage.session.set({ klipsLoaded: true });
+    await new Promise((r) => setTimeout(r, 2000));   // onStartup / onInstalled arrive right after loading
+    if (browserStarted) return;
+    if (installEvent && installEvent.previousVersion !== chrome.runtime.getManifest().version) return;
+    const { klipsOff } = await chrome.storage.local.get("klipsOff");
+    if (klipsOff) await chrome.storage.local.set({ klipsOff: false });
+    if (!installEvent) await injectIntoExistingTabs();   // onInstalled does it itself
+  } catch (_) {}
+})();
+
+chrome.runtime.onInstalled.addListener(async (details) => {
+  installEvent = details || {};
   try {
     chrome.runtime.setUninstallURL(`https://eumennn.github.io/Klips/?uninstalled=1&v=${chrome.runtime.getManifest().version}`);
   } catch (e) {}

@@ -7,6 +7,7 @@ on:
   push:
     paths:
       - docs/install.ps1
+      - installer.py
       - tools/test_open_extensions.ps1
       - .github/workflows/install-test.yml
 
@@ -16,10 +17,19 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: Chrome and Edge open their extensions page
+      - name: Install Opera and Opera GX
+        shell: powershell
+        continue-on-error: true
+        run: choco install opera opera-gx -y --no-progress --ignore-checksums
+      - name: The browsers open their extensions page
         shell: powershell
         run: ./tools/test_open_extensions.ps1
+      - if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: shots
+          path: shots
