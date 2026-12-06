@@ -1,9 +1,11 @@
 name: Build and Release KLIPS Installers
 
-# Fast releases: the GitHub release is published as soon as the Windows build passes (~2 min).
-# Each macOS build attaches its own files to that release when it finishes, so a slow or
-# unavailable Apple-silicon runner never delays the release. install.sh falls back to the
-# Intel build (Rosetta) until the arm64 package is attached.
+# Complete releases: the Windows and macOS builds only leave their files as artifacts; the
+# "publish" job creates the GitHub release once, with every file at the same moment. Before,
+# the first build to finish published the release and the install line got a 404 for the
+# Windows zip until that build was done. If one macOS build fails, the release still goes out
+# with the files that exist (install.sh falls back to the Intel build). The Firefox add-on is
+# attached after publishing.
 
 on:
   push:
@@ -268,32 +270,25 @@ jobs:
             "$h  $($_.Name)"
           }
 
-      - name: Publish release with the Windows installer
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+      - name: Keep the Windows files for the publish job
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          files: |
+          name: windows-installer
+          if-no-files-found: error
+          path: |
             dist_release/*.exe
             dist_release/KLIPS-Windows-x64.zip
             dist_release/KLIPS-Portable-Windows-x64.zip
             dist_release/*.sha256
             helper-hash.txt
-          generate_release_notes: true
-
-      - name: Upload Windows artifact (manual runs)
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        with:
-          name: windows-installer
-          path: |
-            dist_release/*.exe
-            dist_release/KLIPS-Windows-x64.zip
 
   # Firefox (and forks: Zen, LibreWolf, Waterfox, Floorp) only install add-ons signed by Mozilla.
   # With the AMO_JWT_ISSUER / AMO_JWT_SECRET secrets (free AMO API keys) the add-on is signed as
   # "unlisted" (self-distributed) and attached as KLIPS-Firefox.xpi + firefox-updates.json, which
   # the manifest's update_url points at so installed copies update themselves.
   firefox:
+    needs: publish
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
     runs-on: ubuntu-latest
     env:
       SIGN_FIREFOX: ${{ secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}
@@ -426,20 +421,41 @@ jobs:
           cd dist_release
           for f in *.dmg *.tar.gz; do shasum -a 256 "$f" > "$f.sha256"; cat "$f.sha256"; done
 
-      - name: Attach macOS files to the release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+      - name: Keep the macOS files for the publish job
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          files: |
+          name: macos-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
             dist_release/*.dmg
             dist_release/*.tar.gz
             dist_release/*.sha256
 
-      - name: Upload macOS artifacts (manual runs)
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+  # One release, every file at once (see the note at the top)
+  publish:
+    needs: [windows, macos]
+    # macOS is fail-fast: false, so one failed arch must not hold back the release
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect the build files
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
-          name: macos-${{ matrix.arch }}
-          path: |
-            dist_release/*.dmg
-            dist_release/*.tar.gz
+          path: release-files
+          merge-multiple: true
+
+      - name: List the files
+        run: find release-files -type f | sort
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        with:
+          files: |
+            release-files/**/*.exe
+            release-files/**/*.zip
+            release-files/**/*.dmg
+            release-files/**/*.tar.gz
+            release-files/**/*.sha256
+            release-files/**/helper-hash.txt
+          fail_on_unmatched_files: false
+          generate_release_notes: true

@@ -507,6 +507,24 @@
     *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
     .rv { opacity: 1; transform: none; }
   }
+  /* KLIPS menu + Trim clip demo (vertical videos) */
+  .km-demo { flex-wrap: wrap; gap: 22px; }
+  .km-menu { width: 200px; padding: 6px; border-radius: 14px; background: rgba(16,16,18,0.97); border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 18px 48px rgba(0,0,0,0.55); font-size: 13px; color: #f5f5f7; text-align: left; }
+  .km-item, .km-q { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; }
+  .km-item { font-weight: 600; }
+  .km-item.hl { background: rgba(255,255,255,0.09); }
+  .km-q { padding-left: 36px; justify-content: space-between; }
+  .km-q.on { color: #e8b8d8; font-weight: 650; }
+  .km-title { padding: 6px 10px 3px; font-size: 11px; font-weight: 600; color: rgba(245,245,247,0.55); }
+  .km-sep { height: 1px; margin: 4px 6px; background: rgba(255,255,255,0.1); }
+  .km-off { color: #ff8a8a; }
+  .km-trim { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px; border-radius: 16px; background: rgba(16,16,18,0.92); border: 1px solid rgba(255,255,255,0.1); }
+  .km-trim .phone { width: clamp(110px, 14vw, 140px); }
+  .km-bar { position: relative; width: 100%; height: 22px; border-radius: 7px; background: rgba(255,255,255,0.06); }
+  .km-bar i { position: absolute; top: 0; bottom: 0; left: 28%; width: 38%; border-radius: 6px; background: rgba(156,63,130,0.3); box-shadow: inset 0 0 0 1px rgba(208,123,181,0.6); }
+  .km-bar i::before, .km-bar i::after { content: ""; position: absolute; top: 50%; width: 8px; height: 18px; margin-top: -9px; border-radius: 4px; background: #2a1430; border: 2px solid #d07bb5; box-sizing: border-box; }
+  .km-bar i::before { left: -4px; } .km-bar i::after { right: -4px; }
+  .km-go { font-size: 12px; font-weight: 700; color: #111; background: #f5f5f7; border-radius: 9px; padding: 6px 12px; }
 </style>
 </head>
 <body>
@@ -538,7 +556,7 @@
 <header class="hero" id="top">
   <div class="glow" aria-hidden="true"></div>
   <div class="wrap hero-inner">
-    <span class="badge"><b>NEW</b><span>v<span class="js-version">2.1.6</span><span class="long"> · Stories, LinkedIn &amp; Reddit</span></span></span>
+    <span class="badge"><b>NEW</b><span>v<span class="js-version">2.1.6</span><span class="long"> · Trim Shorts, Reels &amp; TikToks</span></span></span>
     <h1 class="h1">Copy videos.<br>Not links.</h1>
     <p class="lede">KLIPS turns any TikTok, Instagram Reel or Story, YouTube Short, X, Reddit or LinkedIn video into a real file on your clipboard — paste it straight into Discord or WhatsApp with <span class="k js-paste">Ctrl+V</span>.</p>
     <p class="small hero-vs" style="margin-top:12px; font-size:15px;">The Share button sends a link. <b style="color:#fff;">KLIPS sends the video.</b></p>
@@ -733,7 +751,7 @@
   <div class="wrap">
     <div class="split-head rv">
       <div><span class="eyebrow">Long videos</span><h2 class="h2" id="s5">A clip in seconds, not minutes.</h2></div>
-      <p class="lede">This is the same trimmer KLIPS opens on YouTube. Drag on the timeline, type a time, use a preset — then copy.</p>
+      <p class="lede">This is the same trimmer KLIPS opens on YouTube. Drag on the timeline, type a time, use a preset — then copy. On Shorts, Reels and TikTok, right-click the Klip button.</p>
     </div>
     <div class="stack">
       <article class="card rv">
@@ -764,6 +782,28 @@
         </div>
         <div class="card-pad card-text">
           <h3 class="h3">15s, 30s, 60s or your own range. <span class="dim">“Now” snaps to the playhead; ranges up to 10 minutes. On live streams: the last 15 s to 2 min.</span></h3>
+        </div>
+      </article>
+
+      <article class="card split rv">
+        <div class="visual vis-bg-warm"><div class="vis-center km-demo" aria-hidden="true">
+          <div class="km-menu">
+            <div class="km-item hl"><svg width="14" height="14"><use href="#g-klips"/></svg>Trim clip…</div>
+            <div class="km-sep"></div>
+            <div class="km-title">Video quality</div>
+            <div class="km-q">Original</div><div class="km-q">1080p</div><div class="km-q on">720p <span>✓</span></div><div class="km-q">480p</div><div class="km-q">360p</div>
+            <div class="km-sep"></div>
+            <div class="km-item km-off"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>Turn KLIPS off</div>
+          </div>
+          <div class="km-trim">
+            <div class="phone"></div>
+            <div class="km-bar"><i></i></div>
+            <span class="km-go">Copy clip</span>
+          </div>
+        </div></div>
+        <div class="card-text">
+          <h3 class="h3">Just the part you want. <span class="dim">Right-click (or long-press) the Klip button on a Short, Reel, TikTok or X video and choose Trim clip.</span></h3>
+          <p>The video opens in the middle of the page with a bar under it. Drag the two handles, press Copy clip, and only those seconds land on your clipboard. The same menu sets the video quality and can turn KLIPS off.</p>
         </div>
       </article>
 
