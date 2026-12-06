@@ -228,6 +228,52 @@
   }
   if ($healthy) { Ok "KLIPS service is running" } else { Write-Host "! The service hasn't answered yet (first start can take ~20 s)." -ForegroundColor Yellow }
 
+  # Browsers ignore their own internal addresses (chrome://extensions) when another program passes
+  # them: they show an empty tab instead. So: open an empty window, write the address into THAT
+  # window's address bar through Windows' accessibility interface and press Enter there. Only
+  # the new blank window is touched. Turning on Developer mode and adding the extension
+  # stay the user's own steps. Returns $true when the page is open.
+  function Open-ExtensionsPage($exe, $url) {
+    try {
+      Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop
+      if (-not ("KlipsWin" -as [type])) {
+        Add-Type -Namespace "" -Name KlipsWin -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'
+      }
+      $procName = [IO.Path]::GetFileNameWithoutExtension($exe)
+      $root = [Windows.Automation.AutomationElement]::RootElement
+      $isBrowser = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), "Chrome_WidgetWin_1"
+      $isEdit = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Edit)
+      $list = { @($root.FindAll("Children", $isBrowser) | Where-Object { try { (Get-Process -Id $_.Current.ProcessId).ProcessName -eq $procName } catch { $false } }) }
+      $known = @(& $list | ForEach-Object { $_.Current.NativeWindowHandle })
+      Start-Process $exe -ArgumentList "--new-window", "about:blank"
+
+      $win = $null; $bar = $null
+      $until = (Get-Date).AddSeconds(25)
+      while (-not $bar -and (Get-Date) -lt $until) {
+        Start-Sleep -Milliseconds 300
+        if (-not $win) { $win = & $list | Where-Object { $known -notcontains $_.Current.NativeWindowHandle -and $_.Current.Name -like "about:blank*" } | Select-Object -First 1 }
+        if ($win) { $bar = $win.FindFirst("Descendants", $isEdit) }
+      }
+      if (-not $bar) { return $false }
+      $title = $win.Current.Name
+      $hwnd = [IntPtr]$win.Current.NativeWindowHandle
+      $value = $bar.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+      for ($try = 0; $try -lt 5; $try++) {
+        $bar.SetFocus()
+        $value.SetValue($url)
+        Start-Sleep -Milliseconds 250
+        if ($value.Current.Value.TrimEnd("/") -ne $url) { continue }     # the user was typing: write it again
+        [KlipsWin]::PostMessage($hwnd, 0x100, [IntPtr]13, [IntPtr]0x1C0001) | Out-Null     # Enter, to this window only
+        [KlipsWin]::PostMessage($hwnd, 0x101, [IntPtr]13, [IntPtr]0xC01C0001L) | Out-Null
+        for ($i = 0; $i -lt 10; $i++) {
+          Start-Sleep -Milliseconds 300
+          if ($win.Current.Name -ne $title) { return $true }     # about:blank became the page's title
+        }
+      }
+    } catch {}
+    return $false
+  }
+
   # 4. Open the browser's extensions page (or the signed add-on for Firefox-based browsers)
   if ($env:CI) { Ok "Installed (CI)"; return }
   $browserExe = $null; $progId = ""
@@ -256,12 +302,17 @@
     else { Write-Host "  Nothing happened? Download $XpiUrl and drag it onto the browser window." -ForegroundColor DarkGray }
   } else {
     $url = "chrome://extensions"
-    if ($schemes.ContainsKey($name)) { $url = $schemes[$name]; try { Start-Process $browserExe $url } catch {} }
+    $opened = $false
+    if ($schemes.ContainsKey($name)) {
+      $url = $schemes[$name]
+      Step "Opening your browser's extensions page"
+      $opened = Open-ExtensionsPage $browserExe $url
+    }
     if ($wasInstalled) {
       # Update: the extension is already loaded from this folder; the browser only has to reload it
       Set-Clipboard -Value $url -ErrorAction SilentlyContinue
       Write-Host "KLIPS is updated." -ForegroundColor Green -NoNewline; Write-Host " Last step:"
-      Write-Host "  On " -NoNewline; Write-Host $url -ForegroundColor White -NoNewline; Write-Host " (opened for you; address copied) click " -NoNewline
+      Write-Host "  On " -NoNewline; Write-Host $url -ForegroundColor White -NoNewline; Write-Host $(if ($opened) { " (opened for you) click " } else { " (address copied: paste it into the address bar) click " }) -NoNewline
       Write-Host "Reload (circular arrow)" -ForegroundColor White -NoNewline; Write-Host " on the KLIPS card."
       Write-Host "  Then refresh the tabs you use KLIPS on (F5)." -ForegroundColor DarkGray
       Write-Host "  No KLIPS card there? Turn on Developer mode and drag this folder onto the page: $ExtDir" -ForegroundColor DarkGray
@@ -272,7 +323,9 @@
       # extension folder itself opened it and the dialog picked the wrong folder.
       Set-Clipboard -Value $AppDir -ErrorAction SilentlyContinue
       Write-Host "KLIPS is installed." -ForegroundColor Green -NoNewline; Write-Host " Last step - add the extension:"
-      Write-Host "  1. Open " -NoNewline; Write-Host $url -ForegroundColor White -NoNewline; Write-Host " (opened for you if possible)"
+      Write-Host "  1. " -NoNewline
+      if ($opened) { Write-Host "Your browser's extensions page is open" -NoNewline; Write-Host " ($url)" -ForegroundColor DarkGray }
+      else { Write-Host "Type this into your browser's address bar: " -NoNewline; Write-Host $url -ForegroundColor White }
       Write-Host "  2. Turn on " -NoNewline; Write-Host "Developer mode" -ForegroundColor White -NoNewline; Write-Host " (top right)"
       Write-Host "  3. Drag the selected " -NoNewline; Write-Host "extension" -ForegroundColor White -NoNewline; Write-Host " folder from the File Explorer window onto that page"
       Write-Host "     Or: Load unpacked > paste (Ctrl+V) into the address bar > Enter > select " -NoNewline -ForegroundColor DarkGray

@@ -199,6 +199,52 @@ def open_path_native(path):
         pass
 
 
+# Same function as in docs/install.ps1 (see the explanation there): browsers ignore chrome://extensions
+# when another program passes it, so the address is written into a new blank window's address bar.
+OPEN_EXTENSIONS_PS = r'''
+function Open-ExtensionsPage($exe, $url) {
+  try {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop
+    if (-not ("KlipsWin" -as [type])) {
+      Add-Type -Namespace "" -Name KlipsWin -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'
+    }
+    $procName = [IO.Path]::GetFileNameWithoutExtension($exe)
+    $root = [Windows.Automation.AutomationElement]::RootElement
+    $isBrowser = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), "Chrome_WidgetWin_1"
+    $isEdit = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Edit)
+    $list = { @($root.FindAll("Children", $isBrowser) | Where-Object { try { (Get-Process -Id $_.Current.ProcessId).ProcessName -eq $procName } catch { $false } }) }
+    $known = @(& $list | ForEach-Object { $_.Current.NativeWindowHandle })
+    Start-Process $exe -ArgumentList "--new-window", "about:blank"
+
+    $win = $null; $bar = $null
+    $until = (Get-Date).AddSeconds(25)
+    while (-not $bar -and (Get-Date) -lt $until) {
+      Start-Sleep -Milliseconds 300
+      if (-not $win) { $win = & $list | Where-Object { $known -notcontains $_.Current.NativeWindowHandle -and $_.Current.Name -like "about:blank*" } | Select-Object -First 1 }
+      if ($win) { $bar = $win.FindFirst("Descendants", $isEdit) }
+    }
+    if (-not $bar) { return $false }
+    $title = $win.Current.Name
+    $hwnd = [IntPtr]$win.Current.NativeWindowHandle
+    $value = $bar.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+    for ($try = 0; $try -lt 5; $try++) {
+      $bar.SetFocus()
+      $value.SetValue($url)
+      Start-Sleep -Milliseconds 250
+      if ($value.Current.Value.TrimEnd("/") -ne $url) { continue }     # the user was typing: write it again
+      [KlipsWin]::PostMessage($hwnd, 0x100, [IntPtr]13, [IntPtr]0x1C0001) | Out-Null     # Enter, to this window only
+      [KlipsWin]::PostMessage($hwnd, 0x101, [IntPtr]13, [IntPtr]0xC01C0001L) | Out-Null
+      for ($i = 0; $i -lt 10; $i++) {
+        Start-Sleep -Milliseconds 300
+        if ($win.Current.Name -ne $title) { return $true }     # about:blank became the page's title
+      }
+    }
+  } catch {}
+  return $false
+}
+'''
+
+
 def open_chromium_extensions():
     """Open the user's Chromium browser on its extensions page. Returns (url, browser_name)."""
     if IS_WINDOWS:
@@ -229,9 +275,8 @@ def open_chromium_extensions():
             return cmd_str.split()[0]
 
         def _launch(exe, url):
-            # Passing the URL makes Chromium browsers open the extensions page directly
-            # (in a new tab of an already running instance). It is also copied to the clipboard.
-            subprocess.Popen([exe, url])
+            call = "\nOpen-ExtensionsPage '%s' '%s' | Out-Null" % (exe.replace("'", "''"), url)
+            subprocess.Popen(["powershell", "-NoProfile", "-Command", OPEN_EXTENSIONS_PS + call], **_SUBPROCESS_FLAGS)
 
         pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
         pf86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")

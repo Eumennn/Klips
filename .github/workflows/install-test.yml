@@ -1,0 +1,25 @@
+name: Extensions page test
+
+# The one-line installer opens the browser's extensions page (docs/install.ps1). Publishes nothing.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - docs/install.ps1
+      - tools/test_open_extensions.ps1
+      - .github/workflows/install-test.yml
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Chrome and Edge open their extensions page
+        shell: powershell
+        run: ./tools/test_open_extensions.ps1
