@@ -277,16 +277,27 @@
   /* ---------- Pricing (free) ---------- */
   .pricing { overflow: hidden; padding-bottom: clamp(40px, 8vw, 90px); }
   .pricing .glow { top: 160px; }
-  .price-card { position: relative; z-index: 2; width: min(380px, 100%); margin: 0 auto; border-radius: 34px; padding: 22px; background: rgba(18,18,20,0.88); border: 1px solid var(--line-2); backdrop-filter: blur(24px); box-shadow: 0 40px 100px rgba(0,0,0,0.7); display: flex; flex-direction: column; gap: 16px; }
+  .price-card { position: relative; z-index: 2; width: min(480px, 100%); margin: 0 auto; border-radius: 34px; padding: 24px; background: rgba(18,18,20,0.88); border: 1px solid var(--line-2); backdrop-filter: blur(24px); box-shadow: 0 40px 100px rgba(0,0,0,0.7); display: flex; flex-direction: column; gap: 20px; }
   .price-top { display: flex; align-items: center; gap: 10px; font-weight: 700; }
-  .price { font: 700 46px/1 var(--display); letter-spacing: -0.04em; }
-  .price small { font: 500 14px var(--text); color: var(--ink-3); letter-spacing: 0; margin-left: 6px; }
-  .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; font-size: 14px; color: var(--ink-2); }
-  .checks li { display: flex; gap: 9px; align-items: flex-start; }
-  .checks li::before { content: ""; flex-shrink: 0; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; background: rgba(50,213,131,0.18) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2332d583' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/10px no-repeat; }
-  .price-card .btn { width: 100%; }
-  .price-note { font-size: 12px; color: var(--ink-3); text-align: center; line-height: 1.5; }
-  .support-card { position: relative; z-index: 2; width: min(380px, 100%); margin: 16px auto 0; padding: 14px 14px 14px 16px; border-radius: 22px; background: rgba(18,18,20,0.88); border: 1px solid var(--line-2); backdrop-filter: blur(24px); display: flex; align-items: center; gap: 12px; text-align: left; }
+  .steps { list-style: none; counter-reset: step; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 22px; }
+  .steps li { counter-increment: step; position: relative; padding-left: 42px; min-height: 28px; display: flex; flex-direction: column; gap: 4px; }
+  .steps li::before { content: counter(step); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font: 700 13px var(--text); color: var(--ink); background: rgba(255,255,255,0.08); }
+  .steps b { font-size: 15.5px; color: var(--ink); }
+  .steps span { font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+  .steps .cmd-box { margin-top: 8px; }
+  .steps[hidden], .more-ways [hidden] { display: none; }
+  .more-ways { border-top: 1px solid var(--line-2); padding-top: 16px; font-size: 14px; }
+  .more-ways summary { cursor: pointer; color: var(--ink-2); list-style: none; display: flex; justify-content: space-between; align-items: center; }
+  .more-ways summary::-webkit-details-marker { display: none; }
+  .more-ways summary::after { content: "+"; font-size: 18px; line-height: 1; color: var(--ink-3); }
+  .more-ways[open] summary::after { content: "–"; }
+  .more-ways summary:hover { color: var(--ink); }
+  .more-ways ul { list-style: none; margin: 0; padding: 0; }
+  .more-ways[open] summary { margin-bottom: 8px; }
+  .more-ways li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; }
+  .more-ways li a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 3px; }
+  .more-ways li span { color: var(--ink-3); font-size: 13px; text-align: right; }
+  .support-card { position: relative; z-index: 2; width: min(480px, 100%); margin: 16px auto 0; padding: 14px 14px 14px 16px; border-radius: 22px; background: rgba(18,18,20,0.88); border: 1px solid var(--line-2); backdrop-filter: blur(24px); display: flex; align-items: center; gap: 12px; text-align: left; }
   .support-card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; background: linear-gradient(135deg, rgba(255,140,60,0.55), rgba(109,31,126,0.35) 45%, rgba(255,255,255,0.06) 75%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
   .support-card .app-icon { width: 38px; height: 38px; border-radius: 11px; }
   .support-card .app-icon svg { color: #fff; }
@@ -455,15 +466,10 @@
   .shake { animation: shake .3s ease; }
   @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
-  /* macOS one-line install */
-  .mac-cmd[hidden], #dl-btn[hidden], #dl-note[hidden] { display: none !important; }
-  .mac-cmd { display: flex; flex-direction: column; gap: 10px; }
-  .mac-step { font-size: 14px; color: var(--ink-2); }
-  .mac-step b { color: var(--ink); }
+  /* One-line install */
   .cmd-box { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 14px; background: #050505; border: 1px solid var(--line-2); }
   .cmd-box code { flex: 1; min-width: 0; font: 600 12px/1.45 var(--mono); color: var(--rose); word-break: break-all; user-select: all; }
   .price-card .cmd-box .btn { flex: none; width: auto; min-width: 64px; }
-  .mac-cmd a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
   .faq .k { white-space: normal; word-break: break-all; }
 
   /* Global toast — the same capsule the extension shows */
@@ -887,43 +893,48 @@
       <p class="lede">No clip caps, no watermarks, no account. Open source on GitHub.</p>
     </div>
     <div class="price-card rv">
-      <div class="price-top"><span class="app-icon" style="width:30px;height:30px;border-radius:8px;"><svg width="15" height="15" style="color:#fff"><use href="#g-klips"/></svg></span>KLIPS <span class="small" style="margin-left:auto;">v<span class="js-version">2.1.6</span></span></div>
+      <div class="price-top"><span class="app-icon" style="width:30px;height:30px;border-radius:8px;"><svg width="15" height="15" style="color:#fff"><use href="#g-klips"/></svg></span>Install KLIPS <span class="small" style="margin-left:auto;">v<span class="js-version">2.1.52</span></span></div>
       <div class="seg" role="group" aria-label="Choose your system">
         <button type="button" data-os="win" aria-pressed="true">Windows</button>
         <button type="button" data-os="mac" aria-pressed="false">macOS</button>
       </div>
-      <div class="price">$0 <small>forever</small></div>
-      <ul class="checks">
-        <li>Unlimited clips, no watermark</li>
-        <li>YouTube, Shorts, TikTok, Reels &amp; X</li>
-        <li>MP4 video or MP3 audio</li>
-        <li>Long-video range picker (up to 10 min)</li>
-        <li>Runs locally — no account, no tracking</li>
-      </ul>
-      <div class="mac-cmd" id="win-cmd">
-        <p class="mac-step"><b>1.</b> Open <b>Terminal</b> <span class="small">(Start → “Terminal”)</span></p>
-        <p class="mac-step"><b>2.</b> Paste this and press Enter:</p>
-        <div class="cmd-box"><code id="win-cmd-text">powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"</code><button type="button" class="btn btn-white btn-sm" data-copy="#win-cmd-text">Copy</button></div>
-        <p class="price-note"><a href="https://github.com/Eumennn/Klips/blob/main/docs/install.ps1" rel="noopener">Read the script</a> · <a href="#faq-sac">Blocked by Smart App Control?</a> · <a id="dl-exe" href="https://github.com/Eumennn/Klips/releases/latest" rel="noopener">Setup app (.exe)</a> · <a id="dl-portable-win" href="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Portable-Windows-x64.zip" rel="noopener">Portable (.zip)</a></p>
-      </div>
-      <a id="dl-btn" href="https://github.com/Eumennn/Klips/releases/latest" class="btn btn-dark" rel="noopener" hidden><svg width="16" height="16"><use href="#g-dl"/></svg><span id="dl-label">Download for Windows</span></a>
-      <p class="price-note" id="dl-note" hidden></p>
-      <div class="mac-cmd" id="mac-cmd" hidden>
-        <p class="mac-step"><b>1.</b> Open <b>Terminal</b> <span class="small">(⌘ Space → “Terminal”)</span></p>
-        <p class="mac-step"><b>2.</b> Paste this and press Return:</p>
-        <div class="cmd-box"><code id="mac-cmd-text">curl -fsSL https://eumennn.github.io/Klips/install.sh | bash</code><button type="button" class="btn btn-white btn-sm" id="mac-cmd-copy" data-copy="#mac-cmd-text">Copy</button></div>
-        <p class="price-note">Works on Apple silicon &amp; Intel, macOS 12+. No files to unzip, no security prompts — it installs KLIPS, starts it at login and opens your extensions page.</p>
-        <p class="price-note">Prefer an app? <a id="dl-mac-arm" href="https://github.com/Eumennn/Klips/releases/latest">Apple silicon .dmg</a> · <a id="dl-mac-intel" href="https://github.com/Eumennn/Klips/releases/latest">Intel .dmg</a></p>
-        <p class="price-note">Portable, no install: <a id="dl-portable-mac-arm" href="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Portable-macOS-arm64.tar.gz" rel="noopener">Apple silicon</a> · <a id="dl-portable-mac-intel" href="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Portable-macOS-x86_64.tar.gz" rel="noopener">Intel</a> <a href="#faq-portable">(how?)</a></p>
-      </div>
+      <ol class="steps" data-for="win">
+        <li><b>Open Terminal</b><span>Press Start and type “Terminal”.</span></li>
+        <li><b>Paste this and press Enter</b>
+          <div class="cmd-box"><code id="win-cmd-text">powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"</code><button type="button" class="btn btn-white btn-sm" data-copy="#win-cmd-text">Copy</button></div></li>
+        <li><b>Add it to your browser</b><span class="js-step3">Your extensions page opens by itself. Turn on Developer mode and drag in the folder it shows you.</span></li>
+      </ol>
+      <ol class="steps" data-for="mac" hidden>
+        <li><b>Open Terminal</b><span>Press ⌘ Space and type “Terminal”.</span></li>
+        <li><b>Paste this and press Return</b>
+          <div class="cmd-box"><code id="mac-cmd-text">curl -fsSL https://eumennn.github.io/Klips/install.sh | bash</code><button type="button" class="btn btn-white btn-sm" data-copy="#mac-cmd-text">Copy</button></div></li>
+        <li><b>Add it to your browser</b><span class="js-step3">Terminal shows this last step: load the KLIPS folder on your extensions page.</span></li>
+      </ol>
+      <details class="more-ways">
+        <summary>Other downloads and help</summary>
+        <ul data-for="win">
+          <li><a id="dl-exe" href="https://github.com/Eumennn/Klips/releases/latest" rel="noopener">Setup app</a><span id="dl-exe-size">.exe</span></li>
+          <li><a id="dl-portable-win" href="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Portable-Windows-x64.zip" rel="noopener">Portable version</a><span>.zip, no install</span></li>
+        </ul>
+        <ul data-for="mac" hidden>
+          <li><a id="dl-mac-arm" href="https://github.com/Eumennn/Klips/releases/latest">Setup app, Apple silicon</a><span>.dmg</span></li>
+          <li><a id="dl-mac-intel" href="https://github.com/Eumennn/Klips/releases/latest">Setup app, Intel</a><span>.dmg</span></li>
+          <li><a href="#faq-portable">Portable version</a><span>no install</span></li>
+        </ul>
+        <ul>
+          <li id="dl-firefox-row" hidden><a id="dl-firefox" href="#">Firefox add-on</a><span>Firefox, Zen, LibreWolf</span></li>
+          <li data-for="win"><a href="#faq-sac">Blocked by Smart App Control?</a></li>
+          <li data-for="win"><a href="https://github.com/Eumennn/Klips/blob/main/docs/install.ps1" rel="noopener">Read the install script</a></li>
+          <li data-for="mac" hidden><a href="https://github.com/Eumennn/Klips/blob/main/docs/install.sh" rel="noopener">Read the install script</a></li>
+          <li><a href="https://github.com/Eumennn/Klips/releases" rel="noopener">All releases</a></li>
+        </ul>
+      </details>
     </div>
-    <p class="center small" id="dl-firefox-row" hidden style="margin-top:16px; position:relative; z-index:2;">Firefox, Zen or LibreWolf? <a id="dl-firefox" href="#" style="text-decoration:underline; text-underline-offset:3px;">Install the Firefox add-on</a> — the desktop service above is still needed. If it says the add-on is corrupt, save the file and drag it onto the browser window. Trim clip and the right-click menu are waiting for Mozilla's review and will reach Firefox after that.</p>
     <div class="support-card rv" data-donate hidden>
       <span class="app-icon" aria-hidden="true"><svg width="17" height="17"><use href="#g-heart"/></svg></span>
       <div><b>Keep KLIPS free</b><span class="s">Community-built and open source. Tips cover code signing and hosting.</span></div>
       <a class="btn btn-white btn-sm" data-donate-link href="#" target="_blank" rel="noopener"><svg width="13" height="13" aria-hidden="true"><use href="#g-heart"/></svg>Support</a>
     </div>
-    <p class="center small" style="margin-top:18px; position:relative; z-index:2;"><a href="https://github.com/Eumennn/Klips/releases" rel="noopener" style="text-decoration:underline; text-underline-offset:3px;">All releases &amp; changelog</a></p>
   </div>
 </section>
 
@@ -935,7 +946,7 @@
       <details><summary>Is KLIPS really free?</summary><div class="ans"><p>Yes. No clip limits, no watermarks, no subscription and no account. The extension and the desktop service are open source on <a href="https://github.com/Eumennn/Klips" rel="noopener">GitHub</a>.</p></div></details>
       <details><summary>Which sites and browsers are supported?</summary><div class="ans"><p><b>Sites:</b> YouTube (Shorts and regular videos), TikTok, Instagram (Reels, posts and Stories) and X — plus Reddit, Facebook, Threads, Bluesky, Tumblr, Pinterest, Twitch, Kick, Vimeo, Dailymotion, Streamable, 9GAG and LinkedIn (a KLIPS button appears on the video). Sites that only show video to logged-in users work when you are logged in there.</p><p><b>Browsers:</b> Chrome, Brave, Edge, Opera, Vivaldi and Arc, plus Firefox, Zen, LibreWolf and Waterfox (one-click signed add-on). Safari isn’t supported yet.</p></div></details>
       <details><summary>Why is there a desktop app as well as an extension?</summary><div class="ans"><p>Browsers can’t put a video <i>file</i> on your clipboard or convert video. The small KLIPS service does that on your computer and only listens on your own machine (127.0.0.1).</p></div></details>
-      <details><summary>How do I add the browser extension?</summary><div class="ans"><ol><li>The install command opens your browser’s extensions page and a File Explorer / Finder window with the <b>extension</b> folder selected.</li><li>Turn on <b>Developer mode</b> (top right).</li><li>Drag the <b>extension</b> folder onto the page. Already added? Click <b>Reload</b> on the KLIPS card instead. Refresh open video tabs.</li></ol><p><b>Firefox / Zen:</b> the add-on is signed by Mozilla — open the link the installer shows and click <b>Add</b>.</p></div></details>
+      <details><summary>How do I add the browser extension?</summary><div class="ans"><ol><li>The install command opens your browser’s extensions page and a File Explorer / Finder window with the <b>extension</b> folder selected.</li><li>Turn on <b>Developer mode</b> (top right).</li><li>Drag the <b>extension</b> folder onto the page. Already added? Click <b>Reload</b> on the KLIPS card instead. Refresh open video tabs.</li></ol><p><b>Firefox / Zen:</b> the add-on is signed by Mozilla — open the link the installer shows and click <b>Add</b>. The desktop service is needed there too. If the browser says the add-on is corrupt, save the file and drag it onto the browser window.</p></div></details>
       <details id="faq-sac"><summary>Windows says “Smart App Control blocked” KLIPS (WinError 4551).</summary><div class="ans"><p><b>Smart App Control</b> is a Windows 11 feature that blocks every app without a code-signing certificate. KLIPS isn’t code-signed yet. Signed builds are on the way and will fix this for everyone. There is no “run anyway” option, and KLIPS won’t try to get around it.</p><p>Until then, if you want to use KLIPS: <b>Windows Security → App &amp; browser control → Smart App Control settings → Off</b>, then run the install command again. On some Windows versions Smart App Control can’t be turned back on without resetting Windows, so decide for yourself. Most PCs have it off already.</p></div></details>
       <details id="faq-smartscreen"><summary>Windows says “Windows protected your PC”.</summary><div class="ans"><p>SmartScreen warns about apps without a paid code-signing certificate — common for free open-source tools. Click <b>More info → Run anyway</b>.</p></div></details>
       <details id="faq-gatekeeper"><summary>How do I install on a Mac? / macOS says the app can’t be opened.</summary><div class="ans"><p>The easiest way avoids macOS security prompts entirely: open <b>Terminal</b> and paste</p><p><span class="k">curl -fsSL https://eumennn.github.io/Klips/install.sh | bash</span></p><p>It picks the right build for Apple silicon or Intel, installs KLIPS, starts it at login and opens your extensions page — nothing to unzip.</p><p>Using <b>KLIPS Setup</b> from the .dmg instead? If macOS blocks it, right-click it and choose <b>Open</b>, or go to <b>System Settings → Privacy &amp; Security → Open Anyway</b>.</p></div></details>
@@ -1068,7 +1079,7 @@
   }
   // Named events: install command copied, downloads, OS switch, hero button, support link
   document.addEventListener("click", function (e) {
-    var el = e.target && e.target.closest && e.target.closest("[data-copy], [data-os], .js-hero-dl, #dl-btn, #dl-exe, #dl-mac-arm, #dl-mac-intel, #dl-firefox, [id^='dl-portable'], [data-donate-link]");
+    var el = e.target && e.target.closest && e.target.closest("[data-copy], [data-os], .js-hero-dl, #dl-exe, #dl-mac-arm, #dl-mac-intel, #dl-firefox, [id^='dl-portable'], [data-donate-link]");
     if (!el) return;
     if (el.hasAttribute("data-copy")) track("install_command_copied", { command: el.getAttribute("data-copy") });
     else if (el.hasAttribute("data-os")) track("os_selected", { os: el.getAttribute("data-os") });
@@ -1095,18 +1106,12 @@
 
   /* Downloads: OS toggle + latest GitHub release */
   var assets = { win: null, macArm: null, macIntel: null }, tag = null, os = isMac ? "mac" : "win";
-  var dlBtn = $("#dl-btn"), dlLabel = $("#dl-label"), dlNote = $("#dl-note"), heroLink = $(".js-hero-dl"), macCmd = $("#mac-cmd");
-  function mb(b) { return b ? " · " + Math.round(b / 1048576) + " MB" : ""; }
   function renderOS() {
     $$("[data-os]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-os") === os)); });
-    var mac = os === "mac";
-    // macOS: the one-line Terminal install is the primary path (no Gatekeeper, nothing to unzip)
-    // Windows: the one-line install is the only big path; the setup .exe is a small link under it
-    dlBtn.hidden = true; dlNote.hidden = true; macCmd.hidden = !mac; $("#win-cmd").hidden = mac;
+    // The one-line install is the main path on both systems; setup apps and the rest are in the fold below it
+    $$("[data-for]").forEach(function (el) { el.hidden = el.getAttribute("data-for") !== os; });
     var a = assets.win;
-    dlBtn.href = a ? a.browser_download_url : "https://github.com/" + REPO + "/releases/latest";
-    $("#dl-exe").href = dlBtn.href;
-    $("#dl-exe").textContent = "Setup app (.exe" + (a && a.size ? ", " + Math.round(a.size / 1048576) + " MB" : "") + ")";
+    if (a) { $("#dl-exe").href = a.browser_download_url; $("#dl-exe-size").textContent = ".exe" + (a.size ? ", " + Math.round(a.size / 1048576) + " MB" : ""); }
     if (assets.macArm) $("#dl-mac-arm").href = assets.macArm.browser_download_url;
     if (assets.macIntel) $("#dl-mac-intel").href = assets.macIntel.browser_download_url;
   }
@@ -1120,6 +1125,8 @@
   $$("[data-os]").forEach(function (b) { b.addEventListener("click", function () { os = b.getAttribute("data-os"); renderOS(); }); });
   $(".js-hero-label").textContent = isMobile ? "Get KLIPS for your computer" : (isMac ? "Install on macOS — free" : "Install on Windows — free");
   renderOS();
+  // Firefox-based browsers get the signed add-on: no Developer mode, no folder
+  if (/firefox/i.test(navigator.userAgent)) $$(".js-step3").forEach(function (el) { el.textContent = "The KLIPS add-on opens by itself. Click Add when your browser asks."; });
   fetch("https://api.github.com/repos/" + REPO + "/releases/latest")
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (rel) {
