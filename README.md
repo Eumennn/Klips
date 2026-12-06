@@ -66,6 +66,10 @@ Open `chrome://extensions` (or `brave://` / `edge://`), turn on **Developer mode
 
 Firefox, Zen or LibreWolf: use **Install the Firefox add-on** on the [website](https://eumennn.github.io/Klips/#pricing). The desktop helper above is still needed. The Firefox add-on is an older version for now: **Trim clip** and the right-click menu arrive once Mozilla approves the update.
 
+### Updates
+
+When there is a new version, KLIPS says so after you press Klip and in the extension popup. Press **Update** and it installs the new version and reloads itself. Coming from a version before 2.1.53? Run the install command once more and click **Reload** on the KLIPS card.
+
 ## How to use
 
 - Press the **Klip** button on any video: the round button in the side rail on Shorts, Reels and TikTok, or the button next to Share on posts.
