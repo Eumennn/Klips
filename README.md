@@ -64,7 +64,7 @@ Nothing is registered: KLIPS doesn't start with the computer and there's nothing
 
 Open `chrome://extensions` (or `brave://` / `edge://`), turn on **Developer mode**, click **Load unpacked** and choose the installed `extension` folder (on macOS: press ⌘⇧G and paste `~/Applications/KLIPS/extension`). Already added? Click **Reload** on the KLIPS card.
 
-Firefox, Zen or LibreWolf: use **Install the Firefox add-on** on the [website](https://eumennn.github.io/Klips/#pricing). The desktop helper above is still needed.
+Firefox, Zen or LibreWolf: use **Install the Firefox add-on** on the [website](https://eumennn.github.io/Klips/#pricing). The desktop helper above is still needed. The Firefox add-on is an older version for now: **Trim clip** and the right-click menu arrive once Mozilla approves the update.
 
 ## How to use
 
