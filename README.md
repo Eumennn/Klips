@@ -1,8 +1,24 @@
 # KLIPS — Copy videos, not links
 
-🌐 **Website & Download:** [https://eumennn.github.io/Klips/](https://eumennn.github.io/Klips/)
+**The Share button sends a link. KLIPS sends the video.**
 
-KLIPS turns any YouTube Short, TikTok, Instagram Reel, or X video into a ready-to-paste **MP4** or **MP3** file directly on your clipboard — paste it straight into Discord, WhatsApp, or Telegram with `Ctrl+V` (`⌘V` on Mac).
+One button under every video puts the video itself on your clipboard as an **MP4** (or **MP3**). Paste it into WhatsApp, Discord, Telegram or Slack with `Ctrl+V` (`⌘V` on Mac) and it plays right there. No downloader sites, no ads, no files piling up in Downloads.
+
+🌐 **Website & download:** [eumennn.github.io/Klips](https://eumennn.github.io/Klips/) · Free · Open source · Windows & macOS · Chrome, Brave, Edge, Firefox, Zen
+
+<p align="center"><img src="docs/media/demo-copy-paste.gif" width="800" alt="Press Klip under a video, then paste it into a chat: the video plays in the chat"></p>
+
+## What it does
+
+- **One click, real video:** works on TikTok, Instagram (Reels, Stories, DMs), YouTube and Shorts, X, Reddit, LinkedIn, Facebook, Twitch, Kick and more.
+- **Trim clip:** right-click (or long-press) the Klip button on a Short, Reel, TikTok or X video and choose **Trim clip**. Drag two handles on a preview; only those seconds are copied.
+- **Long videos and live streams:** on YouTube, pick a range on a timeline; on a live stream, grab the last 15–60 seconds.
+- **Pick the quality:** Original, 1080p, 720p, 480p or 360p from the same right-click menu. The number is the short side, so 720p is 720x1280 on vertical videos.
+- **Fits chat limits:** big clips are shrunk to fit Discord's 10 MB.
+- **Nothing piles up:** clips wait in a temp folder and delete themselves after 10 minutes.
+- **Private:** a small desktop helper (yt-dlp + ffmpeg) does the work on your computer at `127.0.0.1`. Nothing is uploaded.
+
+<p align="center"><img src="docs/media/demo-trim.gif" width="800" alt="Right-click the Klip button, choose Trim clip, drag the handles and copy only that part"></p>
 
 ## Installation
 
@@ -47,12 +63,16 @@ Nothing is registered: KLIPS doesn't start with the computer and there's nothing
 ### Add the browser extension (both platforms)
 
 Open `chrome://extensions` (or `brave://` / `edge://`), turn on **Developer mode**, click **Load unpacked** and choose the installed `extension` folder (on macOS: press ⌘⇧G and paste `~/Applications/KLIPS/extension`). Already added? Click **Reload** on the KLIPS card.
-## How to Use
 
-- Click the **KLIPS** button next to any video on YouTube Shorts, TikTok, Instagram Reels, or X.
-- On standard horizontal YouTube videos, click **Clip** next to the Like button and pick your start/end range.
-- Once **Copied to clipboard** appears, press `Ctrl+V` (`⌘V` on Mac) in any app that accepts file pasting.
-- Use the **Download** button in the popup to save a copy directly, or **Folder** to view cached temporary clips.
+Firefox, Zen or LibreWolf: use **Install the Firefox add-on** on the [website](https://eumennn.github.io/Klips/#pricing). The desktop helper above is still needed.
+
+## How to use
+
+- Press the **Klip** button on any video: the round button in the side rail on Shorts, Reels and TikTok, or the button next to Share on posts.
+- When **Copied** appears, press `Ctrl+V` (`⌘V` on Mac) in any chat or app that accepts files. In a browser chat (WhatsApp Web, Discord, Telegram Web) you can also drag the clip in from the capsule.
+- **Right-click** (or long-press) the Klip button for the KLIPS menu: **Trim clip**, **Video quality**, and **Turn KLIPS off**, which hides the buttons on every site until you switch it back on in the extension popup.
+- On regular YouTube videos, **Clip** next to the Like button opens the range trimmer (MP4 or MP3, presets, or the last seconds of a live stream).
+- Press the button again while a clip is being made to cancel it.
 
 ## Disclaimer
 
