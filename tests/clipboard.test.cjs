@@ -11,11 +11,11 @@ const background = fs.readFileSync(
   process.env.KLIPS_BACKGROUND || path.join(__dirname, "../background/background.js"), "utf8"
 );
 
-function loadWorker(fetch) {
+function loadWorker(fetch, platform = "MacIntel") {
   const event = { addListener() {} };
   const context = vm.createContext({
     fetch, URL, AbortSignal, console: { log() {}, warn() {} },
-    navigator: { platform: "MacIntel" },
+    navigator: { platform },
     chrome: {
       runtime: { onInstalled: event, onMessage: event },
       tabs: { query: async () => [], onRemoved: event },
@@ -63,5 +63,25 @@ test("an X post omits the DOM stream and reports the helper's actual clipboard r
     assert.equal(result.success, true);
     assert.equal(result.clipboardCopied, copied);
     assert.equal(requests[1].searchParams.get("dom_src"), "");
+  }
+});
+
+test("the fallback copy keeps the chosen quality and trim range", async () => {
+  const clips = [];
+  const resolve = loadWorker(async (url) => {
+    const u = new URL(url);
+    if (u.pathname !== "/clip") return { ok: true, json: async () => ({ service: "KLIPS Helper", active: true }) };
+    clips.push(u);
+    if (clips.length === 1) return { ok: false, status: 500, json: async () => ({}) };
+    return { ok: true, json: async () => ({ success: true, filePath: "video.mp4", clipboardCopied: true }) };
+  }, "Win32");
+  const result = await resolve("https://www.tiktok.com/@a/video/123", 1, "https://v16.tiktokcdn.com/clip.mp4",
+    null, 2, 7.5, "mp4", null, null, null, 720);
+  assert.equal(result.clipboardCopied, true);
+  assert.equal(clips.length, 2);
+  for (const u of clips) {
+    assert.equal(u.searchParams.get("max_height"), "720");
+    assert.equal(u.searchParams.get("start_time"), "2");
+    assert.equal(u.searchParams.get("end_time"), "7.5");
   }
 });

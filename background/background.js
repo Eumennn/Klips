@@ -302,6 +302,13 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     }
   }
 
+  // Range and quality the user picked: every /clip request needs them, the fallback one too
+  let clipOptions = "";
+  if (startTime !== undefined && startTime !== null && endTime !== undefined && endTime !== null) {
+    clipOptions += `&start_time=${encodeURIComponent(startTime)}&end_time=${encodeURIComponent(endTime)}`;
+  }
+  if ([360, 480, 720, 1080].includes(maxHeight)) clipOptions += `&max_height=${maxHeight}`;
+
   // 1. Primary Engine: Local KLIPS Helper Companion (port 48123)
   let helperOnline = false;
   let helperError = null;
@@ -311,10 +318,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       helperOnline = true;
       console.log(`⚡ [KLIPS] Using local KLIPS Helper service on port 48123 (Range: ${startTime}-${endTime}, Format: ${format})...`);
       
-      let helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(helperTarget)}&dom_src=${encodeURIComponent(effectiveDomSrc || "")}&format=${encodeURIComponent(format || "mp4")}`;
-      if (startTime !== undefined && startTime !== null && endTime !== undefined && endTime !== null) {
-        helperUrl += `&start_time=${encodeURIComponent(startTime)}&end_time=${encodeURIComponent(endTime)}`;
-      }
+      let helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(helperTarget)}&dom_src=${encodeURIComponent(effectiveDomSrc || "")}&format=${encodeURIComponent(format || "mp4")}${clipOptions}`;
       // Instagram stories: separate sound stream, merged by the helper (only CDN URLs are passed on)
       if (!isMp3 && audioSrc && /^https:\/\/[^/]*(cdninstagram\.com|fbcdn\.net)\//i.test(audioSrc)) {
         helperUrl += `&audio_src=${encodeURIComponent(audioSrc)}`;
@@ -323,8 +327,6 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       if (jobId && /^[a-z0-9]{6,32}$/.test(jobId)) helperUrl += `&job=${jobId}`;
       // Live streams: only the last N seconds (the page URL is the live channel / watch page)
       if (Number.isInteger(liveSeconds) && liveSeconds >= 5 && liveSeconds <= 300) helperUrl += `&live_seconds=${liveSeconds}`;
-      // quality chosen in the Klip Al panel
-      if ([360, 480, 720, 1080].includes(maxHeight)) helperUrl += `&max_height=${maxHeight}`;
       const cookieParam = await cookiesParamFor(cleanUrl);
       if (cookieParam) helperUrl += `&cookies=${cookieParam}`;
       const clipRes = await helperFetch(helperUrl, { signal: AbortSignal.timeout(175000) });
@@ -383,8 +385,9 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     if (!result.videoUrl) return result;
 
     try {
-      const helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(result.videoUrl)}&dom_src=${encodeURIComponent(result.videoUrl)}&format=${encodeURIComponent(format || "mp4")}`;
-      const res = await helperFetch(helperUrl, { signal: AbortSignal.timeout(20000) });
+      const helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(result.videoUrl)}&dom_src=${encodeURIComponent(result.videoUrl)}&format=${encodeURIComponent(format || "mp4")}${clipOptions}`;
+      // cutting or scaling re-encodes the clip, which takes longer than a plain copy
+      const res = await helperFetch(helperUrl, { signal: AbortSignal.timeout(clipOptions ? 90000 : 20000) });
       if (res.ok) {
         const data = await res.json();
         if (data && data.success) {
