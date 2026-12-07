@@ -1048,16 +1048,25 @@ button.clip-yt-watch-btn {
 .clip-trim-time:hover { border-color: rgba(255, 255, 255, 0.3) !important; }
 .clip-trim-time:focus { border-color: #d07bb5 !important; background: rgba(208, 123, 181, 0.12) !important; }
 
-/* Download button on an Instagram photo (shown while the pointer is on the photo) */
-.clip-photo-btn {
-  all: unset; position: fixed !important; z-index: 2147483646 !important; box-sizing: border-box !important;
-  width: 38px !important; height: 38px !important; border-radius: 50% !important; cursor: pointer !important;
-  display: inline-flex !important; align-items: center !important; justify-content: center !important;
-  background: rgba(16, 16, 18, 0.82) !important; color: #fff !important; border: 1px solid rgba(255, 255, 255, 0.2) !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35) !important;
+/* Photo: the same button in black */
+.clip-photo .clip-action-circle,
+.clip-photo .clip-x-action-circle,
+.clip-photo .clip-dm-action-circle,
+.clip-photo:hover .clip-action-circle,
+.clip-photo:hover .clip-x-action-circle,
+.clip-photo:hover .clip-dm-action-circle {
+  background: #111 !important; color: #fff !important; opacity: 1 !important; filter: none !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 2px 8px rgba(0, 0, 0, 0.35) !important;
 }
-.clip-photo-btn:hover, .clip-photo-btn:focus-visible { background: #6b2a5b !important; }
-.clip-photo-btn svg { width: 17px !important; height: 17px !important; }
+.clip-photo:hover .clip-action-circle,
+.clip-photo:hover .clip-x-action-circle,
+.clip-photo:hover .clip-dm-action-circle { background: #2a2a2e !important; }
+/* Several photos side by side: which one? */
+.clip-photo-picker { max-width: none; }
+.clip-photo-grid { display: grid; grid-template-columns: repeat(2, 110px); gap: 6px; padding: 2px 4px 4px; }
+.clip-quality-popover .clip-photo-grid button { padding: 0; width: 110px; height: 110px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.14); }
+.clip-quality-popover .clip-photo-grid button:hover, .clip-quality-popover .clip-photo-grid button:focus-visible { border-color: #fff; }
+.clip-photo-grid img { width: 100% !important; height: 100% !important; object-fit: cover !important; display: block !important; }
 
 /* Klip buttons: the arrow-with-menu cursor hints that right-click (long-press on touch) opens the quality menu */
 .clip-tiktok-bar-btn,

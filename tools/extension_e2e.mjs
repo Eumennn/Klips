@@ -3,11 +3,15 @@
 //  - "Turn KLIPS off", then off/on (or Reload) on the browser's extensions page brings KLIPS back,
 //    on tabs that are already open too; a browser restart keeps it off
 //  - trim window: start and end can be typed
-//  - Instagram: pointing at a (covered) photo shows a button that downloads its largest version
+//  - photos on Instagram, X, Reddit and LinkedIn are copied as pictures; albums: what is on screen
 import puppeteer from "puppeteer";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import zlib from "node:zlib";
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 
 const ext = path.resolve(process.argv[2] || ".");
@@ -21,7 +25,8 @@ const MENU = ".clip-quality-popover";
 const launch = () => puppeteer.launch({
   headless: false, userDataDir: profile, defaultViewport: { width: 1000, height: 700 },
   ignoreDefaultArgs: ["--disable-extensions"],
-  args: [`--load-extension=${ext}`, `--disable-extensions-except=${ext}`, "--no-sandbox"],
+  args: [`--load-extension=${ext}`, `--disable-extensions-except=${ext}`, "--no-sandbox", "--ignore-certificate-errors",
+    "--host-resolver-rules=" + ["www.instagram.com", "x.com", "www.reddit.com", "www.linkedin.com", "scontent.cdninstagram.com", "pbs.twimg.com", "preview.redd.it", "media.licdn.com"].map((h) => `MAP ${h} 127.0.0.1:8443`).join(",")],
 });
 
 // 60 s of silence: enough of a "video" for the trim window
@@ -66,36 +71,141 @@ async function testTrim(browser) {
   console.log("ok: typed trim times");
 }
 
-async function testPhoto(browser) {
-  const page = await browser.newPage();
-  const cdn = "https://scontent.cdninstagram.com/v/";
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080"><rect width="1080" height="1080" fill="teal"/></svg>';
-  await page.setRequestInterception(true);
-  page.on("request", (r) => r.url().startsWith(cdn) ? r.respond({ contentType: "image/svg+xml", body: svg })
-    : r.url().startsWith("https://www.instagram.com/") ? r.respond({ contentType: "text/html", body: `<body style="margin:0"><article style="position:relative"><div style="position:relative;width:468px;height:468px;overflow:hidden"><img style="position:absolute;left:468px;width:468px;height:468px" src="${cdn}next.jpg"><div><img style="width:468px;height:468px" src="${cdn}s.jpg?stp=dst-jpg_e35" srcset="${cdn}s.jpg?stp=dst-jpg_e35 640w, ${cdn}big.heic?stp=dst-jpg_e35_p1080 1080w"></div><div style="position:absolute;inset:0"></div></div><div style="position:absolute;left:468px;top:0;width:300px;height:468px">caption (the album's next photo is cut off under it)</div></article><a href="/p/x/"><img style="width:300px;height:300px" src="${cdn}grid.jpg"></a></body>` })
-    : r.continue());
-  await page.goto("https://www.instagram.com/someone/");
-  await sleep(1000);
-  await page.mouse.move(200, 200); await page.mouse.move(210, 210);
-  await shown(page, ".clip-photo-btn");
-  await page.screenshot({ path: path.join(shots, "photo.png") });
-  const target = await browser.waitForTarget((t) => t.type() === "service_worker" && t.url().includes("background"));
-  const worker = await target.worker();
-  const b = await (await page.$(".clip-photo-btn")).boundingBox();
-  await page.mouse.move(b.x + 19, b.y + 19, { steps: 12 });
-  await sleep(300);
-  await page.mouse.click(b.x + 19, b.y + 19);
+// Stand-ins for the sites' picture servers and for the desktop service (what was it asked for?)
+const color = { one: [200, 30, 30], two: [30, 160, 60], three: [40, 60, 200] };
+function png(size, rgb) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(zlib.crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(size, 0); head.writeUInt32BE(size, 4); head[8] = 8; head[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.concat(Array(size).fill(Buffer.from(rgb)))]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", zlib.deflateSync(Buffer.concat(Array(size).fill(row)))), chunk("IEND", Buffer.alloc(0))]);
+}
+const IMG = (host, name, size = 400) => `https://${host}/${name}.png?size=${size}`;
+const like = (label) => `<div><div role="button"><svg aria-label="${label}" width="24" height="24"></svg></div></div>`;
+const slide = (x, inner) => `<li style="position:absolute;left:0;transform:translateX(${x}px);width:468px;height:468px;list-style:none">${inner}</li>`;
+const ig = (name) => `<div><img style="width:468px;height:468px" src="${IMG("scontent.cdninstagram.com", "dms/" + name)}" srcset="${IMG("scontent.cdninstagram.com", "dms/" + name)} 640w, ${IMG("scontent.cdninstagram.com", "dms/" + name, 900)} 1080w"><div style="position:absolute;inset:0"></div></div>`;
+const PAGES = {
+  // a post window as on instagram.com: an album of photo, video, photo; the next slides are cut off
+  "www.instagram.com": `<article style="display:flex"><div style="position:relative;width:468px;height:468px;overflow:hidden"><ul id="u" style="margin:0;padding:0">${slide(0, ig("one"))}${slide(468, '<video style="width:468px;height:468px;background:#000"></video>')}${slide(936, ig("three"))}</ul></div>
+    <div style="width:300px"><ul><li>caption and comments</li></ul><section style="display:flex">${like("Beğen")}${like("Yorum Yap")}${like("Yeniden paylaş")}${like("Paylaş")}<div style="margin-left:auto"><svg aria-label="Kaydet" width="24" height="24"></svg></div></section></div></article>
+    <a href="/p/OTHERPOST12/"><img style="width:300px;height:300px" src="${IMG("scontent.cdninstagram.com", "dms/two")}"></a>`,
+  "x.com": `<article data-testid="tweet"><a href="/a/status/1234567890123456789"><time>1h</time></a><div style="display:flex;gap:4px">${["one", "two"].map((n, i) => `<a role="link" href="/a/status/1/photo/${i + 1}"><div data-testid="tweetPhoto"><img style="width:250px;height:250px" src="https://pbs.twimg.com/media/${n}.png?format=png&name=small"></div></a>`).join("")}</div>
+    <div role="group" style="display:flex;gap:20px;margin-top:20px"><div><button data-testid="like">like</button></div><div><button data-testid="bookmark">save</button></div></div></article>
+    <article id="clip"><a href="/a/status/2234567890123456789"><time>1h</time></a><div style="position:relative;width:300px;height:200px"><img style="position:absolute;width:300px;height:200px" src="https://pbs.twimg.com/media/three.png?format=png&name=small"><video style="position:absolute;width:300px;height:200px"></video></div><div role="group" style="display:flex;gap:20px"><div><button>like</button></div><div><button>save</button></div></div></article>
+    <article id="mix"><a href="/a/status/3234567890123456789"><time>1h</time></a><div style="display:flex;gap:4px"><img style="width:250px;height:200px" src="https://pbs.twimg.com/media/one.png?format=png&name=small"><video style="width:250px;height:200px;background:#000"></video></div><div role="group" style="display:flex;gap:20px"><div><button>like</button></div><div><button>save</button></div></div></article>`,
+  "www.reddit.com": `<shreddit-post style="display:block" permalink="/r/a/comments/b/"><div style="position:relative;width:500px;height:400px;overflow:hidden"><img style="position:absolute;width:500px;height:400px" src="${IMG("preview.redd.it", "one")}"><img style="position:absolute;left:500px;width:500px;height:400px" src="${IMG("preview.redd.it", "two")}"></div><div style="display:flex"><button>1</button><button>2</button><button aria-label="Share">Share</button></div></shreddit-post>`,
+  "www.linkedin.com": `<div data-urn="urn:li:activity:1"><img style="width:48px;height:48px" src="${IMG("media.licdn.com", "dms/image/v2/a/profile-displayphoto")}"><img style="width:500px;height:400px;display:block" src="${IMG("media.licdn.com", "dms/image/v2/a/feedshare-shrink/three")}"><div style="display:flex"><button aria-label="Like">Like</button><button aria-label="Comment">Comment</button><button aria-label="Send">Send</button></div></div>`,
+};
+const asked = [];
+function startServers() {
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=test", "-keyout", "/tmp/k.pem", "-out", "/tmp/c.pem"], { stdio: "ignore" });
+  https.createServer({ key: fs.readFileSync("/tmp/k.pem"), cert: fs.readFileSync("/tmp/c.pem") }, (req, res) => {
+    const u = new URL(req.url, "https://" + req.headers.host);
+    const pic = /(one|two|three|profile-displayphoto)\.png$/.exec(u.pathname);
+    if (pic) {
+      const size = u.searchParams.get("name") === "orig" ? 900 : +u.searchParams.get("size") || 400;
+      res.writeHead(200, { "Content-Type": "image/png" }); res.end(png(size, color[pic[1]] || [0, 0, 0])); return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><body style="margin:0">${PAGES[req.headers.host.split(":")[0]] || ""}</body>`);
+  }).listen(8443, "127.0.0.1").unref();
+  http.createServer((req, res) => {
+    asked.push(decodeURIComponent(req.url));
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(req.url.startsWith("/health") ? '{"service":"KLIPS Helper","active":true,"version":"0.0.1"}' : '{"success":false,"error":"test"}');
+  }).listen(48123, "127.0.0.1").unref();
+}
+
+async function testPhotos(browser) {
+  const open = async (host) => {
+    await browser.defaultBrowserContext().overridePermissions(`https://${host}`, ["clipboard-read", "clipboard-write", "clipboard-sanitized-write"]);
+    const page = await browser.newPage();
+    page.on("console", (m) => { if (/KLIPS/.test(m.text()) && m.type() !== "log") console.log(`  [${host}]`, m.text()); });
+    page.on("pageerror", (e) => console.log(`  [${host}] page error`, e.message));
+    await page.goto(`https://${host}/`);
+    return page;
+  };
+  /** What a paste would give: size and colour of the picture on the clipboard. */
+  const pasted = (page) => page.evaluate(async () => {
+    const items = await navigator.clipboard.read();
+    const bmp = await createImageBitmap(await items[0].getType("image/png"));
+    const c = document.createElement("canvas"); c.width = c.height = 1;
+    const x = c.getContext("2d"); x.drawImage(bmp, 0, 0);
+    return { size: bmp.width, rgb: [...x.getImageData(0, 0, 1, 1).data].slice(0, 3) };
+  });
+  const copied = async (page) => { await page.waitForFunction(() => /Ctrl\+V/.test((document.querySelector(".clip-island-msg") || {}).textContent || ""), { timeout: 8000 }); await sleep(150); };
+  const closeMessage = (page) => page.evaluate(() => document.querySelectorAll(".clip-portal-capsule").forEach((n) => n.remove()));
+
+  // Instagram: photo → video → photo in one album
+  let page = await open("www.instagram.com");
+  const B = ".clip-reels-action-wrapper";
+  await page.evaluate(() => {
+    document.querySelector("video")["__reactFiber$x"] = { memoizedProps: { hdSrc: "https://scontent.cdninstagram.com/second_item.mp4" }, return: { memoizedProps: { sidecarIndex: 1 }, return: null } };
+  });
+  const go = (n) => page.evaluate((n) => { document.getElementById("u").style.transform = `translateX(${-468 * n}px)`; }, n);
+  await shown(page, `section > ${B}.clip-photo`);
+  assert.equal(await page.$$eval(B, (n) => n.length), 1, "one button");
+  await page.screenshot({ path: path.join(shots, "photo-instagram.png") });
+  await page.click(B);
+  await copied(page);
+  assert.deepEqual(await pasted(page), { size: 900, rgb: color.one });
+  await closeMessage(page);
+  await page.click(B, { button: "right" });
+  await shown(page, MENU);
+  await page.screenshot({ path: path.join(shots, "photo-menu.png") });
+  await page.keyboard.press("Escape");
+  await go(1);
+  await shown(page, `${B}.clip-photo`, false);
+  await sleep(900);   // a second press within 0.8 s counts as a double click
+  await page.click(B);
   await sleep(1500);
-  const got = await worker.evaluate(() => chrome.downloads.search({}));
-  assert.equal(got.length, 1, "one download");
-  assert.match(got[0].url, /big\.heic\?stp=dst-jpg_e35_p1080$/);
-  await page.mouse.move(700, 100, { steps: 5 });
-  await shown(page, ".clip-photo-btn", false);
-  await page.mouse.move(100, 600, { steps: 5 });   // a preview in the profile grid
-  await sleep(500);
-  assert.equal(await page.$(".clip-photo-btn"), null);
+  assert.ok(asked.some((u) => u.startsWith("/clip") && u.includes("second_item.mp4")), `the album's own video: ${asked.filter((u) => u.startsWith("/clip"))}`);
+  await sleep(1000);
+  await go(2);
+  await closeMessage(page);
+  await page.click(B);          // at once: the click counts what is on screen, not the last look around
+  await copied(page);
+  assert.deepEqual(await pasted(page), { size: 900, rgb: color.three });
   await page.close();
-  console.log("ok: photo download");
+  console.log("ok: Instagram album");
+
+  // X: two photos side by side → which one?
+  page = await open("x.com");
+  await shown(page, ".clip-x-action-wrapper.clip-photo");
+  await shown(page, "#clip .clip-x-action-wrapper");
+  const kinds = (sel) => page.$$eval(`${sel} .clip-x-action-wrapper`, (n) => n.map((b) => b.classList.contains("clip-photo") ? "photo" : "video"));
+  assert.deepEqual(await kinds("[data-testid=tweet]"), ["photo"]);
+  assert.deepEqual(await kinds("#clip"), ["video"], "a video's cover is no photo");
+  assert.deepEqual((await kinds("#mix")).sort(), ["photo", "video"]);
+  await page.click("#mix .clip-x-action-wrapper:not(.clip-photo)");
+  await sleep(1200);
+  assert.ok(asked.some((u) => u.startsWith("/clip") && u.includes("/status/3234567890123456789/video/2")), `second item: ${asked.filter((u) => u.startsWith("/clip"))}`);
+  await closeMessage(page);
+  await page.click(".clip-x-action-wrapper");
+  await shown(page, ".clip-photo-picker");
+  await sleep(500);
+  await page.screenshot({ path: path.join(shots, "photo-x.png") });
+  await page.click(".clip-photo-grid button:nth-child(2)");
+  await copied(page);
+  assert.deepEqual(await pasted(page), { size: 900, rgb: color.two });
+  await page.close();
+  console.log("ok: X photos");
+
+  // Reddit gallery (second picture cut off) and LinkedIn
+  for (const [host, rgb] of [["www.reddit.com", color.one], ["www.linkedin.com", color.three]]) {
+    page = await open(host);
+    await shown(page, ".clip-inline-action.clip-photo");
+    await page.screenshot({ path: path.join(shots, `photo-${host}.png`) });
+    await page.click(".clip-inline-action");
+    await copied(page);
+    assert.deepEqual(await pasted(page), { size: 400, rgb });
+    await page.close();
+    console.log(`ok: ${host} photo`);
+  }
 }
 
 async function openSite(browser) {
@@ -118,6 +228,7 @@ async function turnOff(page) {
   await shown(page, BTN, false);
 }
 
+startServers();
 let browser = await launch();
 try {
   let page = await openSite(browser);
@@ -146,7 +257,7 @@ try {
   console.log("ok: language menu");
 
   await testTrim(browser);
-  await testPhoto(browser);
+  await testPhotos(browser);
 
   // off/on on the extensions page
   await turnOff(page);

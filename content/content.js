@@ -50,6 +50,7 @@
     ring: `<svg class="klips-ring" viewBox="0 0 36 36" width="22" height="22" aria-hidden="true" style="transform:rotate(-90deg)"><circle class="klips-ring-bg" cx="18" cy="18" r="14" pathLength="100" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="3.2"></circle><circle class="klips-ring-fg" cx="18" cy="18" r="14" pathLength="100" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="96" style="transition:stroke-dashoffset .35s ease-out"></circle></svg>`,
     check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
     star: `<svg width="14" height="14" viewBox="0 0 24 24" fill="#fbbf24" stroke="#fbbf24" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`,
+    photo: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.6"></circle><path d="M21 15l-5-5L5 21"></path></svg>`,
     scissors: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>`
   };
 
@@ -821,6 +822,7 @@
       //  the first reel's video for every button.)
       let postCard = null;
       let videoEl = null;
+      let mediaCard = null;   // the smallest one that holds the post's photos / videos (albums: all of them)
       let parent = likeBtn.parentElement;
       // A post card never contains another post's Like button. Stopping there keeps a PHOTO post
       // from borrowing the video of the reel/post next to it (the button used to show on photos).
@@ -829,6 +831,7 @@
       for (let i = 0; i < 16 && parent && parent !== document.body; i++) {
         if (bigLikes(parent) > 1) break;
         const vids = parent.querySelectorAll("video");
+        if (!mediaCard && (vids.length || photosIn(parent).length)) mediaCard = parent;
         if (vids.length === 1) {
           postCard = parent;
           videoEl = vids[0];
@@ -838,13 +841,12 @@
         parent = parent.parentElement;
       }
 
-      // Photo posts: no button (and remove one left over from an earlier, looser scan)
-      if (!videoEl) {
+      const shown = mediaCard && instagramShown(mediaCard);
+      if (!shown) {
         const b = findInstagramActionBar(likeBtn);
         if (b) b.row.querySelectorAll(":scope > .clip-reels-action-wrapper").forEach(x => x.remove());
         return;
       }
-
       // Find Instagram's own action BAR (the flex container whose children are Like, Comment,
       // Share…) and the bar item that holds Like. KLIPS becomes a sibling item of that bar.
       // The old code inserted into Like's inner (block) wrapper, which pushed the heart onto its
@@ -857,6 +859,9 @@
       // or Instagram rendering the count after we inserted).
       const existing = bar.row.querySelector(":scope > .clip-reels-action-wrapper");
       if (existing) {
+        // the album moved on, or Instagram put another post into the same window
+        existing.__klipsPost = { likeBtn, postCard, mediaCard };
+        if (existing.getAttribute("data-loading") !== "true" && existing.getAttribute("data-busy") !== "true") setPhotoLook(existing, !!shown.photo);
         let after = existing;
         while (after.nextElementSibling && isCountItem(after.nextElementSibling)) after = after.nextElementSibling;
         if (after !== existing) after.insertAdjacentElement("afterend", existing);
@@ -868,8 +873,12 @@
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
       btnWrapper.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
       btnWrapper.innerHTML = `
-        <div class="clip-action-circle" title="${T("copyTitle")}">${ICONS.scissors}</div>
+        <div class="clip-action-circle">${ICONS.scissors}</div>
       `;
+      btnWrapper.__klipsPost = { likeBtn, postCard, mediaCard };
+      btnWrapper.__klipsVideo = () => (instagramShown(btnWrapper.__klipsPost.mediaCard) || {}).video || null;
+      btnWrapper.__klipsPhotos = () => { const p = (instagramShown(btnWrapper.__klipsPost.mediaCard) || {}).photo; return p ? [p] : []; };
+      setPhotoLook(btnWrapper, !!shown.photo);
 
       btnWrapper.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.stopImmediatePropagation(); }, { capture: true });
       btnWrapper.addEventListener("mousedown", (e) => { e.stopPropagation(); e.stopImmediatePropagation(); }, { capture: true });
@@ -885,6 +894,19 @@
         if (now - lastInstaTrigger < 800) return;
         lastInstaTrigger = now;
 
+        const { likeBtn, postCard, mediaCard } = btnWrapper.__klipsPost;
+        if (btnWrapper.getAttribute("data-loading") !== "true") {
+          const shownNow = instagramShown(mediaCard);   // at this moment: an album may have moved on
+          if (shownNow && shownNow.photo) {
+            setPhotoLook(btnWrapper, true);
+            copyShownPhotos(btnWrapper, [shownNow.photo]);
+            return;
+          }
+          setPhotoLook(btnWrapper, false);
+        }
+        const videoEl = btnWrapper.__klipsVideo() || mediaCard.querySelector("video");
+        if (!videoEl) return;
+
         // Keep video playing — Instagram's click handler may pause it
         const wasPlaying = !videoEl.paused;
         if (wasPlaying) {
@@ -893,7 +915,15 @@
           }
         }
 
-        const exactUrl = findInstagramVideoUrl(likeBtn, videoEl, postCard);
+        // One video of an album: the post's address stands for all of them, so take its own file
+        annotateFromPageWorld();
+        const itemSrc = videoEl.getAttribute("data-clip-item") !== null && videoEl.getAttribute("data-clip-src");
+        if (itemSrc && /^https:\/\/[^/]+\.(cdninstagram\.com|fbcdn\.net)\//.test(itemSrc)) {
+          triggerCapture(btnWrapper, videoEl, "instagram_album", itemSrc);
+          return;
+        }
+
+        const exactUrl = findInstagramVideoUrl(likeBtn, videoEl, postCard || mediaCard);
         console.log("⚡ [KLIPS] Instagram resolved URL:", exactUrl);
 
         triggerCapture(btnWrapper, videoEl, "instagram", exactUrl);
@@ -1076,75 +1106,102 @@
 
     const tweets = document.querySelectorAll("article[data-testid='tweet'], article[role='article'], article");
     tweets.forEach(tweet => {
-      if (tweet.querySelector(".clip-x-action-wrapper")) return;
       // A tweet nested inside another tweet article is handled by the outer one
       if (tweet.parentElement && tweet.parentElement.closest("article")) return;
 
-      // Only add to tweets with video!
+      // A post with photos and videos gets one button for each kind
       const videoEl = tweet.querySelector("video");
-      if (!videoEl) return;
+      if (videoEl && !tweet.querySelector(".clip-x-action-wrapper:not(.clip-photo)")) addTweetButton(tweet, videoEl);
+      const photoBtn = tweet.querySelector(".clip-x-action-wrapper.clip-photo");
+      const hasPhotos = photosIn(tweet).length > 0;
+      if (hasPhotos && !photoBtn) addTweetButton(tweet, null);
+      else if (!hasPhotos && photoBtn) photoBtn.remove();   // it was the cover of a video that loaded later
+    });
+  }
 
-      const btnWrapper = document.createElement("div");
-      btnWrapper.className = "clip-x-action-wrapper";
-      if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
-      btnWrapper.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
-      btnWrapper.setAttribute("role", "button");
-      btnWrapper.setAttribute("aria-label", T("copyAria"));
-      btnWrapper.innerHTML = `
-        <div class="clip-x-action-circle">
-          <span class="clip-x-icon">${ICONS.scissors}</span><span>Klip</span>
-        </div>
-      `;
+  /** Which of the post's photos/videos this is ("…/status/1/video/2"); null when it has only one. */
+  function tweetMediaIndex(tweet, video) {
+    const photos = photosIn(tweet);
+    const quoted = (el) => { const q = el.closest("div[role='link']"); return !!q && tweet.contains(q); };
+    const items = Array.from(tweet.querySelectorAll("video, img")).filter((el) => (el.tagName === "VIDEO" || photos.includes(el)) && !quoted(el));
+    const i = items.indexOf(video);
+    const gif = /\/tweet_video\//.test(video.currentSrc || video.src || "");
+    return items.length > 1 && i >= 0 && !gif ? i + 1 : null;
+  }
 
-      btnWrapper.addEventListener("pointerdown", (e) => e.stopPropagation());
-      btnWrapper.addEventListener("mousedown", (e) => e.stopPropagation());
-      btnWrapper.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
+  /** videoEl: the post's video; null = the button for its photos */
+  function addTweetButton(tweet, videoEl) {
+    const btnWrapper = document.createElement("div");
+    btnWrapper.className = "clip-x-action-wrapper";
+    if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
+    btnWrapper.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
+    btnWrapper.setAttribute("role", "button");
+    btnWrapper.setAttribute("aria-label", T("copyAria"));
+    btnWrapper.innerHTML = `
+      <div class="clip-x-action-circle">
+        <span class="clip-x-icon">${ICONS.scissors}</span><span>Klip</span>
+      </div>
+    `;
 
-        const video = tweet.querySelector("video") || videoEl;
-        const exactUrl = findTwitterTweetUrl(tweet);
+    btnWrapper.addEventListener("pointerdown", (e) => e.stopPropagation());
+    btnWrapper.addEventListener("mousedown", (e) => e.stopPropagation());
+    btnWrapper.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
 
-        if (!exactUrl) {
-          showDynamicIslandMessage(T("tweetNotFound"));
-          return;
-        }
+      if (!videoEl) { copyShownPhotos(btnWrapper, shownPhotos(tweet)); return; }
+      // several videos: the one that plays, else the first
+      const videos = Array.from(tweet.querySelectorAll("video"));
+      const video = videos.find((v) => !v.paused && !v.ended) || videos[0] || videoEl;
+      let exactUrl = findTwitterTweetUrl(tweet);
+      const index = exactUrl && tweetMediaIndex(tweet, video);
+      const base = index && exactUrl.match(/^https?:\/\/[^/]+\/[^/]+\/status\/\d+/);
+      if (base) exactUrl = `${base[0]}/video/${index}`;
 
-        triggerCapture(btnWrapper, video, "x", exactUrl);
-      });
-
-      // User request: Move button to the LEFT of the Grok logo
-      const grokEl = findGrokElement(tweet);
-      if (grokEl) {
-        let targetUnit = grokEl.closest("button, [role='button']") || grokEl;
-        if (targetUnit.parentElement && targetUnit.parentElement.childElementCount === 1 && targetUnit.parentElement !== tweet) {
-          targetUnit = targetUnit.parentElement;
-        }
-        targetUnit.insertAdjacentElement("beforebegin", btnWrapper);
+      if (!exactUrl) {
+        showDynamicIslandMessage(T("tweetNotFound"));
         return;
       }
 
-      // Fallback: If no Grok logo found, place in action toolbar before Bookmark or Share
-      const group = tweet.querySelector("div[role='group']");
-      if (group) {
-        const shareOrBookmark = group.querySelector(
-          "[data-testid='bookmark'], [data-testid='removeBookmark'], [aria-label*='Share' i], [aria-label*='Paylaş' i], [data-testid='share']"
-        );
-        if (shareOrBookmark) {
-          // Walk up to the toolbar's direct child so the pill becomes its own toolbar item
-          let itemWrapper = shareOrBookmark;
-          while (itemWrapper.parentElement && itemWrapper.parentElement !== group) {
-            itemWrapper = itemWrapper.parentElement;
-          }
-          if (itemWrapper.parentElement === group) group.insertBefore(btnWrapper, itemWrapper);
-          else group.appendChild(btnWrapper);
-        } else if (group.lastElementChild) {
-          group.insertBefore(btnWrapper, group.lastElementChild);
-        } else {
-          group.appendChild(btnWrapper);
-        }
-      }
+      triggerCapture(btnWrapper, video, "x", exactUrl);
     });
+
+    if (!videoEl) {
+      btnWrapper.__klipsPhotos = () => shownPhotos(tweet);
+      setPhotoLook(btnWrapper, true);
+    }
+
+    // User request: Move button to the LEFT of the Grok logo
+    const grokEl = findGrokElement(tweet);
+    if (grokEl) {
+      let targetUnit = grokEl.closest("button, [role='button']") || grokEl;
+      if (targetUnit.parentElement && targetUnit.parentElement.childElementCount === 1 && targetUnit.parentElement !== tweet) {
+        targetUnit = targetUnit.parentElement;
+      }
+      targetUnit.insertAdjacentElement("beforebegin", btnWrapper);
+      return;
+    }
+
+    // Fallback: If no Grok logo found, place in action toolbar before Bookmark or Share
+    const group = tweet.querySelector("div[role='group']");
+    if (group) {
+      const shareOrBookmark = group.querySelector(
+        "[data-testid='bookmark'], [data-testid='removeBookmark'], [aria-label*='Share' i], [aria-label*='Paylaş' i], [data-testid='share']"
+      );
+      if (shareOrBookmark) {
+        // Walk up to the toolbar's direct child so the pill becomes its own toolbar item
+        let itemWrapper = shareOrBookmark;
+        while (itemWrapper.parentElement && itemWrapper.parentElement !== group) {
+          itemWrapper = itemWrapper.parentElement;
+        }
+        if (itemWrapper.parentElement === group) group.insertBefore(btnWrapper, itemWrapper);
+        else group.appendChild(btnWrapper);
+      } else if (group.lastElementChild) {
+        group.insertBefore(btnWrapper, group.lastElementChild);
+      } else {
+        group.appendChild(btnWrapper);
+      }
+    }
   }
 
   /**
@@ -1549,7 +1606,7 @@
    * Share). Styled inline: on Reddit it lives inside the post's shadow DOM, where content.css
    * doesn't reach.
    */
-  function makeInlineClipButton({ height = 32, fontSize = 13, radius = 999 } = {}) {
+  function makeInlineClipButton({ height = 32, fontSize = 13, radius = 999, photo = false } = {}) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "clip-inline-action";
@@ -1558,15 +1615,16 @@
     btn.style.cssText = [
       "display:inline-flex", "align-items:center", "justify-content:center", "gap:5px",
       `height:${height}px`, "min-height:0", "padding:0 12px 0 9px", "margin:0 0 0 4px", "border:0",
-      `border-radius:${radius}px`, "background:linear-gradient(135deg,#3b1046,#9c3f82)", "color:#fff",
+      `border-radius:${radius}px`, photo ? "background:#111" : "background:linear-gradient(135deg,#3b1046,#9c3f82)", "color:#fff",
       "font:inherit", `font-size:${fontSize}px`, "font-weight:600", "line-height:1", "cursor:context-menu",
       "white-space:nowrap", "flex:0 0 auto", "width:max-content", "box-sizing:border-box",
-      "box-shadow:inset 0 1px 0 rgba(255,255,255,.18)", "vertical-align:middle", "align-self:center",
+      photo ? "box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)" : "box-shadow:inset 0 1px 0 rgba(255,255,255,.18)", "vertical-align:middle", "align-self:center",
       // above the card-wide "open post" link (Reddit lays one over the whole post in feeds)
       "position:relative", "z-index:3", "pointer-events:auto",
-      isCompanionActive ? "" : "opacity:.45",
+      isCompanionActive || photo ? "" : "opacity:.45",
     ].filter(Boolean).join(";");
     btn.innerHTML = `<span class="clip-inline-icon" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px">${ICONS.scissors.replace('width="17" height="17"', 'width="15" height="15"')}</span><span>Klip</span>`;
+    if (photo) setPhotoLook(btn, true);
     // keep presses away from the post (Reddit opens the post / LinkedIn the video on click)
     for (const t of ["pointerdown", "mousedown", "mouseup", "touchstart"]) {
       btn.addEventListener(t, (e) => { e.stopPropagation(); e.stopImmediatePropagation(); }, { capture: true });
@@ -1578,7 +1636,7 @@
   // phase): Reddit/LinkedIn have their own listeners higher up that would otherwise open the
   // post before the button's own listener ever ran. composedPath() sees into shadow roots.
   for (const type of ["click", "auxclick", "pointerup", "mouseup"]) {
-    window.addEventListener(type, (e) => {
+    on(window, type, (e) => {
       const btn = e.composedPath && e.composedPath().find(n => n && n.classList && n.classList.contains("clip-inline-action"));
       if (!btn) return;
       e.preventDefault();
@@ -1639,11 +1697,15 @@
     if (!/(^|\.)linkedin\.com$/.test(window.location.hostname)) return;
     const site = GENERIC_SITES.find(s => s.name === "linkedin");
     const label = (b) => `${b.getAttribute("aria-label") || ""} ${b.textContent || ""}`.trim();
-    for (const video of document.querySelectorAll("video")) {
+    // videos first: a post with both gets the button of its video
+    for (const video of [...document.querySelectorAll("video"), ...photosIn(document.body)]) {
+      const isPhoto = video.tagName === "IMG";
       const r = video.getBoundingClientRect();
       if (r.width < 160 || r.height < 120) continue;
       const card = linkedInCard(video);
-      if (!card || card.querySelector(".clip-inline-action")) continue;
+      const existing = card && card.querySelector(".clip-inline-action");
+      if (existing && !isPhoto && existing.classList.contains("clip-photo")) existing.remove();   // the video came later
+      else if (!card || existing) continue;
       // Send is an <a aria-label="Gönder"> on the new feed, a <button> on the old one
       const buttons = Array.from(card.querySelectorAll("button, a[aria-label], [role='button']"))
         .filter(b => !b.closest("form, .comments-comment-box, [class*='comment-box']") && !b.contains(video));
@@ -1656,11 +1718,12 @@
       const item = row && row !== card ? rowChildOf(row, send) : send;
       // LinkedIn's actions are icon buttons with 44 px hit areas: a compact pill reads as one of
       // them, a 40 px one looked like a banner
-      const btn = makeInlineClipButton({ height: 30, fontSize: 13 });
+      const btn = makeInlineClipButton({ height: 30, fontSize: 13, photo: isPhoto });
       btn.style.setProperty("padding", "0 11px 0 9px");
       btn.style.setProperty("gap", "5px");
       btn.style.setProperty("margin-left", "4px");
-      btn.__klipsAction = () => {
+      if (isPhoto) btn.__klipsPhotos = () => shownPhotos(card);
+      btn.__klipsAction = isPhoto ? () => copyShownPhotos(btn, shownPhotos(card)) : () => {
         const url = resolveGenericUrl(site, video);
         console.log("⚡ [KLIPS] linkedin resolved URL:", url);
         // Only a feed page URL means the video's own file wasn't found (yt-dlp can't read the feed)
@@ -1681,9 +1744,12 @@
     const site = GENERIC_SITES.find(s => s.name === "reddit");
     for (const post of document.querySelectorAll("shreddit-post")) {
       const player = post.querySelector("shreddit-player-2, shreddit-player") || (post.querySelector("video") && post);
-      if (!player) continue;
+      const isPhoto = !player && photosIn(post).length > 0;
+      if (!player && !isPhoto) continue;
       const roots = [post, post.shadowRoot].filter(Boolean);
-      if (roots.some(r => r.querySelector(".clip-inline-action"))) continue;
+      const existing = roots.map(r => r.querySelector(".clip-inline-action")).find(Boolean);
+      if (existing && player && existing.classList.contains("clip-photo")) existing.remove();   // the player came later
+      else if (existing) continue;
       let share = null;
       for (const root of roots) {
         share = root.querySelector("shreddit-post-share-button, [data-testid='share-button'], button[aria-label*='share' i], button[aria-label*='paylaş' i]")
@@ -1693,8 +1759,9 @@
       if (!share) continue;
       // same height as Reddit's pill (Share's own button lives in its shadow root)
       const shareBtn = (share.shadowRoot && share.shadowRoot.querySelector("button")) || share;
-      const btn = makeInlineClipButton({ height: Math.max(28, Math.min(40, Math.round(shareBtn.getBoundingClientRect().height) || 32)) });
-      btn.__klipsAction = () => {
+      const btn = makeInlineClipButton({ height: Math.max(28, Math.min(40, Math.round(shareBtn.getBoundingClientRect().height) || 32)), photo: isPhoto });
+      if (isPhoto) btn.__klipsPhotos = () => shownPhotos(post);
+      btn.__klipsAction = isPhoto ? () => copyShownPhotos(btn, shownPhotos(post)) : () => {
         const video = (player.shadowRoot && player.shadowRoot.querySelector("video")) || post.querySelector("video");
         const url = resolveGenericUrl(site, player);
         console.log("⚡ [KLIPS] reddit resolved URL:", url);
@@ -2739,7 +2806,12 @@
     };
     const sep = () => { const s = document.createElement("div"); s.className = "clip-qp-sep"; menu.appendChild(s); };
 
-    const video = videoNear(wrapper);
+    const isPhoto = wrapper.classList.contains("clip-photo");
+    const video = isPhoto ? null : (wrapper.__klipsVideo && wrapper.__klipsVideo()) || videoNear(wrapper);
+    if (isPhoto) {
+      addItem(ICONS.download, T("photoDownload"), "clip-qp-item", () => downloadPhotos(wrapper.__klipsPhotos ? wrapper.__klipsPhotos() : []));
+      sep();
+    }
     if (trimmable(video)) {
       addItem(menuIcon.trim, T("mTrim"), "clip-qp-item", () => openTrimWindow(wrapper, video));
       sep();
@@ -2768,8 +2840,8 @@
       });
       row.appendChild(chip);
     }
-    menu.appendChild(row);
-    sep();
+    if (isPhoto) title.remove();   // quality is a video setting
+    else { menu.appendChild(row); sep(); }
 
     // Language: one row with the current one; a click opens the list under it
     const langItem = document.createElement("button");
@@ -3104,7 +3176,6 @@
   /** Off switch (menu → Turn KLIPS off, popup → toggle): no KLIPS buttons on any site. */
   let klipsOff = false;
   function removeAllKlipsUi() {
-    hidePhotoButton();
     closeQualityMenu();
     closeTrimWindow();
     const sel = ALL_KLIPS_SELECTORS + ", .clip-inline-action";
@@ -3170,6 +3241,7 @@
   on(document, "pointerover", (e) => {
     const w = qualityTarget(e.target);
     if (!w) return;
+    if (w.classList.contains("clip-photo")) return;
     const hint = T("qHint");
     const holder = w.title ? w : (w.querySelector("[title]") || w);
     if (!String(holder.title || "").includes(hint)) holder.title = (holder.title ? holder.title + "\n" : "") + hint;
@@ -3447,6 +3519,7 @@
     const boltIcon = targetWrapper.querySelector(".clip-ext-icon-bolt");
     const watchIcon = targetWrapper.querySelector(".clip-yt-watch-icon");
 
+    if (targetWrapper.classList.contains("clip-photo")) { if (circle) circle.innerHTML = ICONS.photo; return; }   // the album moved on to a photo
     if (circle) circle.innerHTML = circle.__clipOrig !== undefined ? circle.__clipOrig : ICONS.scissors;
     if (boltIcon) boltIcon.innerHTML = ICONS.scissors;
     if (watchIcon) watchIcon.innerHTML = ICONS.scissors;
@@ -3654,7 +3727,7 @@
     }
   }
 
-  function showDynamicIslandMessage(message, { info = false } = {}) {
+  function showDynamicIslandMessage(message, { info = false, icon = null } = {}) {
     const existing = document.querySelector(".clip-portal-capsule");
     if (existing) existing.remove();
 
@@ -3663,7 +3736,7 @@
     capsule.classList.add(info ? "clip-capsule-info" : "clip-capsule-error");
     capsule.setAttribute("role", info ? "status" : "alert");
     // info: a drawn icon (an emoji like ⏹️ renders as a blue box on Windows) and neutral colours
-    const infoIcon = info ? `<svg class="clip-island-info-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>` : "";
+    const infoIcon = icon ? icon : info ? `<svg class="clip-island-info-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>` : "";
     capsule.innerHTML = `
       <span class="clip-island-status ${info ? "clip-island-info" : "clip-island-error"}">${infoIcon}<span class="clip-island-msg"></span></span>
       <span class="clip-island-divider"></span>
@@ -4016,9 +4089,19 @@
       if (r.width * r.height > bestArea) { bestArea = r.width * r.height; active = v; }
     }
 
+    // Instagram: a photo story
+    if (!active && isIg && onStoryPage) {
+      for (const img of photosIn(document.body)) {
+        const r = img.getBoundingClientRect();
+        if (r.height < 250 || r.bottom <= 0 || r.top >= window.innerHeight) continue;
+        if (r.width * r.height > bestArea) { bestArea = r.width * r.height; active = img; }
+      }
+    }
+    const isPhoto = !!active && active.tagName === "IMG";
+
     // Remove story buttons that no longer sit on the playing story
     document.querySelectorAll(".clip-story-wrapper").forEach(w => {
-      if (!active || !w.parentElement || !w.parentElement.contains(active)) w.remove();
+      if (w.classList.contains("clip-photo") !== isPhoto || !active || !w.parentElement || !w.parentElement.contains(active)) w.remove();
     });
     if (!active) return;
 
@@ -4042,6 +4125,11 @@
     btnWrapper.setAttribute("aria-label", T("copyStoryAria"));
     btnWrapper.innerHTML = `<div class="clip-dm-action-circle">${ICONS.scissors}</div>`;
 
+    if (isPhoto) {
+      btnWrapper.__klipsPhotos = () => [active];
+      setPhotoLook(btnWrapper, true);
+    }
+
     // Story viewers pause / skip on press — keep our presses to ourselves
     const stopEarly = (e) => { e.stopPropagation(); e.stopImmediatePropagation(); };
     for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend"]) {
@@ -4050,6 +4138,7 @@
     btnWrapper.addEventListener("click", (e) => {
       e.preventDefault();
       stopEarly(e);
+      if (isPhoto) { copyShownPhotos(btnWrapper, [active]); return; }
       const url = isIg ? window.location.href.split("?")[0] : (findTikTokVideoUrl(container) || window.location.href);
       console.log("⚡ [KLIPS] story resolved URL:", url);
       triggerCapture(btnWrapper, active, isIg ? "instagram" : "tiktok", url);
@@ -4059,87 +4148,178 @@
   }
 
   /* ==========================================================================
-     Photos: Instagram covers its photos, so right-click has no "Save image". Pointing at one
-     shows a download button in its corner. One floating button for the whole page: nothing is
-     added inside Instagram's own elements.
+     Photos: a black Klip button copies the photo itself (Ctrl+V pastes the picture). It sits where
+     the Klip button of a video post sits. Albums: what is on screen at the moment of the click.
      ========================================================================== */
-  const PHOTO_HOST = /^https:\/\/[^/]+\.(cdninstagram\.com|fbcdn\.net)\//;
-  let photoBtn = null, photoImg = null, photoTimer = null, photoX = 0, photoY = 0;
+  const PHOTO_SRC = [
+    [/(^|\.)instagram\.com$/, /^https:\/\/[^/]+\.(cdninstagram\.com|fbcdn\.net)\//],
+    [/(^|\.)(x|twitter)\.com$/, /^https:\/\/pbs\.twimg\.com\/media\//],
+    [/(^|\.)reddit\.com$/, /^https:\/\/(preview|external-preview|i)\.redd\.it\//],
+    // not profile pictures, logos, video covers and link previews
+    [/(^|\.)linkedin\.com$/, /^https:\/\/media\.licdn\.com\/dms\/image\/(?!.*(profile-|company-logo|videocover|video-cover|articleshare|background))/],
+  ].filter(([host]) => host.test(window.location.hostname)).map(([, src]) => src)[0];
 
-  function hidePhotoButton() {
-    clearTimeout(photoTimer);
-    photoTimer = null;
-    if (photoBtn) photoBtn.remove();
-    photoBtn = photoImg = null;
+  const parentOf = (n) => n.assignedSlot || n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
+
+  /** Size of the part of `el` that is not cut off inside `card` (album slides are cut off by their frame). */
+  function visibleArea(el, card) {
+    let { left, top, right, bottom } = el.getBoundingClientRect();
+    for (let n = parentOf(el); n && n !== document.body; n = parentOf(n)) {
+      const cs = window.getComputedStyle(n);
+      if (cs.overflowX !== "visible" || cs.overflowY !== "visible") {
+        const r = n.getBoundingClientRect();
+        left = Math.max(left, r.left); right = Math.min(right, r.right);
+        top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom);
+      }
+      if (n === card) break;
+    }
+    return Math.max(0, right - left) * Math.max(0, bottom - top);
   }
 
-  /** The photo under the pointer: the nearest one above the element that covers it. */
-  function photoAt(x, y) {
-    const stack = document.elementsFromPoint(x, y);   // leaves out what is cut off: the next photo of an album lies under the caption
-    let el = stack[0];
-    for (let i = 0; i < 9 && el && el !== document.body; i++, el = el.parentElement) {
-      const inside = (n) => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && r.width >= 200 && r.height >= 200; };
-      const list = el.tagName === "IMG" ? [el] : Array.from(el.querySelectorAll("img"));
-      if (Array.from(el.querySelectorAll("video")).some(inside)) return null;   // a video's cover: the Klip button's job
-      const img = list.find((n) => stack.includes(n) && PHOTO_HOST.test(n.currentSrc || n.src) && inside(n));
-      if (img) return img.closest("a[href*='/p/'], a[href*='/reel/']") ? null : img;   // profile grid: small previews
-    }
-    return null;
+  /** The post's photos, in order: no avatars, previews of other posts, video covers or blurred backdrops. */
+  function photosIn(card) {
+    if (!PHOTO_SRC) return [];
+    const videos = Array.from(card.querySelectorAll("video"), (v) => v.getBoundingClientRect()).filter((r) => r.width && r.height);
+    const isCover = (r) => videos.some((v) => Math.abs(v.left + v.width / 2 - r.left - r.width / 2) < 30 && Math.abs(v.top + v.height / 2 - r.top - r.height / 2) < 30);
+    const list = Array.from(card.querySelectorAll("img")).filter((img) => {
+      if (!PHOTO_SRC.test(img.currentSrc || img.src)) return false;
+      if (img.closest("a[href*='/reel/'], shreddit-player, shreddit-player-2, .video-js, [class*='background-image'], shreddit-comment")) return false;
+      const link = img.closest("a[href*='/p/']");
+      if (link && /instagram\.com$/.test(window.location.hostname)) return false;
+      const r = img.getBoundingClientRect();
+      return r.width >= 140 && r.height >= 100 && !isCover(r);
+    });
+    // X: the photos of a quoted post only when the post has none of its own
+    const own = list.filter((img) => { const q = img.closest("div[role='link']"); return !q || !card.contains(q); });
+    return own.length ? own : list;
+  }
+
+  /** The photos that can be seen right now, each once. */
+  function shownPhotos(card) {
+    const seen = new Set();
+    return photosIn(card).filter((img) => {
+      const r = img.getBoundingClientRect();
+      const url = photoUrl(img);
+      if (seen.has(url) || visibleArea(img, card) < r.width * r.height * 0.5) return false;
+      seen.add(url);
+      return true;
+    });
   }
 
   /** The largest version the page knows of. */
   function photoUrl(img) {
     const best = String(img.srcset || "").split(/,\s+/).map((c) => c.trim().split(/\s+/))
       .map(([url, w]) => ({ url, w: parseFloat(w) || 0 }))
-      .filter((c) => PHOTO_HOST.test(c.url)).sort((a, b) => b.w - a.w)[0];
-    return best ? best.url : img.currentSrc || img.src;
+      .filter((c) => PHOTO_SRC.test(c.url)).sort((a, b) => b.w - a.w)[0];
+    const url = best ? best.url : img.currentSrc || img.src;
+    if (!/^https:\/\/pbs\.twimg\.com\//.test(url)) return url;
+    const u = new URL(url);
+    u.searchParams.set("name", "orig");
+    return u.href;
   }
 
-  function showPhotoButton(img) {
-    if (photoImg === img && photoBtn && photoBtn.isConnected) return;
-    hidePhotoButton();
-    photoImg = img;
-    const btn = photoBtn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "clip-photo-btn";
-    btn.title = T("photoDownload");
-    btn.setAttribute("aria-label", T("photoDownload"));
-    btn.innerHTML = ICONS.download;
-    for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend"]) btn.addEventListener(t, (e) => e.stopPropagation());
-    btn.addEventListener("click", async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+  /** The button of a photo: icon, colour (class clip-photo), tooltip. Back to a Klip button with on = false. */
+  function setPhotoLook(btn, on) {
+    if (btn.classList.contains("clip-photo") === on && btn.__klipsLook) return;
+    btn.__klipsLook = true;
+    btn.classList.toggle("clip-photo", on);
+    btn.classList.toggle("clip-paused", !on && !isCompanionActive);
+    const icon = btn.querySelector(".clip-action-circle, .clip-x-icon, .clip-dm-action-circle, .clip-inline-icon");
+    if (icon) { icon.innerHTML = on ? ICONS.photo : ICONS.scissors; icon.removeAttribute("title"); }
+    btn.title = on ? T("photoCopy") : isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
+    btn.setAttribute("aria-label", on ? T("photoCopy") : T("copyAria"));
+  }
+
+  /** Click on a photo button: one photo is copied, several side by side ask which one. */
+  function copyShownPhotos(btn, photos) {
+    if (btn.getAttribute("data-busy") === "true") return;
+    if (!photos.length) { showDynamicIslandMessage(T("photoFailed")); return; }
+    if (photos.length === 1) { copyPhoto(btn, photoUrl(photos[0])); return; }
+    closeQualityMenu();
+    const menu = document.createElement("div");
+    menu.className = "clip-quality-popover clip-photo-picker";
+    menu.setAttribute("role", "menu");
+    const title = document.createElement("div");
+    title.className = "clip-qp-title";
+    title.textContent = T("photoPick");
+    const grid = document.createElement("div");
+    grid.className = "clip-photo-grid";
+    photos.forEach((img, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      b.setAttribute("aria-label", `${T("photoCopy")} ${i + 1}`);
+      const t = document.createElement("img");
+      t.src = img.currentSrc || img.src;
+      t.alt = "";
+      b.appendChild(t);
+      b.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); closeQualityMenu(); copyPhoto(btn, photoUrl(img)); });
+      grid.appendChild(b);
+    });
+    menu.append(title, grid);
+    menu.addEventListener("click", (ev) => ev.stopPropagation());
+    document.documentElement.appendChild(menu);
+    const a = btn.getBoundingClientRect(), r = menu.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(a.left, innerWidth - r.width - 8)) + "px";
+    menu.style.top = (a.bottom + r.height + 14 < innerHeight ? a.bottom + 6 : Math.max(8, a.top - r.height - 6)) + "px";
+    qualityMenuEl = menu;
+  }
+
+  async function copyPhoto(btn, url) {
+    const icon = btn.querySelector(".clip-action-circle, .clip-x-icon, .clip-dm-action-circle, .clip-inline-icon");
+    const show = (html) => { if (icon) icon.innerHTML = html; };
+    btn.setAttribute("data-busy", "true");
+    show(ICONS.spinner);
+    // Clipboards take PNG only. The picture is handed over as a promise: the browser then still
+    // counts the click although the photo has to be fetched first.
+    const png = (async () => {
+      const res = await chrome.runtime.sendMessage({ action: "FETCH_PHOTO", url });
+      if (!res || !res.success) throw new Error((res && res.error) || "fetch failed");
+      const bin = atob(res.base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const bmp = await createImageBitmap(new Blob([bytes], { type: res.type }));
+      const canvas = document.createElement("canvas");
+      canvas.width = bmp.width;
+      canvas.height = bmp.height;
+      canvas.getContext("2d").drawImage(bmp, 0, 0);
+      return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("no PNG"))), "image/png"));
+    })();
+    png.catch(() => {});
+    let done = false;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      done = true;
+    } catch (e) { console.warn("[KLIPS] photo copy failed:", e); }
+    btn.removeAttribute("data-busy");
+    show(done ? ICONS.check : ICONS.photo);
+    if (done) setTimeout(() => { if (btn.classList.contains("clip-photo") && btn.getAttribute("data-busy") !== "true") show(ICONS.photo); }, 1800);
+    showDynamicIslandMessage(done ? T("photoCopied", { key: PASTE_KEY }) : T("photoFailed"), { info: done, icon: done ? ICONS.check : null });
+  }
+
+  async function downloadPhotos(photos) {
+    let ok = photos.length > 0;
+    for (const img of photos) {
       let res = null;
       try { res = await chrome.runtime.sendMessage({ action: "DOWNLOAD_PHOTO", url: photoUrl(img) }); } catch (_) {}
-      if (!res || !res.success) { showDynamicIslandMessage(T("downloadFailed")); return; }
-      btn.innerHTML = ICONS.check;
-      setTimeout(() => { btn.innerHTML = ICONS.download; }, 1600);
-    });
-    const r = img.getBoundingClientRect();
-    btn.style.left = Math.min(r.right, innerWidth) - 50 + "px";
-    btn.style.top = Math.min(r.bottom, innerHeight) - 50 + "px";
-    // inside an open <dialog> only that dialog's own content is clickable
-    (img.closest("dialog[open]") || document.documentElement).appendChild(btn);
+      ok = ok && !!(res && res.success);
+    }
+    if (!ok) showDynamicIslandMessage(T("photoFailed"));
   }
 
-  if (/(^|\.)instagram\.com$/.test(window.location.hostname)) {
-    on(document, "pointermove", (e) => {
-      photoX = e.clientX;
-      photoY = e.clientY;
-      if (photoTimer || klipsOff || e.pointerType === "touch") return;
-      photoTimer = setTimeout(() => {
-        photoTimer = null;
-        const x = photoX, y = photoY;
-        if (klipsOff || !isExtensionAlive()) { hidePhotoButton(); return; }
-        if (photoBtn && photoBtn.contains(document.elementFromPoint(x, y))) return;
-        const img = trimEl || qualityMenuEl ? null : photoAt(x, y);
-        if (img) showPhotoButton(img); else hidePhotoButton();
-      }, 80);
-    }, { passive: true, capture: true });
-    on(window, "scroll", hidePhotoButton, { passive: true, capture: true });
-    on(document, "keydown", hidePhotoButton, true);   // arrow keys change the photo
+  /** What an Instagram post shows right now: { video } or { photo }; null when it has neither. */
+  function instagramShown(card) {
+    let best = null, bestArea = 0;
+    for (const v of card.querySelectorAll("video")) {
+      const a = visibleArea(v, card);
+      if (a > bestArea && a > 15000) { bestArea = a; best = { video: v }; }
+    }
+    for (const img of photosIn(card)) {
+      const a = visibleArea(img, card);
+      if (a > bestArea * (best && best.video ? 2 : 1) && a > 15000) { bestArea = a; best = { photo: img }; }   // a video's cover lies under it
+    }
+    return best;
   }
-
   function scanAll() {
     if (!isExtensionAlive()) { teardown(); return; }
     if (klipsOff) return;   // turned off from the KLIPS menu or the popup
@@ -4196,6 +4376,7 @@
         if (isCompanionActive !== active) {
           isCompanionActive = active;
           document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-bar-btn, .clip-reels-action-wrapper, .clip-shorts-action-wrapper, .clip-x-action-wrapper, .clip-yt-watch-btn, .clip-dm-video-wrapper, .clip-generic-wrapper").forEach(el => {
+            if (el.classList.contains("clip-photo")) return;   // photos need no desktop service
             el.classList.toggle("clip-paused", !isCompanionActive);
             el.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
           });
@@ -4239,7 +4420,6 @@
     KLIPS_LISTENERS.splice(0).forEach(([t, type, fn, opts]) => {
       try { t.removeEventListener(type, fn, opts); } catch (_) {}
     });
-    hidePhotoButton();
     closeQualityMenu();
     closeTrimWindow();
     document.querySelectorAll(ALL_KLIPS_SELECTORS + ", .clip-inline-action").forEach(el => el.remove());

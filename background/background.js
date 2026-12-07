@@ -733,6 +733,14 @@ async function runUpdate() {
   return reportUpdate("error", 0, "failed");
 }
 
+/** Photos are read only from the picture servers of the sites that have a photo button. */
+function photoUrlOf(text) {
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" && /(\.cdninstagram\.com|\.fbcdn\.net|^pbs\.twimg\.com|^(preview|external-preview|i)\.redd\.it|^media\.licdn\.com)$/.test(url.hostname) ? url : null;
+  } catch (_) { return null; }
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === "HELPER_HEALTH") {
     getHelperHealth().then(sendResponse, () => sendResponse(null));
@@ -860,17 +868,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.action === "FETCH_PHOTO") {
+    (async () => {
+      try {
+        const url = photoUrlOf(message.url);
+        if (!url) throw new Error("unsupported");
+        const res = await fetch(url.href, { signal: AbortSignal.timeout(20000) });
+        const type = (res.headers.get("Content-Type") || "").split(";")[0].trim();
+        if (!res.ok || !type.startsWith("image/")) throw new Error(`HTTP ${res.status} ${type}`);
+        const buf = new Uint8Array(await res.arrayBuffer());
+        if (buf.length > 40 * 1024 * 1024) throw new Error("too large");
+        let binary = "";
+        for (let i = 0; i < buf.length; i += 0x8000) binary += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        sendResponse({ success: true, base64: btoa(binary), type });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
   if (message.action === "DOWNLOAD_PHOTO") {
-    let url = null;
-    try { url = new URL(message.url); } catch (_) {}
-    if (!url || url.protocol !== "https:" || !/\.(cdninstagram\.com|fbcdn\.net)$/.test(url.hostname)) {
-      sendResponse({ success: false, error: "unsupported" });
-      return;
-    }
-    // "stp=dst-jpg…" says what the server really sends, whatever the name in the address is
-    const sent = /(?:^|_)dst-(jpe?g|webp|png)/.exec(url.searchParams.get("stp") || "");
-    const ext = (sent ? sent[1] : (/\.(jpe?g|png|webp|heic)$/i.exec(url.pathname) || [, "jpg"])[1]).toLowerCase().replace("jpeg", "jpg");
-    chrome.downloads.download({ url: url.href, filename: `KLIPS_instagram_${Date.now()}.${ext}`, saveAs: false }, (downloadId) => {
+    const url = photoUrlOf(message.url);
+    if (!url) { sendResponse({ success: false, error: "unsupported" }); return; }
+    // Instagram's "stp=dst-jpg…" and X's "format=jpg" say what is really sent, whatever the name in the address is
+    const sent = /(?:^|_)dst-(jpe?g|webp|png)/.exec(url.searchParams.get("stp") || "") || /^(jpe?g|webp|png)$/.exec(url.searchParams.get("format") || "");
+    const ext = (sent ? sent[1] : (/\.(jpe?g|png|webp|gif|heic)$/i.exec(url.pathname) || [, "jpg"])[1]).toLowerCase().replace("jpeg", "jpg");
+    const site = /twimg/.test(url.hostname) ? "x" : /redd\.it/.test(url.hostname) ? "reddit" : /licdn/.test(url.hostname) ? "linkedin" : "instagram";
+    chrome.downloads.download({ url: url.href, filename: `KLIPS_${site}_${Date.now()}.${ext}`, saveAs: false }, (downloadId) => {
       const error = chrome.runtime.lastError;
       sendResponse(error ? { success: false, error: error.message } : { success: true, downloadId });
     });

@@ -107,6 +107,23 @@
     return null;
   }
 
+  /** Instagram albums: the post's address stands for all its items, so note this video's own file
+   *  (data-clip-src) and its place in the album (data-clip-item; only set inside an album). */
+  function annotateAlbumItem(video) {
+    let src = null, item = null, cur = video;
+    for (let up = 0; up < 14 && cur && cur !== document.body && item === null; up++, cur = cur.parentElement) {
+      let f = fiberOf(cur);
+      for (let depth = 0; depth < 30 && f; depth++, f = f.return) {
+        const p = f.memoizedProps;
+        if (!p || typeof p !== "object") continue;
+        if (!src && typeof (p.hdSrc || p.sdSrc) === "string") src = p.hdSrc || p.sdSrc;
+        if (typeof p.sidecarIndex === "number") { item = p.sidecarIndex; break; }
+      }
+    }
+    if (src) video.setAttribute("data-clip-src", src); else video.removeAttribute("data-clip-src");
+    if (item !== null) video.setAttribute("data-clip-item", String(item)); else video.removeAttribute("data-clip-item");
+  }
+
   function annotate() {
     try {
       const targets = IS_X
@@ -118,6 +135,7 @@
         const id = resolveId(el);
         if (id) el.setAttribute("data-clip-id", id);
         else el.removeAttribute("data-clip-id");
+        if (IS_IG) annotateAlbumItem(el);
       });
     } catch (_) {}
   }
