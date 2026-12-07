@@ -81,5 +81,32 @@ class StoreTokenTest(unittest.TestCase):
         for args in (("chrome-extension://" + "b" * 32,), ("https://evil.example",), (None,), (good, None), (good, "1", "/clip")):
             self.assertEqual(ask(*args), 403, args)
 
+
+class PrivilegedRequestTest(unittest.TestCase):
+    """Firefox needs no token, Chromium does, web pages never get through (headers as the browsers send them)."""
+
+    def test_who_gets_in(self):
+        firefox = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0", "X-KLIPS-Client": "1"}
+        chrome = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+                  "X-KLIPS-Client": "1", "Sec-Fetch-Site": "none"}
+        ext = "chrome-extension://" + "a" * 32
+        cases = [
+            (True, {**firefox, "Sec-Fetch-Site": "same-origin"}),                                  # permission for 127.0.0.1
+            (True, {**firefox, "Sec-Fetch-Site": "cross-site", "Origin": "moz-extension://x"}),    # without it
+            (True, {**chrome, "X-KLIPS-Token": "secret"}),
+            (True, {**chrome, "X-KLIPS-Token": "secret", "Origin": ext}),
+            (False, chrome),
+            (False, {**chrome, "Origin": ext}),
+            (False, {**chrome, "User-Agent": firefox["User-Agent"]}),                              # Chromium posing as Firefox
+            (False, {**firefox, "Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}),
+            (False, {**firefox, "Sec-Fetch-Site": "cross-site", "Origin": "null"}),
+            (False, {"User-Agent": firefox["User-Agent"], "Sec-Fetch-Site": "cross-site"}),        # <img>, no-cors
+            (False, {"X-KLIPS-Client": "1"}),
+        ]
+        with mock.patch.object(ch, "HELPER_TOKEN", "secret"):
+            for expected, headers in cases:
+                self.assertEqual(ch.privileged_request_ok(headers), expected, headers)
+
+
 if __name__ == "__main__":
     unittest.main()

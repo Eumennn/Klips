@@ -2306,7 +2306,7 @@ def is_trusted_origin(origin):
 # installed extension. It is written into KLIPS's own extension folder (klips-token.json), which
 # the extension reads with chrome.runtime.getURL. Web pages and other extensions can't read that
 # file (it isn't web-accessible). Firefox loads KLIPS from a signed .xpi, not from this folder,
-# so moz-extension:// origins keep the previous check. If the folder can't be found or written,
+# so requests from Firefox (see from_firefox) keep the previous check. If the folder can't be found or written,
 # the token is off and the previous checks apply.
 HELPER_TOKEN = None
 TOKEN_FILE_NAME = "klips-token.json"
@@ -2348,11 +2348,23 @@ def ensure_helper_token_file():
             init_helper_token()
 
 
+def from_firefox(headers):
+    """Is this request (already known to carry X-KLIPS-Client) from a Firefox add-on?
+
+    Firefox leaves Origin out when the add-on has permission for 127.0.0.1, which is the normal
+    case, and marks the request "same-origin". A Chromium extension's request says "none" there,
+    and no extension can set a Sec- header itself with fetch."""
+    origin = headers.get("Origin") or ""
+    if origin:
+        return origin.startswith("moz-extension://")
+    return "Firefox/" in (headers.get("User-Agent") or "") and headers.get("Sec-Fetch-Site") in ("same-origin", "cross-site")
+
+
 def privileged_request_ok(headers):
     origin = headers.get("Origin") or ""
     if headers.get("X-KLIPS-Client") != "1" or not is_trusted_origin(origin):
         return False
-    if HELPER_TOKEN and not origin.startswith("moz-extension://"):
+    if HELPER_TOKEN and not from_firefox(headers):
         import hmac
         return hmac.compare_digest(headers.get("X-KLIPS-Token") or "", HELPER_TOKEN)
     return True

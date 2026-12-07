@@ -11,6 +11,8 @@ on:
       - manifest.json
       - popup/**
       - tools/extension_e2e.mjs
+      - tools/firefox_e2e.py
+      - clip_helper.py
       - tools/build_store.mjs
       - .github/workflows/extension-test.yml
 
@@ -42,3 +44,24 @@ jobs:
         with:
           name: e2e-shots
           path: e2e-shots
+
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: The add-on reaches the helper, web pages don't
+        # 2.1.44 is the version Mozilla has signed, so it is the one people have
+        run: |
+          mkdir /tmp/new /tmp/signed
+          git archive HEAD manifest.json background content icons popup | tar -x -C /tmp/new
+          git archive v2.1.44 manifest.json background content icons popup | tar -x -C /tmp/signed
+          pip install -r requirements.txt certifi selenium==4.35.0
+          xvfb-run -a python -B tools/firefox_e2e.py /tmp/signed /tmp/new
