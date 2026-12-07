@@ -46,8 +46,6 @@
     download: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`,
     close: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
     spinner: `<span class="clip-ext-spinner"></span>`,
-    // pathLength=100 → stroke-dashoffset is simply "100 - percent"
-    ring: `<svg class="klips-ring" viewBox="0 0 36 36" width="22" height="22" aria-hidden="true" style="transform:rotate(-90deg)"><circle class="klips-ring-bg" cx="18" cy="18" r="14" pathLength="100" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="3.2"></circle><circle class="klips-ring-fg" cx="18" cy="18" r="14" pathLength="100" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="96" style="transition:stroke-dashoffset .35s ease-out"></circle></svg>`,
     check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
     star: `<svg width="14" height="14" viewBox="0 0 24 24" fill="#fbbf24" stroke="#fbbf24" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`,
     photo: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.6"></circle><path d="M21 15l-5-5L5 21"></path></svg>`,
@@ -3247,6 +3245,115 @@
     if (!String(holder.title || "").includes(hint)) holder.title = (holder.title ? holder.title + "\n" : "") + hint;
   }, true);
 
+  /**
+   * The button while a clip is being made: only the finished part is lit, with a moving liquid
+   * edge (30% done = 30% lit), the outline fills along with it, and scissors part the word in the
+   * middle. Drawn over the button, so its size never changes. Styled and animated from here
+   * instead of content.css, which doesn't reach into Reddit's shadow DOM.
+   */
+  function startButtonFill(face) {
+    const w = face ? face.offsetWidth : 0, h = face ? face.offsetHeight : 0;
+    if (!w || !h) return null;
+    const NS = "http://www.w3.org/2000/svg";
+    const add = (parent, tag, attrs = {}, css = {}) => {
+      const el = document.createElementNS(NS, tag);
+      for (const k in attrs) el.setAttribute(k, attrs[k]);
+      for (const k in css) el.style.setProperty(k, css[k], "important");
+      parent.appendChild(el);
+      return el;
+    };
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const loop = (el, frames, duration, more = {}) => { if (!calm) el.animate(frames, { duration, iterations: Infinity, easing: "linear", ...more }); };
+    const look = getComputedStyle(face);
+    const round = w < h * 1.4;
+    const r = Math.min(parseFloat(look.borderTopLeftRadius) || 0, h / 2, w / 2) || (round ? h / 2 : 0);
+    const oldPosition = look.position === "static" ? face.style.getPropertyValue("position") : null;
+    const labelEl = Array.from(face.querySelectorAll("span")).reverse().find((s) => !s.children.length && s.textContent.trim());
+    const label = round || !labelEl ? "" : labelEl.textContent.trim();
+
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "klips-fill");
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.setAttribute("aria-hidden", "true");
+    const css = { position: "absolute", left: `${-face.clientLeft}px`, top: `${-face.clientTop}px`, width: `${w}px`, height: `${h}px`, "max-width": "none", "max-height": "none", margin: "0", padding: "0", display: "block", overflow: "hidden", "border-radius": `${r}px`, "pointer-events": "none", transform: "none" };
+    for (const k in css) svg.style.setProperty(k, css[k], "important");
+
+    // the lit button
+    const id = "klips-lit-" + Math.random().toString(36).slice(2, 9);
+    const grad = add(add(svg, "defs"), "linearGradient", { id, x1: 0, y1: 0, x2: 1, y2: 1 });
+    add(grad, "stop", { offset: 0 }, { "stop-color": "#8a2f86" });
+    add(grad, "stop", { offset: 1 }, { "stop-color": "#f07cc6" });
+    add(svg, "rect", { width: w, height: h }, { fill: `url(#${id})` });
+
+    // scissors, and the word they part
+    const size = round ? Math.min(w, h) * 0.46 : Math.min(h * 0.56, 18);
+    const cut = add(svg, "g");
+    const tool = add(cut, "g", { transform: `translate(${w / 2} ${h / 2}) scale(${size / 24}) ${round ? "" : "rotate(-90)"} translate(-12 -12)` });
+    const line = { fill: "none", stroke: "#fff", "stroke-width": "2.4", "stroke-linecap": "round", "stroke-linejoin": "round" };
+    for (const [cy, y2, dir] of [[6, 20, -1], [18, 4, 1]]) {
+      const blade = add(tool, "g", {}, { "transform-origin": "12px 12px" });
+      add(blade, "circle", { cx: 6, cy, r: 3 }, line);
+      add(blade, "path", { d: `M8.12 ${cy === 6 ? 8.12 : 15.88}L20 ${y2}` }, line);
+      loop(blade, [{ transform: "rotate(0deg)" }, { transform: `rotate(${dir * 32}deg)`, offset: 0.4 }, { transform: "rotate(0deg)" }], 560, { easing: "ease-in-out" });
+    }
+    if (label) {
+      const gap = label.indexOf(" ");
+      const at = gap > 0 ? gap : Math.ceil(label.length / 2);
+      const font = getComputedStyle(labelEl);
+      const open = size / 2 + 1;
+      const T0 = 2600;
+      for (const [text, anchor, dir] of [[label.slice(0, at).trim(), "end", -1], [label.slice(at).trim(), "start", 1]]) {
+        const half = add(svg, "text", { x: w / 2, y: h / 2, "text-anchor": anchor, "dominant-baseline": "central" },
+          { fill: "#fff", "font-family": font.fontFamily, "font-size": font.fontSize, "font-weight": font.fontWeight, "letter-spacing": "normal" });
+        half.textContent = text;
+        half.style.transform = `translateX(${dir * open}px)`;   // not !important: that would beat the animation
+        const together = { transform: `translateX(${gap > 0 ? dir * 2 : 0}px)` }, apart = { transform: `translateX(${dir * open}px)` };
+        loop(half, [together, { ...together, offset: 0.16, easing: "cubic-bezier(.2,1.6,.4,1)" }, { ...apart, offset: 0.32 }, { ...apart, offset: 0.86, easing: "ease-in-out" }, together], T0);
+      }
+      const below = { transform: `translateY(${h}px)` }, here = { transform: "translateY(0px)" };
+      loop(cut, [{ ...below, easing: "cubic-bezier(.2,.8,.3,1)" }, { ...here, offset: 0.24 }, { ...here, offset: 0.84, easing: "ease-in" }, { transform: `translateY(${-h}px)`, offset: 0.95 }, { transform: `translateY(${-h}px)` }], T0);
+    }
+
+    // the part that is not done yet lies in the dark; its edge is the surface of the liquid.
+    // Pills fill from the left, round buttons from the bottom (the same drawing, turned).
+    const along = round ? h : w, across = round ? w : h;
+    const amp = Math.max(1.6, across * 0.08), wave = across * 1.1;
+    const tank = add(svg, "g", round ? { transform: `translate(0 ${h}) rotate(-90)` } : {});
+    const level = add(tank, "g", {}, { transition: "transform .7s cubic-bezier(.3,.9,.3,1)" });
+    for (const [a, len, ms, back, dark] of [[amp * 1.5, wave * 1.35, 2300, true, 0.3], [amp, wave, 1500, false, 0.42]]) {
+      let d = `M0 ${-len}`;
+      for (let y = -len, s = 1; y < across + len; y += len / 2, s = -s) d += `q${s * a * 2} ${len / 4} 0 ${len / 2}`;
+      const veil = add(level, "path", { d: `${d}H${along * 2 + 40}V${-len}Z` }, { fill: `rgba(22,6,30,${dark})` });
+      loop(veil, [{ transform: `translateY(${back ? -len : 0}px)` }, { transform: `translateY(${back ? 0 : -len}px)` }], ms);
+    }
+
+    // outline
+    const sw = h < 26 ? 1.5 : 2;
+    const edge = { x: sw / 2, y: sw / 2, width: w - sw, height: h - sw, rx: Math.max(0, r - sw / 2), pathLength: 100 };
+    add(svg, "rect", edge, { fill: "none", stroke: "rgba(255,255,255,.2)", "stroke-width": sw });
+    const ring = add(svg, "rect", edge, { fill: "none", stroke: "#fff", "stroke-width": sw, "stroke-linecap": "round", "stroke-dasharray": "14 86", "stroke-dashoffset": "0", transition: "stroke-dasharray .7s cubic-bezier(.3,.9,.3,1)" });
+    // no percentage yet: a short piece runs around, so it never looks stuck
+    const search = calm ? null : ring.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: -100 }], { duration: 1300, iterations: Infinity });
+
+    if (oldPosition !== null) face.style.setProperty("position", "relative", "important");
+    const set = (pct) => {
+      const p = Math.max(6, Math.min(100, pct));
+      svg.dataset.pct = String(Math.round(pct));
+      level.style.setProperty("transform", `translateX(${(p / 100) * (along + amp * 4) - amp * 2}px)`, "important");
+      if (pct <= 4) return;
+      if (search) search.cancel();
+      ring.style.setProperty("stroke-dasharray", `${p} ${p >= 100 ? 0 : 100 - p + 1}`, "important");
+    };
+    set(4);
+    face.appendChild(svg);
+    return {
+      set,
+      remove() {
+        svg.remove();
+        if (oldPosition !== null) { if (oldPosition) face.style.setProperty("position", oldPosition); else face.style.removeProperty("position"); }
+      },
+    };
+  }
   async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null, maxHeight = null) {
     if (!isCompanionActive) {
       showDynamicIslandMessage(IS_MAC
@@ -3280,21 +3387,17 @@
     const boltIcon = targetWrapper.querySelector(".clip-ext-icon-bolt");
     const watchIcon = targetWrapper.querySelector(".clip-yt-watch-icon");
 
-    // Progress ring instead of an endless spinner: it fills to the real percentage the desktop
-    // service reports (download → convert → clipboard), so 70% done looks 70% done.
+    // The button fills to the real percentage the desktop service reports (download → convert →
+    // clipboard), so 70% done looks 70% done.
     const jobId = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
     const ringHost = circle || boltIcon || watchIcon;
     if (circle && circle.__clipOrig === undefined) circle.__clipOrig = circle.innerHTML;
-    if (ringHost) ringHost.innerHTML = ICONS.ring;
-    if (boltIcon && boltIcon !== ringHost) boltIcon.innerHTML = ICONS.spinner;
-    if (watchIcon && watchIcon !== ringHost) watchIcon.innerHTML = ICONS.spinner;
-    const setRing = (pct) => {
-      const fg = ringHost && ringHost.querySelector(".klips-ring-fg");
-      if (!fg) return;
-      fg.style.strokeDashoffset = String(100 - Math.max(4, Math.min(100, pct)));
-      ringHost.querySelector(".klips-ring").classList.toggle("known", pct > 4);
-    };
-    setRing(4);
+    const face = circle ? (circle.classList.contains("clip-inline-icon") ? targetWrapper : circle)
+      : (watchIcon && watchIcon.closest(".clip-yt-watch-btn")) || boltIcon;
+    if (targetWrapper.__klipsFill) targetWrapper.__klipsFill.remove();
+    const fill = targetWrapper.__klipsFill = startButtonFill(face);
+    if (!fill && ringHost) ringHost.innerHTML = ICONS.spinner;
+    const setRing = (pct) => { if (fill) fill.set(pct); };
     let lastPct = 4;
     let cancelled = false;
     const startedAt = Date.now();
@@ -3383,9 +3486,12 @@
             return;
           }
 
-          if (circle) circle.innerHTML = ICONS.check;
-          if (boltIcon) boltIcon.innerHTML = ICONS.check;
-          if (watchIcon) watchIcon.innerHTML = ICONS.check;
+          setTimeout(() => {   // let it fill up first
+            if (targetWrapper.__klipsFill !== fill) return;   // pressed again already
+            if (fill) fill.remove();
+            targetWrapper.__klipsFill = null;
+            for (const icon of [circle, boltIcon, watchIcon]) if (icon) icon.innerHTML = ICONS.check;
+          }, fill ? 550 : 0);
 
           // Helper servisi çalışıyorsa doğrudan sistem panosuna (Ctrl+V / Cmd+V) kopyalandı
           const clipboardReady = !!response.clipboardCopied;
@@ -3514,7 +3620,8 @@
   }
 
   function resetButtonState(targetWrapper) {
-    if (!targetWrapper) return;
+    if (!targetWrapper || targetWrapper.getAttribute("data-loading") === "true") return;   // pressed again: the new clip owns the button
+    if (targetWrapper.__klipsFill) { targetWrapper.__klipsFill.remove(); targetWrapper.__klipsFill = null; }
     const circle = targetWrapper.querySelector(".clip-shorts-action-circle, .clip-tiktok-action-circle, .clip-action-circle, .clip-x-action-circle, .clip-dm-action-circle, .clip-inline-icon");
     const boltIcon = targetWrapper.querySelector(".clip-ext-icon-bolt");
     const watchIcon = targetWrapper.querySelector(".clip-yt-watch-icon");

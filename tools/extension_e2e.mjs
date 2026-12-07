@@ -116,7 +116,9 @@ function startServers() {
   http.createServer((req, res) => {
     asked.push(decodeURIComponent(req.url));
     res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(req.url.startsWith("/health") ? '{"service":"KLIPS Helper","active":true,"version":"0.0.1"}' : '{"success":false,"error":"test"}');
+    if (req.url.startsWith("/progress")) { res.end('{"pct":30}'); return; }
+    const slow = req.url.startsWith("/clip") && decodeURIComponent(req.url).includes("/status/2234567890123456789") ? 4000 : 0;
+    setTimeout(() => res.end(req.url.startsWith("/health") ? '{"service":"KLIPS Helper","active":true,"version":"0.0.1"}' : '{"success":false,"error":"test"}'), slow);
   }).listen(48123, "127.0.0.1").unref();
 }
 
@@ -181,6 +183,18 @@ async function testPhotos(browser) {
   assert.deepEqual(await kinds("[data-testid=tweet]"), ["photo"]);
   assert.deepEqual(await kinds("#clip"), ["video"], "a video's cover is no photo");
   assert.deepEqual((await kinds("#mix")).sort(), ["photo", "video"]);
+  // the button fills to the real percentage without changing size, and is itself again afterwards
+  const pill = "#clip .clip-x-action-circle";
+  const look = () => page.$eval(pill, (n) => [n.offsetWidth, n.offsetHeight, n.textContent.trim()]);
+  const before = await look();
+  await page.click("#clip .clip-x-action-wrapper");
+  await shown(page, `${pill} .klips-fill[data-pct="30"]`);
+  await sleep(900);
+  assert.deepEqual((await look()).slice(0, 2), before.slice(0, 2));
+  await page.screenshot({ path: path.join(shots, "fill-x.png"), clip: { x: 0, y: 0, width: 520, height: 600 } });
+  await shown(page, ".klips-fill", false);
+  assert.deepEqual(await look(), before);
+  await closeMessage(page);
   await page.click("#mix .clip-x-action-wrapper:not(.clip-photo)");
   await sleep(1200);
   assert.ok(asked.some((u) => u.startsWith("/clip") && u.includes("/status/3234567890123456789/video/2")), `second item: ${asked.filter((u) => u.startsWith("/clip"))}`);
