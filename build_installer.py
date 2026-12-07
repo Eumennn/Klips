@@ -63,6 +63,7 @@ def build_helper():
         "--add-data", f"{os.path.join(ROOT_DIR, 'icons')}{SEP}icons",
         "--collect-all", "imageio_ffmpeg",
         "--collect-all", "yt_dlp",
+        "--collect-all", "yt_dlp_ejs",
         "--collect-data", "certifi",
         "--hidden-import", "encodings.idna",
         "--hidden-import", "certifi",

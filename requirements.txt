@@ -1,4 +1,5 @@
 yt-dlp>=2024.10.0
+yt-dlp-ejs
 imageio-ffmpeg>=0.5.1
 Pillow>=10.0.0
 pystray>=0.19.5; sys_platform == 'win32'

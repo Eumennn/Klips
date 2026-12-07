@@ -10,6 +10,7 @@ import sys
 import json
 import shutil
 import hashlib
+import contextlib
 import importlib.abc
 import importlib.machinery
 import encodings.idna  # Required by http.server -> socket.getfqdn() in PyInstaller builds
@@ -51,17 +52,22 @@ def _ytdlp_update_state():
         return {}
 
 
+# yt_dlp_ejs solves YouTube's JavaScript challenge; without it YouTube may slow the download down
+_YTDLP_PACKAGES = ("yt_dlp", "yt_dlp_ejs")
+
+
 class _YtDlpZipFinder(importlib.abc.MetaPathFinder):
-    """Serve yt_dlp and its submodules from the updated zip, ahead of the frozen bundle
+    """Serve yt_dlp (and yt_dlp_ejs) from the updated zip, ahead of the frozen bundle
     (PyInstaller's own finder would otherwise win, whatever the order of sys.path)."""
 
     def __init__(self, zip_path):
         self.zip_path = zip_path
 
     def find_spec(self, fullname, path=None, target=None):
-        if fullname != "yt_dlp" and not fullname.startswith("yt_dlp."):
+        top = fullname.partition(".")[0]
+        if top not in _YTDLP_PACKAGES:
             return None
-        if fullname == "yt_dlp":
+        if fullname == top:
             search = [self.zip_path]
         else:
             parent = sys.modules.get(fullname.rpartition(".")[0])
@@ -73,10 +79,10 @@ class _YtDlpZipFinder(importlib.abc.MetaPathFinder):
 
 def _activate_ytdlp_zip(zip_path):
     """Switch the yt_dlp package to `zip_path` (None = the bundled copy). Callers make sure no
-    download is running (they hold _YTDLP_LOCK once the server is up)."""
+    download is running (see _YtDlpUse)."""
     global YTDLP_ACTIVE_ZIP
     sys.meta_path[:] = [f for f in sys.meta_path if not isinstance(f, _YtDlpZipFinder)]
-    for name in [m for m in sys.modules if m == "yt_dlp" or m.startswith("yt_dlp.")]:
+    for name in [m for m in sys.modules if m.partition(".")[0] in _YTDLP_PACKAGES]:
         sys.modules.pop(name, None)
     if zip_path:
         sys.meta_path.insert(0, _YtDlpZipFinder(zip_path))
@@ -1257,7 +1263,41 @@ def get_ytdlp_cmd():
 
     return [sys.executable, "-m", "yt_dlp"]
 
-_YTDLP_LOCK = threading.Lock()
+class _YtDlpUse:
+    """`with _YTDLP_USE:` around a download, as many at once as there are clips.
+    `with _YTDLP_USE.alone():` swaps yt-dlp: it waits until no download is running."""
+
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._running = 0
+
+    def __enter__(self):
+        with self._cond:
+            self._running += 1
+
+    def __exit__(self, *exc):
+        with self._cond:
+            self._running -= 1
+            self._cond.notify_all()
+
+    @contextlib.contextmanager
+    def alone(self):
+        with self._cond:
+            self._cond.wait_for(lambda: not self._running)
+            yield
+
+
+_YTDLP_USE = _YtDlpUse()
+
+
+def warm_up_ytdlp():
+    """Loading yt-dlp takes seconds: do it at start, not when the first clip waits for it."""
+    try:
+        with _YTDLP_USE:
+            _import_ytdlp()
+            importlib.import_module("yt_dlp.extractor.youtube")
+    except Exception as e:
+        print(f"⚠️ [KLIPS] yt-dlp warm-up: {e}")
 
 YTDLP_RELEASE_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"
 YTDLP_MAX_BYTES = 60 * 1024 * 1024
@@ -1289,7 +1329,7 @@ def check_ytdlp_update():
     4. Self-test in a separate process: import yt-dlp from the zip, load every extractor and the
        post-processors. Only a pass replaces the active copy; a failure is remembered and the
        current copy stays.
-    5. Switch over between downloads (under _YTDLP_LOCK), no restart needed."""
+    5. Switch over between downloads (_YTDLP_USE.alone), no restart needed."""
     if os.environ.get("KLIPS_NO_YTDLP_UPDATE"):
         return "disabled"
     headers = {"User-Agent": "KLIPS-Helper"}
@@ -1340,7 +1380,7 @@ def check_ytdlp_update():
             _write_ytdlp_state({**state, "rejected": want, "error": res.get("error") or "self-test failed", "t": time.time()})
             return "rejected: " + str(res.get("error") or "self-test failed")[:120]
 
-        with _YTDLP_LOCK:   # never swap in the middle of a download
+        with _YTDLP_USE.alone():   # never swap in the middle of a download
             os.replace(part, YTDLP_UPDATE_ZIP)
             _write_ytdlp_state({"sha256": want, "good": True, "version": res["version"], "t": time.time()})
             _activate_ytdlp_zip(YTDLP_UPDATE_ZIP)
@@ -1931,7 +1971,7 @@ def clip_live(page_url, seconds, cookies_text=None, max_height=720):
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(cookies_text)
             opts["cookiefile"] = cookies_path
-        with _YTDLP_LOCK:
+        with _YTDLP_USE:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(page_url, download=False)
     finally:
@@ -2014,7 +2054,14 @@ def run_ytdlp(args):
         opts = dict(parsed.ydl_opts)
         captured = []
         opts["post_hooks"] = list(opts.get("post_hooks") or []) + [captured.append]
-        opts["progress_hooks"] = list(opts.get("progress_hooks") or []) + [_ytdlp_progress_hook]
+        began, started = time.time(), []
+
+        def log_start(d):
+            if not started:
+                started.append(1)
+                print(f"⚡ [KLIPS] {time.strftime('%H:%M:%S')} Download starts after {time.time() - began:.1f} s")
+
+        opts["progress_hooks"] = list(opts.get("progress_hooks") or []) + [log_start, _ytdlp_progress_hook]
         opts["postprocessor_hooks"] = list(opts.get("postprocessor_hooks") or []) + [lambda d: set_progress(85, "convert")]
         opts["forceprint"] = {}          # no stdout needed (it is None in windowed builds)
         opts["quiet"] = True
@@ -2022,7 +2069,7 @@ def run_ytdlp(args):
         # The CLI default ("only_download") swallows errors; raise instead so the caller's
         # TikWM / X / direct-stream fallbacks run, exactly as with the old subprocess path.
         opts["ignoreerrors"] = False
-        with _YTDLP_LOCK:
+        with _YTDLP_USE:
             try:
                 with yt_dlp.YoutubeDL(opts) as ydl:
                     ydl.download(parsed.urls)
@@ -2053,7 +2100,7 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     is_mp3 = (str(media_format).lower() == "mp3")
     if is_mp3:
         dom_src = None  # Strictly ignore DOM video streams when MP3 audio is requested
-    print(f"⚡ [KLIPS] Processing video: {clean_url} (format: {media_format}, dom_src: {bool(dom_src)}, range: {start_time}-{end_time})")
+    print(f"⚡ [KLIPS] {time.strftime('%H:%M:%S')} Processing video: {clean_url} (format: {media_format}, dom_src: {bool(dom_src)}, range: {start_time}-{end_time})")
 
     start_sec = parse_time_sec(start_time)
     end_sec = parse_time_sec(end_time)
@@ -2159,6 +2206,9 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
             "-o", out_template,
             "--print", "after_move:filepath",
         ]
+
+    # A request YouTube never answers is tried again after 10 s (yt-dlp's default: 20 s)
+    cmd.extend(["--socket-timeout", "10"])
 
     # Enable Node.js runtime for solving YouTube JS challenges if installed
     if shutil.which("node"):
@@ -2661,7 +2711,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     saved_path = fit_for_chat(saved_path)
                     set_progress(97, "clipboard")   # last stop: a cancelled clip never reaches the clipboard
             except ClipCancelled:
-                print("⏹️ [KLIPS] Clip cancelled by the user")
+                print(f"⏹️ [KLIPS] {time.strftime('%H:%M:%S')} Clip cancelled by the user")
                 self.send_response(200)
                 self.send_cors_headers()
                 self.send_header("Content-Type", "application/json")
@@ -2897,6 +2947,7 @@ def main():
     global HTTP_SERVER
     HTTP_SERVER = server
     threading.Thread(target=clean_update_leftovers, daemon=True).start()
+    threading.Thread(target=warm_up_ytdlp, daemon=True).start()
     # Only after the port is ours: a second copy that failed to bind must not replace the token
     init_helper_token()
 

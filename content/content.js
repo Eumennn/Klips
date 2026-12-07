@@ -3251,8 +3251,8 @@
 
   /**
    * The button while a clip is being made: only the finished part is lit, with a moving liquid
-   * edge (30% done = 30% lit), the outline fills along with it, and scissors part the word in the
-   * middle. Drawn over the button, so its size never changes. Styled and animated from here
+   * edge (30% done = 30% lit), the outline fills along with it, and scissors cut the word along its
+   * middle, from left to right. Drawn over the button, so its size never changes. Styled and animated from here
    * instead of content.css, which doesn't reach into Reddit's shadow DOM.
    */
   function startButtonFill(face) {
@@ -3289,35 +3289,40 @@
     add(grad, "stop", { offset: 1 }, { "stop-color": "#f07cc6" });
     add(svg, "rect", { width: w, height: h }, { fill: `url(#${id})` });
 
-    // scissors, and the word they part
+    // the word, cut along its middle: scissors run from left to right, the upper half lifts off
+    // the lower one behind them. Round buttons have no word, only the scissors.
     const size = round ? Math.min(w, h) * 0.46 : Math.min(h * 0.56, 18);
-    const cut = add(svg, "g");
-    const tool = add(cut, "g", { transform: `translate(${w / 2} ${h / 2}) scale(${size / 24}) ${round ? "" : "rotate(-90)"} translate(-12 -12)` });
-    const line = { fill: "none", stroke: "#fff", "stroke-width": "2.4", "stroke-linecap": "round", "stroke-linejoin": "round" };
-    for (const [cy, y2, dir] of [[6, 20, -1], [18, 4, 1]]) {
-      const blade = add(tool, "g", {}, { "transform-origin": "12px 12px" });
-      add(blade, "circle", { cx: 6, cy, r: 3 }, line);
-      add(blade, "path", { d: `M8.12 ${cy === 6 ? 8.12 : 15.88}L20 ${y2}` }, line);
-      loop(blade, [{ transform: "rotate(0deg)" }, { transform: `rotate(${dir * 32}deg)`, offset: 0.4 }, { transform: "rotate(0deg)" }], 560, { easing: "ease-in-out" });
-    }
+    const T0 = 2600;
+    const wordWidth = label ? Math.min(labelEl.offsetWidth || label.length * 7, w - 8) : 0;
+    const left = (w - wordWidth) / 2, right = (w + wordWidth) / 2;
     if (label) {
-      const gap = label.indexOf(" ");
-      const at = gap > 0 ? gap : Math.ceil(label.length / 2);
       const font = getComputedStyle(labelEl);
-      const open = size / 2 + 1;
-      const T0 = 2600;
-      for (const [text, anchor, dir] of [[label.slice(0, at).trim(), "end", -1], [label.slice(at).trim(), "start", 1]]) {
-        const half = add(svg, "text", { x: w / 2, y: h / 2, "text-anchor": anchor, "dominant-baseline": "central" },
-          { fill: "#fff", "font-family": font.fontFamily, "font-size": font.fontSize, "font-weight": font.fontWeight, "letter-spacing": "normal" });
-        half.textContent = text;
-        half.style.transform = `translateX(${dir * open}px)`;   // not !important: that would beat the animation
-        const together = { transform: `translateX(${gap > 0 ? dir * 2 : 0}px)` }, apart = { transform: `translateX(${dir * open}px)` };
-        loop(half, [together, { ...together, offset: 0.16, easing: "cubic-bezier(.2,1.6,.4,1)" }, { ...apart, offset: 0.32 }, { ...apart, offset: 0.86, easing: "ease-in-out" }, together], T0);
+      const gap = Math.min(3, h * 0.1), tilt = Math.atan2(gap * 1.6, wordWidth) * 180 / Math.PI;
+      for (const [part, y, dir] of [["top", -h, -1], ["bottom", h / 2, 1]]) {
+        const clip = add(svg.firstChild, "clipPath", { id: `${id}-${part}` });
+        add(clip, "rect", { x: -w, y, width: w * 3, height: h * 1.5 });
+        const half = add(svg, "g", { "clip-path": `url(#${id}-${part})` }, { "transform-origin": `${right}px ${h / 2}px` });
+        add(half, "text", { x: w / 2, y: h / 2, "text-anchor": "middle", "dominant-baseline": "central" },
+          { fill: "#fff", "font-family": font.fontFamily, "font-size": font.fontSize, "font-weight": font.fontWeight, "letter-spacing": "normal" }).textContent = label;
+        const whole = { transform: "translateY(0px) rotate(0deg)" }, open = { transform: `translateY(${dir * gap}px) rotate(0deg)` };
+        loop(half, [whole, { ...whole, offset: 0.1 }, { transform: `translateY(0px) rotate(${-dir * tilt}deg)`, offset: 0.48 }, { ...open, offset: 0.56 }, { ...open, offset: 0.82, easing: "ease-in-out" }, { ...whole, offset: 0.92 }, whole], T0);
       }
-      const below = { transform: `translateY(${h}px)` }, here = { transform: "translateY(0px)" };
-      loop(cut, [{ ...below, easing: "cubic-bezier(.2,.8,.3,1)" }, { ...here, offset: 0.24 }, { ...here, offset: 0.84, easing: "ease-in" }, { transform: `translateY(${-h}px)`, offset: 0.95 }, { transform: `translateY(${-h}px)` }], T0);
     }
-
+    if (round || !calm) {
+      const cut = add(svg, "g");
+      const tool = add(cut, "g", { transform: `translate(${w / 2} ${h / 2}) scale(${size / 24}) translate(-12 -12)` });
+      const line = { fill: "none", stroke: "#fff", "stroke-width": "2.4", "stroke-linecap": "round", "stroke-linejoin": "round" };
+      for (const [cy, y2, dir] of [[6, 20, -1], [18, 4, 1]]) {
+        const blade = add(tool, "g", {}, { "transform-origin": "12px 12px" });
+        add(blade, "circle", { cx: 6, cy, r: 3 }, line);
+        add(blade, "path", { d: `M8.12 ${cy === 6 ? 8.12 : 15.88}L20 ${y2}` }, line);
+        loop(blade, [{ transform: "rotate(0deg)" }, { transform: `rotate(${dir * 32}deg)`, offset: 0.4 }, { transform: "rotate(0deg)" }], label ? 320 : 560, { easing: "ease-in-out" });
+      }
+      if (!round) {
+        const at = (x) => ({ transform: `translateX(${x - w / 2}px)` });
+        loop(cut, [at(-size), { ...at(left - size / 2), offset: 0.1 }, { ...at(right), offset: 0.48 }, { ...at(w + size), offset: 0.62 }, at(w + size)], T0);
+      }
+    }
     // the part that is not done yet lies in the dark; its edge is the surface of the liquid.
     // Pills fill from the left, round buttons from the bottom (the same drawing, turned).
     const along = round ? h : w, across = round ? w : h;

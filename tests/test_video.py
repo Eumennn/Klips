@@ -1,11 +1,14 @@
 """GET /video/<name>: whole file and byte ranges (the player in a tab needs them to jump around)."""
+import importlib
 import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
@@ -106,6 +109,50 @@ class PrivilegedRequestTest(unittest.TestCase):
         with mock.patch.object(ch, "HELPER_TOKEN", "secret"):
             for expected, headers in cases:
                 self.assertEqual(ch.privileged_request_ok(headers), expected, headers)
+
+
+class YtDlpTest(unittest.TestCase):
+    """Loading yt-dlp from its updated zip, and downloads next to each other."""
+
+    def test_zip_brings_the_youtube_solver(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "yt-dlp.zip")
+            with zipfile.ZipFile(path, "w") as z:
+                for name in ("yt_dlp/__init__.py", "yt_dlp_ejs/__init__.py", "yt_dlp_ejs/yt/__init__.py"):
+                    z.writestr(name, "")
+            before = ch.YTDLP_ACTIVE_ZIP
+            self.addCleanup(ch._activate_ytdlp_zip, before)
+            ch._activate_ytdlp_zip(path)
+            for name in ("yt_dlp", "yt_dlp_ejs", "yt_dlp_ejs.yt"):
+                self.assertTrue(importlib.import_module(name).__file__.startswith(path), name)
+            ch._activate_ytdlp_zip(None)
+            self.assertNotIn("yt_dlp_ejs", sys.modules)
+
+    def test_downloads_run_together_and_a_swap_waits(self):
+        use, both, swapped = ch._YtDlpUse(), threading.Barrier(2, timeout=5), threading.Event()
+        leave = threading.Event()
+
+        def download():
+            with use:
+                both.wait()               # only passes when two are inside at once
+                leave.wait(5)
+
+        def swap():
+            with use.alone():
+                swapped.set()
+        downloads = [threading.Thread(target=download) for _ in range(2)]
+        for t in downloads:
+            t.start()
+        while use._running < 2:
+            time.sleep(0.01)
+        swapper = threading.Thread(target=swap)
+        swapper.start()
+        self.assertFalse(swapped.wait(0.2))
+        leave.set()
+        self.assertTrue(swapped.wait(5))
+        for t in downloads + [swapper]:
+            t.join()
+        self.assertFalse(both.broken)
 
 
 if __name__ == "__main__":
