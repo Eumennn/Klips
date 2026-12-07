@@ -63,5 +63,7 @@ jobs:
           mkdir /tmp/new /tmp/signed
           git archive HEAD manifest.json background content icons popup | tar -x -C /tmp/new
           git archive v2.1.44 manifest.json background content icons popup | tar -x -C /tmp/signed
+          npx --yes web-ext@8 lint --source-dir /tmp/new --self-hosted --output json --pretty > lint.json || { cat lint.json; exit 1; }
+          jq -r '.summary, ([.warnings[].code] | group_by(.) | map({(.[0]): length}) | add)' lint.json
           pip install -r requirements.txt certifi selenium==4.35.0
           xvfb-run -a python -B tools/firefox_e2e.py /tmp/signed /tmp/new

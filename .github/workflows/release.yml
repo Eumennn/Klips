@@ -315,6 +315,7 @@ jobs:
         run: |
           set -o pipefail
           if ! npx --yes web-ext@8 sign --source-dir ffext --artifacts-dir ff-out --channel unlisted \
+            --amo-metadata tools/amo-metadata.json \
             --api-key "${{ secrets.AMO_JWT_ISSUER }}" --api-secret "${{ secrets.AMO_JWT_SECRET }}" \
             --approval-timeout 1500000 2>&1 | tee sign.log; then
             # readable without signing in to GitHub (check-run annotations are public)

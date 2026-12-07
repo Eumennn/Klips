@@ -6,9 +6,9 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "klips@eumennn.github.io",
-      "strict_min_version": "128.0",
+      "strict_min_version": "140.0",
       "update_url": "https://github.com/Eumennn/Klips/releases/latest/download/firefox-updates.json",
-      "data_collection_permissions": { "required": ["none"] }
+      "data_collection_permissions": { "required": ["browsingActivity", "websiteContent"] }
     }
   },
   "description": "Copy videos, not links. One click puts the video from YouTube, TikTok, Instagram, X and more on your clipboard — paste it straight into Discord or WhatsApp.",
