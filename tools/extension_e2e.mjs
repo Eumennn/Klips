@@ -102,7 +102,7 @@ const PAGES = {
   "www.linkedin.com": `<div data-urn="urn:li:activity:1"><img style="width:48px;height:48px" src="${IMG("media.licdn.com", "dms/image/v2/a/profile-displayphoto")}"><img style="width:500px;height:400px;display:block" src="${IMG("media.licdn.com", "dms/image/v2/a/feedshare-shrink/three")}"><div style="display:flex"><button aria-label="Like">Like</button><button aria-label="Comment">Comment</button><button aria-label="Send">Send</button></div></div>`,
 };
 const asked = [];
-let clipToken, slowClip = 4000, slowSince = 0;
+let clipToken, slowClip = 4000, slowSince = 0, slowAll = 0;
 const COPIED = '{"success":true,"clipboardCopied":true,"filename":"a.mp4","filePath":"/a.mp4","videoUrl":"http://127.0.0.1:48123/video/a.mp4"}';
 function startServers() {
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=test", "-keyout", "/tmp/k.pem", "-out", "/tmp/c.pem"], { stdio: "ignore" });
@@ -123,7 +123,7 @@ function startServers() {
     if (req.url.startsWith("/clip")) clipToken = req.headers["x-klips-token"];
     if (req.url.startsWith("/progress")) { res.end(`{"pct":${slowSince ? Math.min(95, Math.round((Date.now() - slowSince) / 800)) : 30}}`); return; }
     if (req.url.startsWith("/result")) { res.end(`{"known":true,"result":${Date.now() - slowSince > slowClip ? COPIED : null}}`); return; }
-    const slow = req.url.startsWith("/clip") && decodeURIComponent(req.url).includes("/status/2234567890123456789") ? slowClip : 0;
+    const slow = req.url.startsWith("/clip") && decodeURIComponent(req.url).includes("/status/2234567890123456789") ? slowClip : req.url.startsWith("/clip") ? slowAll : 0;
     setTimeout(() => res.end(req.url.startsWith("/health") ? '{"service":"KLIPS Helper","active":true,"version":"0.0.1"}' : slow > 4000 ? COPIED : '{"success":false,"error":"test"}'), slow);
   }).listen(48123, "127.0.0.1").unref();
 }
@@ -249,7 +249,7 @@ async function testSlowClip(browser, ms, stopWorker) {
     const target = await browser.waitForTarget((x) => x.type() === "service_worker" && x.url().endsWith("/background/background.js"));
     await (await target.worker()).close();
   }
-  const state = () => page.evaluate(() => [!!document.querySelector(".klips-fill"), [...document.querySelectorAll(".clip-portal-capsule")].map((n) => n.textContent.trim().replace(/\s+/g, " ")).join(" | ")]);
+  const state = () => page.evaluate(() => [!!document.querySelector(".klips-fill:not([data-done])"), !!document.querySelector(".klips-fill[data-done]"), [...document.querySelectorAll(".clip-portal-capsule")].map((n) => n.textContent.trim().replace(/\s+/g, " ")).join(" | ")]);
   let last = "", s;
   while (Date.now() - began < 90000) {
     s = await state();
@@ -259,7 +259,7 @@ async function testSlowClip(browser, ms, stopWorker) {
   }
   await page.screenshot({ path: path.join(shots, "slow-clip.png") });
   assert.equal(asked.slice(before).filter((u) => u.startsWith("/clip")).length, 1, "asked once");
-  assert.ok(Date.now() - began > ms - 1500 && /Ctrl\+V/.test(s[1]), `a clip that takes ${ms / 1000} s is copied: ${JSON.stringify(s)}`);
+  assert.ok(Date.now() - began > ms - 1500 && s[1] && /Ctrl\+V/.test(s[2]), `a clip that takes ${ms / 1000} s is copied: ${JSON.stringify(s)}`);
   slowClip = 4000;
   slowSince = 0;
   await page.close();
@@ -278,7 +278,27 @@ async function testYouTubePanel(browser) {
   await page.waitForFunction(() => document.querySelector("#movie_player video").duration > 59);
   await page.click(".clip-yt-watch-btn");
   await shown(page, ".clip-yt-flyout-panel #clip-range:not([hidden])");
+  // a part further on in the video: a start behind the end takes the end along
+  const range = () => page.$$eval("#clip-start-inp, #clip-end-inp", (n) => n.map((x) => x.value).join("-"));
+  assert.equal(await range(), "00:00-00:30");
+  await page.click("#clip-start-inp");
+  await page.keyboard.type("0040");
+  await page.click(".clip-flyout-title");
+  await page.$eval("#clip-start-inp", (n) => n.blur());
+  assert.equal(await range(), "00:40-01:00");
   await page.screenshot({ path: path.join(shots, "youtube-panel.png") });
+  // YouTube builds its row of buttons anew while the clip is made: the working button comes back
+  slowAll = 6000;
+  const before = asked.length;
+  await page.click("#clip-flyout-submit");
+  await shown(page, ".clip-yt-watch-btn .klips-fill");
+  await page.$eval("#top-level-buttons-computed", (n) => { n.innerHTML = "<like-button-view-model><button>like</button></like-button-view-model>"; });
+  await shown(page, ".clip-yt-watch-btn .klips-fill");
+  await shown(page, ".clip-yt-watch-btn .klips-fill[data-done]");
+  await page.screenshot({ path: path.join(shots, "youtube-done.png") });
+  const clips = asked.slice(before).filter((u) => u.startsWith("/clip"));
+  assert.ok(clips.length === 1 && clips[0].includes("start_time=40&end_time=60"), `one clip, 0:40 to 1:00: ${clips}`);
+  slowAll = 0;
   await page.close();
   console.log("ok: YouTube panel");
 }

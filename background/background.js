@@ -341,7 +341,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   let helperOnline = false;
   let helperError = null;
   try {
-    const health = await getHelperHealth();
+    const health = await getHelperHealth().catch(() => getHelperHealth());   // a busy computer may need a second try
     if (health) {
       helperOnline = true;
       console.log(`⚡ [KLIPS] Using local KLIPS Helper service on port 48123 (Range: ${startTime}-${endTime}, Format: ${format})...`);

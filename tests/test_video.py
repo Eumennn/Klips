@@ -156,6 +156,27 @@ class YtDlpTest(unittest.TestCase):
         self.assertFalse(both.broken)
 
 
+class YouTubeQuickWayTest(unittest.TestCase):
+    """The quick client goes first; what it can't get goes the usual way. A cancel ends both."""
+
+    ARGS = ["-f", "bestvideo[vcodec^=avc]+bestaudio/best[ext=mp4][height<=720]/best", "--", "https://youtu.be/abcdefghijk"]
+
+    def test_quick_then_usual(self):
+        with mock.patch.object(ch, "run_ytdlp", side_effect=["a.mp4"]) as run:
+            self.assertEqual(ch.run_ytdlp_youtube(self.ARGS), "a.mp4")
+        quick = run.call_args_list[0].args[0]
+        self.assertIn("youtube:player_client=visionos;skip=hls", quick)
+        self.assertIn("bestvideo[vcodec^=avc]+bestaudio", quick)
+        with mock.patch.object(ch, "run_ytdlp", side_effect=[RuntimeError("no formats"), "b.mp4"]) as run:
+            self.assertEqual(ch.run_ytdlp_youtube(self.ARGS), "b.mp4")
+        self.assertEqual(run.call_args_list[1].args[0], self.ARGS)
+
+    def test_cancel(self):
+        with mock.patch.object(ch, "run_ytdlp", side_effect=ch.ClipCancelled()) as run:
+            self.assertRaises(ch.ClipCancelled, ch.run_ytdlp_youtube, self.ARGS)
+        self.assertEqual(run.call_count, 1)
+
+
 class ResultTest(unittest.TestCase):
     """/result gives the answer of a clip to an extension whose worker was stopped meanwhile."""
 

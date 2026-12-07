@@ -2156,6 +2156,21 @@ def run_ytdlp(args):
     return None
 
 
+def run_ytdlp_youtube(args):
+    """YouTube: ask the one client that needs no JavaScript puzzle first (1-2 s instead of 4-14 s
+    until the download starts, same files). Whatever it can't get goes the usual way."""
+    quick = list(args)
+    if "-f" in quick:
+        # only the separate streams: the usual way decides about anything less
+        at = quick.index("-f") + 1
+        quick[at] = quick[at].split("/best[ext=mp4][height")[0]
+    try:
+        return run_ytdlp(["--extractor-args", "youtube:player_client=visionos;skip=hls"] + quick)
+    except Exception as e:
+        print(f"⚡ [KLIPS] {time.strftime('%H:%M:%S')} Quick way failed, trying the usual one: {str(e)[:200]}")
+        return run_ytdlp(args)
+
+
 def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None, audio_src=None, max_height=1080, short_side=False, pick_1080=False):
     clean_url = (url or "").strip()
     max_height = max_height if max_height in (240, 360, 480, 720, 1080) else 1080
@@ -2321,7 +2336,7 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
 
     try:
         try:
-            out_path = run_ytdlp(cmd)
+            out_path = run_ytdlp_youtube(cmd) if has_yt_id and re.search(r'youtube\.com/|youtu\.be/', clean_url) else run_ytdlp(cmd)
         finally:
             if cookies_path:
                 try:
@@ -2592,7 +2607,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.59",
+                "version": "2.1.60",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"

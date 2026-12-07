@@ -7,6 +7,10 @@
 (function () {
   "use strict";
 
+  // KLIPS puts itself into the open tabs again after it was loaded. Not while the copy that is
+  // there makes a clip: its button vanished in the middle of it.
+  if (typeof window.__KLIPS_BUSY__ === "function" && window.__KLIPS_BUSY__()) return;
+
   // A previous copy of this script (older extension build or re-injection) must fully shut down first,
   // otherwise listeners/intervals pile up and buttons get injected twice.
   if (typeof window.__KLIPS_TEARDOWN__ === "function") {
@@ -1370,6 +1374,8 @@
       if (!parent || parent.querySelector(".clip-shorts-action-wrapper")) return;
 
       const reel = likeBtn.closest("ytd-reel-video-renderer, ytd-shorts") || document;
+      const busy = lostBusyButton("clip-shorts-action-wrapper", findYouTubeShortsUrl(reel));
+      if (busy) { likeBtn.insertAdjacentElement("beforebegin", busy); return; }
       const videoEl = reel.querySelector ? reel.querySelector("video") : document.querySelector("video");
 
       const btnWrapper = document.createElement("div");
@@ -1415,6 +1421,8 @@
       if (reelHost && reelHost.querySelector(".clip-shorts-action-wrapper")) return;
 
       const reel = container.closest("ytd-reel-video-renderer, ytd-shorts") || document;
+      const busy = lostBusyButton("clip-shorts-action-wrapper", findYouTubeShortsUrl(reel));
+      if (busy) { container.prepend(busy); return; }
       const videoEl = reel.querySelector ? reel.querySelector("video") : document.querySelector("video");
 
       const btnWrapper = document.createElement("div");
@@ -1491,6 +1499,14 @@
       "like-button-view-model, " +
       "#segmented-like-button"
     );
+
+    const watchId = new URLSearchParams(window.location.search).get("v");
+    const busy = watchId && lostBusyButton("clip-yt-watch-btn-wrapper", `https://www.youtube.com/watch?v=${watchId}`);
+    if (busy) {
+      const next = Array.from(topLevelButtons.children).find((c) => likeSegment && c.contains(likeSegment));
+      topLevelButtons.insertBefore(busy, next || topLevelButtons.firstChild);
+      return;
+    }
 
     const btnWrapper = document.createElement("div");
     btnWrapper.className = "clip-yt-watch-btn-wrapper";
@@ -1907,8 +1923,8 @@
     const curTime = videoEl ? (videoEl.currentTime || 0) : 0;
 
     // Initial default: Last 30 seconds ending at current time
-    let initEnd = Math.max(1, Math.floor(curTime));
-    if (initEnd <= 0) initEnd = 30;
+    let initEnd = Math.floor(curTime);
+    if (initEnd < 1) initEnd = Math.min(30, Math.floor((videoEl && isFinite(videoEl.duration) && videoEl.duration) || 30)) || 30;
     let initStart = Math.max(0, initEnd - 30);
 
     const flyout = document.createElement("div");
@@ -2127,6 +2143,7 @@
         const s = Math.max(0, e - secs);
         startInp.value = formatTime(s);
         endInp.value = formatTime(e);
+        clipLen = secs;
         updateSummary();
         syncRange();
       });
@@ -2137,6 +2154,7 @@
       presetPills.forEach(p => p.classList.remove("active"));
       const cur = videoEl ? (videoEl.currentTime || 0) : 0;
       startInp.value = formatTime(cur);
+      keepOrder(startInp);
       updateSummary();
       syncRange();
     });
@@ -2145,14 +2163,32 @@
       presetPills.forEach(p => p.classList.remove("active"));
       const cur = videoEl ? (videoEl.currentTime || 0) : 0;
       endInp.value = formatTime(cur);
+      keepOrder(endInp);
       updateSummary();
       syncRange();
     });
+
+    // A start behind the end (a part further on in the video) takes the end along, and an end
+    // before the start the start. The clip keeps the length it had.
+    let clipLen = Math.max(5, initEnd - initStart);
+    let lastTyped = null;      // a field whose time was typed and not checked yet
+    function keepOrder(changed) {
+      lastTyped = null;
+      const D = Math.floor(videoDuration());
+      let s = parseTimeToSeconds(startInp.value), e = parseTimeToSeconds(endInp.value);
+      if (D) { s = Math.min(s, D - 1); e = Math.min(e, D); }
+      if (changed === startInp && (e <= s || e - s > 600)) e = D ? Math.min(D, s + clipLen) : s + clipLen;
+      else if (changed === endInp && e <= s) { e = Math.max(1, e); s = Math.max(0, e - clipLen); }
+      if (e > s && e - s <= 600) clipLen = Math.max(5, e - s);
+      startInp.value = formatTime(s);
+      endInp.value = formatTime(e);
+    }
 
     // Timer-style inputs: the colon can't be lost, so the minutes never turn into seconds
     for (const inp of [startInp, endInp]) {
       inp.setAttribute("inputmode", "numeric");
       inp.addEventListener("input", () => {
+        lastTyped = inp;
         const masked = maskTimeDigits(inp.value);
         if (inp.value !== masked) {
           inp.value = masked;
@@ -2163,7 +2199,7 @@
         renderRange();
       });
       // 00:75 → 01:15 once the user leaves the field
-      inp.addEventListener("blur", () => { inp.value = formatTime(parseTimeToSeconds(inp.value)); updateSummary(); syncRange(); });
+      inp.addEventListener("blur", () => { keepOrder(inp); updateSummary(); syncRange(); });
       inp.addEventListener("focus", () => inp.select());
     }
 
@@ -2258,8 +2294,9 @@
       }
       const t = timeAt(clientX);
       let s = parseTimeToSeconds(startInp.value), e = parseTimeToSeconds(endInp.value);
-      if (drag.mode === "s") s = Math.max(Math.min(t, e - 1), e - 600);
-      else if (drag.mode === "e") e = Math.min(Math.max(t, s + 1), s + 600);
+      // a handle dragged past the other one pushes it along
+      if (drag.mode === "s") { s = Math.max(0, Math.min(t, videoDuration() - 1), drag.e0 - 600); e = Math.max(drag.e0, s + 1); }
+      else if (drag.mode === "e") { e = Math.min(Math.max(t, 1), drag.s0 + 600); s = Math.min(drag.s0, e - 1); }
       else {
         const len = drag.e0 - drag.s0;
         s = Math.max(0, Math.min(videoDuration() - len, drag.s0 + (t - drag.t0)));
@@ -2286,6 +2323,7 @@
     const endDrag = () => {
       if (!drag) return;
       drag = null;
+      clipLen = Math.max(5, parseTimeToSeconds(endInp.value) - parseTimeToSeconds(startInp.value));
       track.classList.remove("dragging");
       syncRange();    // the video keeps playing where it is — the bar only picks the range
     };
@@ -2331,6 +2369,7 @@
 
     // Submit Action
     submitBtn.addEventListener("click", () => {
+      if (!isLive && lastTyped) keepOrder(lastTyped);
       if (isLive) {
         const n = livePresetSeconds();
         let liveUrl = window.location.href;
@@ -3304,8 +3343,7 @@
     // the lit button
     const id = "klips-lit-" + Math.random().toString(36).slice(2, 9);
     const grad = add(add(svg, "defs"), "linearGradient", { id, x1: 0, y1: 0, x2: 1, y2: 1 });
-    add(grad, "stop", { offset: 0 }, { "stop-color": "#8a2f86" });
-    add(grad, "stop", { offset: 1 }, { "stop-color": "#f07cc6" });
+    const colors = ["#8a2f86", "#f07cc6"].map((c, i) => add(grad, "stop", { offset: i }, { "stop-color": c, transition: "stop-color .35s" }));
     add(svg, "rect", { width: w, height: h }, { fill: `url(#${id})` });
 
     // the word, cut along its middle: scissors run from left to right, the upper half lifts off
@@ -3327,8 +3365,9 @@
         loop(half, [whole, { ...whole, offset: 0.1 }, { transform: `translateY(0px) rotate(${-dir * tilt}deg)`, offset: 0.48 }, { ...open, offset: 0.56 }, { ...open, offset: 0.82, easing: "ease-in-out" }, { ...whole, offset: 0.92 }, whole], T0);
       }
     }
+    let cut = null;
     if (round || !calm) {
-      const cut = add(svg, "g");
+      cut = add(svg, "g");
       const tool = add(cut, "g", { transform: `translate(${w / 2} ${h / 2}) scale(${size / 24}) translate(-12 -12)` });
       const line = { fill: "none", stroke: "#fff", "stroke-width": "2.4", "stroke-linecap": "round", "stroke-linejoin": "round" };
       for (const [cy, y2, dir] of [[6, 20, -1], [18, 4, 1]]) {
@@ -3359,29 +3398,47 @@
     const sw = h < 26 ? 1.5 : 2;
     const edge = { x: sw / 2, y: sw / 2, width: w - sw, height: h - sw, rx: Math.max(0, r - sw / 2), pathLength: 100 };
     add(svg, "rect", edge, { fill: "none", stroke: "rgba(255,255,255,.2)", "stroke-width": sw });
-    const ring = add(svg, "rect", edge, { fill: "none", stroke: "#fff", "stroke-width": sw, "stroke-linecap": "round", "stroke-dasharray": "14 86", "stroke-dashoffset": "0", transition: "stroke-dasharray .7s cubic-bezier(.3,.9,.3,1)" });
-    // no percentage yet: a short piece runs around, so it never looks stuck
-    const search = calm ? null : ring.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: -100 }], { duration: 1300, iterations: Infinity });
+    const ring = add(svg, "rect", edge, { fill: "none", stroke: "#fff", "stroke-width": sw, "stroke-linecap": "round", "stroke-dasharray": "0 101", transition: "stroke-dasharray .7s cubic-bezier(.3,.9,.3,1)" });
 
     if (oldPosition !== null) face.style.setProperty("position", "relative", "important");
-    const set = (pct) => {
-      const p = Math.max(6, Math.min(100, pct));
+    // pct: what the desktop service reports. drift: a little more while it is silent (see triggerCapture)
+    const set = (pct, drift = 0) => {
+      const p = Math.min(100, pct + drift);
       svg.dataset.pct = String(Math.round(pct));
       level.style.setProperty("transform", `translateX(${(p / 100) * (along + amp * 4) - amp * 2}px)`, "important");
-      if (pct <= 4) return;
-      if (search) search.cancel();
       ring.style.setProperty("stroke-dasharray", `${p} ${p >= 100 ? 0 : 100 - p + 1}`, "important");
     };
-    set(4);
+    set(0);
     face.appendChild(svg);
     return {
       set,
+      /** Copied: the whole button turns green, with its word (or the scissors) at rest. */
+      done() {
+        set(100);
+        svg.dataset.done = "1";
+        svg.getAnimations({ subtree: true }).forEach((a) => { if (!(a instanceof CSSTransition)) a.cancel(); });
+        if (cut && label) cut.remove();
+        tank.remove();
+        colors.forEach((c, i) => c.style.setProperty("stop-color", ["#059669", "#22c55e"][i], "important"));
+      },
       remove() {
         svg.remove();
         if (oldPosition !== null) { if (oldPosition) face.style.setProperty("position", oldPosition); else face.style.removeProperty("position"); }
       },
     };
   }
+  /** YouTube sometimes builds its button row anew while a clip is being made, and the working
+   *  button was replaced by a fresh one: it looked stuck, and pressing again started the same clip
+   *  twice. The scan puts the working button back instead. */
+  const busyButtons = new Map();   // button -> link of the video it is copying
+  function lostBusyButton(cls, url) {
+    for (const [btn, its] of busyButtons) {
+      if (btn.getAttribute("data-loading") !== "true") busyButtons.delete(btn);
+      else if (!btn.isConnected && its === url && btn.classList.contains(cls)) return btn;
+    }
+    return null;
+  }
+
   /** The browser stopped the extension's worker in the middle of a clip. The desktop service goes
    *  on: wait for its answer. undefined = the button was let go meanwhile (cancelled, standstill). */
   async function lostResult(btn, jobId) {
@@ -3441,7 +3498,7 @@
     const fill = targetWrapper.__klipsFill = startButtonFill(face);
     if (!fill && ringHost) ringHost.innerHTML = ICONS.spinner;
     const setRing = (pct) => { if (fill) fill.set(pct); };
-    let lastPct = 4;
+    let lastPct = 0, drift = 0;
     let cancelled = false, safetyTimeout;
     const startedAt = Date.now();
     if (ringHost) ringHost.title = T("clickToCancel");
@@ -3463,12 +3520,20 @@
       try {
         chrome.runtime.sendMessage({ action: "GET_PROGRESS", jobId }, (p) => {
           if (chrome.runtime.lastError || !p || targetWrapper.getAttribute("data-loading") !== "true") return;
-          if (typeof p.pct === "number" && p.pct > lastPct) { lastPct = p.pct; setRing(p.pct); watchForStandstill(); }
+          if (typeof p.pct === "number" && p.pct > lastPct) {
+            drift = Math.max(0, drift - (p.pct - lastPct));   // never backwards
+            lastPct = p.pct;
+            watchForStandstill();
+          }
         });
+        // between two reports it creeps on, slower and slower: a step that takes long isn't a stop
+        drift += (Math.min(10, 98 - lastPct) - drift) * 0.03;
+        if (fill && lastPct < 98) fill.set(lastPct, Math.max(0, drift));
       } catch (_) { clearInterval(progressTimer); }
     }, 350);
 
     let targetUrl = exactUrl || window.location.href;
+    busyButtons.set(targetWrapper, targetUrl);
     const isTargetMp3 = String(mediaFormat).toLowerCase() === "mp3";
     let domSrc = isTargetMp3 ? null : (videoEl ? (videoEl.currentSrc || videoEl.src) : null);
     if (!isTargetMp3 && exactUrl && (exactUrl.includes("cdninstagram.com") || exactUrl.includes("fbcdn.net") || /^https:\/\/[^/]*licdn\.com\//.test(exactUrl))) {
@@ -3538,10 +3603,9 @@
 
           setTimeout(() => {   // let it fill up first
             if (targetWrapper.__klipsFill !== fill) return;   // pressed again already
-            if (fill) fill.remove();
-            targetWrapper.__klipsFill = null;
-            for (const icon of [circle, boltIcon, watchIcon]) if (icon) icon.innerHTML = ICONS.check;
-          }, fill ? 550 : 0);
+            if (fill) fill.done();
+            else for (const icon of [circle, boltIcon, watchIcon]) if (icon) icon.innerHTML = ICONS.check;
+          }, fill ? 450 : 0);
 
           // Helper servisi çalışıyorsa doğrudan sistem panosuna (Ctrl+V / Cmd+V) kopyalandı
           const clipboardReady = !!response.clipboardCopied;
@@ -4587,5 +4651,6 @@
     if (window.__KLIPS_TEARDOWN__ === teardown) window.__KLIPS_TEARDOWN__ = null;
   }
   window.__KLIPS_TEARDOWN__ = teardown;
+  window.__KLIPS_BUSY__ = () => isExtensionAlive() && Array.from(busyButtons.keys()).some((b) => b.getAttribute("data-loading") === "true");
 
 })();
