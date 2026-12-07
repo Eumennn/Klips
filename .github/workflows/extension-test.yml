@@ -13,6 +13,7 @@ on:
       - tools/extension_e2e.mjs
       - tools/firefox_e2e.py
       - clip_helper.py
+      - tests/*.cjs
       - tools/build_store.mjs
       - .github/workflows/extension-test.yml
 
@@ -30,6 +31,8 @@ jobs:
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "22"
+      - name: Unit tests (the release runs them too)
+        run: node --test tests/*.test.cjs
       - name: Menu, language, off switch
         run: |
           mkdir /tmp/ext && git archive HEAD manifest.json background content icons popup | tar -x -C /tmp/ext
