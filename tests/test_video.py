@@ -51,5 +51,35 @@ class VideoTest(unittest.TestCase):
         self.assertEqual(self.get("bytes=junk")[0], 200)
 
 
+
+class StoreTokenTest(unittest.TestCase):
+    """POST /token hands the per-start token to the Chrome Web Store copy of KLIPS and to nobody else."""
+
+    def test_only_the_store_extension(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), ch.ClipHTTPHandler)
+        port = server.server_address[1]
+        for p in (mock.patch.object(ch, "PORT", port), mock.patch.object(ch, "HELPER_TOKEN", "secret"),
+                  mock.patch.object(ch, "STORE_EXTENSION_IDS", frozenset({"a" * 32}))):
+            p.start()
+            self.addCleanup(p.stop)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def ask(origin, client="1", path="/token"):
+            headers = {k: v for k, v in (("Origin", origin), ("X-KLIPS-Client", client)) if v}
+            req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=b"", headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    return r.read().decode()
+            except urllib.error.HTTPError as e:
+                self.assertNotIn("secret", e.read().decode())
+                return e.code
+
+        good = "chrome-extension://" + "a" * 32
+        self.assertIn("secret", ask(good))
+        for args in (("chrome-extension://" + "b" * 32,), ("https://evil.example",), (None,), (good, None), (good, "1", "/clip")):
+            self.assertEqual(ask(*args), 403, args)
+
 if __name__ == "__main__":
     unittest.main()

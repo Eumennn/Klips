@@ -1202,6 +1202,7 @@
     }
   }
 
+  // #not-in-store
   /**
    * Helper: Resolve exact YouTube Shorts URL
    */
@@ -1253,6 +1254,7 @@
     return window.location.href;
   }
 
+  // #end
   /**
    * Helper: Format seconds to MM:SS or HH:MM:SS
    */
@@ -1301,6 +1303,7 @@
     return 0;
   }
 
+  // #not-in-store
   /**
    * 5. YouTube Shorts Adapter (Strictly restricted to /shorts/ URLs)
    */
@@ -1518,6 +1521,7 @@
     }
   }
 
+  // #end
   /**
    * Twitch / Kick: a "Klip Al" button in the channel header, LEFT of Follow (like YouTube's next
    * to Like). It opens the same panel: on a live broadcast "the last 15 s – 2 min", on a past
@@ -4454,8 +4458,10 @@
 
     try { handleInstagram(); } catch (e) { console.warn("[KLIPS] Instagram err:", e); }
     try { handleTwitter(); } catch (e) { console.warn("[KLIPS] Twitter err:", e); }
+    // #not-in-store
     try { handleYouTubeShorts(); } catch (e) { console.warn("[KLIPS] YouTube Shorts err:", e); }
     try { handleYouTubeWatch(); } catch (e) { console.warn("[KLIPS] YouTube Watch err:", e); }
+    // #end
     try { handleInstagramDM(); } catch (e) { console.warn("[KLIPS] Instagram DM err:", e); }
     try { handleStreamHeaderClipButton(); } catch (e) { console.warn("[KLIPS] Stream header err:", e); }
     try { handleLinkedInActionBars(); } catch (e) { console.warn("[KLIPS] LinkedIn bar err:", e); }
@@ -4505,8 +4511,10 @@
   });
   window.__KLIPS_OBSERVER__.observe(document.body || document.documentElement, { childList: true, subtree: true });
 
+  // #not-in-store
   // YouTube SPA & Playback hooks for instant button appearance
   on(window, "yt-navigate-finish", () => scheduleScan(50));
+  // #end
   on(window, "yt-page-data-updated", () => scheduleScan(80));
   on(document, "play", () => scheduleScan(50), true);
   on(document, "playing", () => scheduleScan(50), true);

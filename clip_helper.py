@@ -2310,6 +2310,9 @@ def is_trusted_origin(origin):
 # the token is off and the previous checks apply.
 HELPER_TOKEN = None
 TOKEN_FILE_NAME = "klips-token.json"
+# The Chrome Web Store copy has no file from this folder either. It asks for the token with
+# POST /token; the browser writes its id into Origin, and only the ids listed here get an answer.
+STORE_EXTENSION_IDS = frozenset()      # filled in once the store has given KLIPS an id
 
 
 def _extension_dir():
@@ -2381,6 +2384,17 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
         else:
             self.send_cors_headers()
         self.end_headers()
+
+    def do_POST(self):
+        origin = self.headers.get("Origin") or ""
+        ok = (self.path == "/token" and self.host_ok() and HELPER_TOKEN and self.headers.get("X-KLIPS-Client") == "1"
+              and origin.startswith("chrome-extension://") and origin[len("chrome-extension://"):] in STORE_EXTENSION_IDS)
+        self.send_response(200 if ok else 403)
+        if ok:
+            self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps({"token": HELPER_TOKEN} if ok else {"error": "forbidden"}).encode())
 
     def host_ok(self):
         """DNS-rebinding guard: a page on evil.example re-pointed to 127.0.0.1 still sends

@@ -155,7 +155,10 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   }
   chrome.storage.local.remove("klipsUpdate").catch(() => {});   // an update ends with this reload
   // Tell the desktop service right away that the extension is loaded (setup wizard waits for this)
-  getHelperHealth().catch(() => {});
+  getHelperHealth().catch(() => null).then((health) => {
+    // from the store you get the extension only: show where its desktop app is
+    if (KLIPS_HELPER.isStore && !health && installEvent.reason === "install") chrome.tabs.create({ url: "https://eumennn.github.io/Klips/?ref=cws#pricing" });
+  });
   scheduleHelperPing();
   console.log("⚡ [KLIPS] Background Service Worker ready. Re-injecting open tabs...");
   await injectIntoExistingTabs();
@@ -287,6 +290,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   const platform = detectPlatform(cleanUrl);
   const isMp3 = (String(format).toLowerCase() === "mp3");
 
+  if (KLIPS_HELPER.isStore && platform === "shorts") return { success: false, error: T("storeNoYoutube") };
   if (platform === "x" && !/\/status\/\d+(?:[/?#]|$)/.test(cleanUrl)) {
     return { success: false, error: T("xOpenPost") };
   }
@@ -461,6 +465,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   }
 
   // 5. Dedicated API Fallbacks (When helper is offline)
+  // #not-in-store
   // A) TikTok: TikWM API
   if (platform === "tiktok" && cleanUrl.includes("/video/")) {
     try {
@@ -479,6 +484,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     }
   }
 
+  // #end
   // B) X (Twitter): Syndication & FxTwitter Fallback
   if (platform === "x") {
     try {
@@ -501,6 +507,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
           }
         } catch (_) {}
 
+        // #not-in-store
         // 2. FxTwitter API
         if (!directMp4) {
           try {
@@ -525,6 +532,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
             }
           } catch (_) {}
         }
+        // #end
 
         if (directMp4) {
           return await ensureClipboardCopied({
@@ -660,7 +668,7 @@ function newerVersion(a, b) {
 
 /** { latest, current } when GitHub has a newer release (asked at most every 6 hours), else null. */
 async function updateInfo() {
-  if (IS_FIREFOX) return null;
+  if (IS_FIREFOX || KLIPS_HELPER.isStore) return null;   // both stores update their copy themselves
   const current = chrome.runtime.getManifest().version;
   let { klipsLatest } = await chrome.storage.local.get("klipsLatest");
   if (!klipsLatest || Date.now() - (klipsLatest.t || 0) > 6 * 3600 * 1000) {

@@ -9,7 +9,9 @@ on:
       - background/**
       - content/**
       - manifest.json
+      - popup/**
       - tools/extension_e2e.mjs
+      - tools/build_store.mjs
       - .github/workflows/extension-test.yml
 
 permissions:
@@ -18,7 +20,7 @@ permissions:
 jobs:
   chrome:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -31,6 +33,10 @@ jobs:
           mkdir /tmp/ext && git archive HEAD manifest.json background content icons popup | tar -x -C /tmp/ext
           npm i --no-save --no-audit --no-fund puppeteer@24
           xvfb-run -a node tools/extension_e2e.mjs /tmp/ext
+      - name: The same with the Chrome Web Store build
+        run: |
+          node tools/build_store.mjs /tmp/store
+          xvfb-run -a node tools/extension_e2e.mjs /tmp/store
       - if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:

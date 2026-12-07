@@ -101,6 +101,7 @@ const PAGES = {
   "www.linkedin.com": `<div data-urn="urn:li:activity:1"><img style="width:48px;height:48px" src="${IMG("media.licdn.com", "dms/image/v2/a/profile-displayphoto")}"><img style="width:500px;height:400px;display:block" src="${IMG("media.licdn.com", "dms/image/v2/a/feedshare-shrink/three")}"><div style="display:flex"><button aria-label="Like">Like</button><button aria-label="Comment">Comment</button><button aria-label="Send">Send</button></div></div>`,
 };
 const asked = [];
+let clipToken;
 function startServers() {
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=test", "-keyout", "/tmp/k.pem", "-out", "/tmp/c.pem"], { stdio: "ignore" });
   https.createServer({ key: fs.readFileSync("/tmp/k.pem"), cert: fs.readFileSync("/tmp/c.pem") }, (req, res) => {
@@ -116,6 +117,8 @@ function startServers() {
   http.createServer((req, res) => {
     asked.push(decodeURIComponent(req.url));
     res.writeHead(200, { "Content-Type": "application/json" });
+    if (req.url === "/token") { assert.match(req.headers.origin || "", /^chrome-extension:\/\/[a-p]{32}$/); res.end('{"token":"from-post"}'); return; }
+    if (req.url.startsWith("/clip")) clipToken = req.headers["x-klips-token"];
     if (req.url.startsWith("/progress")) { res.end('{"pct":30}'); return; }
     const slow = req.url.startsWith("/clip") && decodeURIComponent(req.url).includes("/status/2234567890123456789") ? 4000 : 0;
     setTimeout(() => res.end(req.url.startsWith("/health") ? '{"service":"KLIPS Helper","active":true,"version":"0.0.1"}' : '{"success":false,"error":"test"}'), slow);
@@ -207,6 +210,7 @@ async function testPhotos(browser) {
   await copied(page);
   assert.deepEqual(await pasted(page), { size: 900, rgb: color.two });
   await page.close();
+  if (/IS_STORE = true/.test(fs.readFileSync(path.join(ext, "content/helper-auth.js"), "utf8"))) assert.equal(clipToken, "from-post", "the store copy asks the helper for its token");
   console.log("ok: X photos");
 
   // Reddit gallery (second picture cut off) and LinkedIn

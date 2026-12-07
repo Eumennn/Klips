@@ -149,7 +149,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   let currentResolvedData = null;
 
   const PLATFORMS = {
+    // #not-in-store
     shorts: { name: "YouTube", icon: "▶", matches: (u) => u.includes("youtube.com") || u.includes("youtu.be") },
+    // #end
     tiktok: { name: "TikTok", icon: "♪", matches: (u) => u.includes("tiktok.com") },
     instagram: { name: "Instagram", icon: "◎", matches: (u) => u.includes("instagram.com") },
     x: { name: "X", icon: "𝕏", matches: (u) => u.includes("twitter.com") || u.includes("x.com") }
@@ -481,7 +483,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         copyBtn.textContent = "…";
         try {
           currentResolvedData = await recopyClip(item);
-          copyBtn.textContent = "✓ Panoda";
+          copyBtn.textContent = "✓";
           copyBtn.classList.add("done");
           row.title = T("pasteRowTitle", { key: IS_MAC ? "⌘V" : "Ctrl+V" });
         } catch (error) {
