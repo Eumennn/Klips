@@ -793,7 +793,26 @@ def is_valid_progressive_video_url(url):
         return False
     return True
 
-def ensure_whatsapp_compatible(file_path, skip_if_compliant=False):
+def _probe_duration(probe):
+    m = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", probe)
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0
+
+
+def _x264_args(probe, long_side):
+    """Convert to H.264 once, in a size a chat takes: at most `long_side` px and 30 fps, short clips
+    under the chat limit right away (no second pass in fit_for_chat)."""
+    duration = _probe_duration(probe)
+    kbps = 8000 if long_side > 1280 else 4000
+    if 0 < duration <= CHAT_FIT_MAX_SECONDS:
+        kbps = int(max(300, min(kbps, CHAT_LIMIT_MB * 8192 / duration * 0.92 - 128)))
+    fps = re.search(r"(\d+(?:\.\d+)?) fps", probe)
+    vf = (f"scale='if(gt(iw,ih),min({long_side},iw),-2)':'if(gt(iw,ih),-2,min({long_side},ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2"
+          + (",fps=30" if fps and float(fps.group(1)) > 31 else ""))
+    return ["-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-crf", "22",
+            "-maxrate", f"{kbps}k", "-bufsize", f"{kbps * 2}k"]
+
+
+def ensure_whatsapp_compatible(file_path, skip_if_compliant=False, long_side=1280):
     """
     Ensures video is 100% compatible with WhatsApp Web / Desktop on Windows:
     - Codec: H.264 (avc1)
@@ -862,8 +881,7 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False):
             # Transcode video to H.264 yuv420p and audio to AAC
             cmd = [
                 FFMPEG_PATH, "-y", "-i", file_path,
-                "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-crf", "22",
+                *_x264_args(stderr, long_side),
                 "-c:a", "aac", "-b:a", "128k",
                 "-movflags", "+faststart",
                 out_path
@@ -874,15 +892,14 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False):
             cmd = [
                 FFMPEG_PATH, "-y", "-i", file_path,
                 "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
-                "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-crf", "22",
+                *_x264_args(stderr, long_side),
                 "-c:a", "aac", "-b:a", "128k",
                 "-shortest",
                 "-movflags", "+faststart",
                 out_path
             ]
 
-        run_ffmpeg(cmd, timeout=900)
+        run_ffmpeg(cmd, timeout=900, duration=_probe_duration(stderr), span=(66, 80))
         if os.path.exists(out_path) and os.path.getsize(out_path) > 1000:
             try:
                 os.remove(file_path)
@@ -920,7 +937,7 @@ def limit_resolution(file_path, max_height):
             FFMPEG_PATH, "-y", "-i", file_path, "-vf", vf,
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
             "-c:a", "copy", "-movflags", "+faststart", out,
-        ], timeout=900)
+        ], timeout=900, duration=_probe_duration(probe), span=(80, 92))
         if os.path.exists(out) and os.path.getsize(out) > 15000:
             print(f"⚡ [KLIPS] Scaled {w}x{h} to {max_height}p")
             try:
@@ -947,7 +964,7 @@ def trim_clip(file_path, start_sec, end_sec):
             FFMPEG_PATH, "-y", "-ss", f"{start_sec:.3f}", "-i", file_path, "-t", f"{end_sec - start_sec:.3f}",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out,
-        ], timeout=900)
+        ], timeout=900, duration=end_sec - start_sec, span=(66, 80))
         if os.path.exists(out) and os.path.getsize(out) > 5000:
             print(f"⚡ [KLIPS] Cut {start_sec:.1f}s-{end_sec:.1f}s")
             try:
@@ -970,10 +987,7 @@ def fit_for_chat(file_path):
         if os.path.getsize(file_path) <= CHAT_LIMIT_MB * 1024 * 1024:
             return file_path
         probe = subprocess.run([FFMPEG_PATH, "-i", file_path], capture_output=True, text=True, errors="ignore", **_SUBPROCESS_FLAGS).stderr or ""
-        m = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", probe)
-        if not m:
-            return file_path
-        duration = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+        duration = _probe_duration(probe)
         if duration <= 0 or duration > CHAT_FIT_MAX_SECONDS:
             return file_path
         audio_kbps = 96
@@ -991,7 +1005,7 @@ def fit_for_chat(file_path):
             "-b:v", f"{video_kbps}k", "-maxrate", f"{int(video_kbps * 1.3)}k", "-bufsize", f"{video_kbps * 2}k",
             "-c:a", "aac", "-b:a", f"{audio_kbps}k",
             "-movflags", "+faststart", out,
-        ], timeout=900)
+        ], timeout=900, duration=duration, span=(80, 97))
         if os.path.exists(out) and 15000 < os.path.getsize(out) < os.path.getsize(file_path):
             print(f"⚡ [KLIPS] Shrunk for chat apps: {os.path.getsize(file_path) >> 20} MB -> {os.path.getsize(out) / 1048576:.1f} MB")
             try:
@@ -1802,26 +1816,52 @@ def check_cancelled():
         raise ClipCancelled()
 
 
-def run_ffmpeg(cmd, timeout):
-    """subprocess.run(cmd, capture_output=True, check=True) that a cancel stops at once."""
+def run_ffmpeg(cmd, timeout, duration=0, span=None):
+    """subprocess.run(cmd, capture_output=True, check=True) that a cancel stops at once.
+    With `duration` (seconds of video) and `span` (from %, to %) the button follows the encoder."""
     check_cancelled()
     job = getattr(_progress_local, "job", None)
+    follow = bool(job and duration and span)
+    if follow:
+        cmd = [cmd[0], "-loglevel", "error", "-progress", "pipe:1", *cmd[1:]]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **_SUBPROCESS_FLAGS)
     if job:
         _JOB_PROCS[job] = proc
+    late = threading.Timer(timeout, proc.kill)
     try:
+        if follow:
+            late.start()
+            for line in proc.stdout:
+                m = re.match(rb"out_time_us=(\d+)", line)
+                if m:
+                    set_progress(span[0] + (span[1] - span[0]) * min(1.0, int(m.group(1)) / 1e6 / duration), "convert")
         out, err = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except BaseException:
         proc.kill()
         proc.communicate()
         raise
     finally:
+        late.cancel()
         if job:
             _JOB_PROCS.pop(job, None)
     check_cancelled()
     if proc.returncode:
         raise subprocess.CalledProcessError(proc.returncode, cmd, out, err)
     return proc
+
+
+RESULTS = {}                        # job id -> (time, answer of /clip)
+
+
+def keep_result(answer):
+    """The browser may stop the extension's worker while a clip is being made; the page then gets
+    the answer from /result."""
+    job = getattr(_progress_local, "job", None)
+    if job:
+        RESULTS[job] = (time.time(), answer)
+        for k in [k for k, (t, _) in RESULTS.items() if time.time() - t > 600]:
+            RESULTS.pop(k, None)
+    return json.dumps(answer).encode()
 
 
 def set_progress(pct, stage=None):
@@ -1843,11 +1883,11 @@ def _ytdlp_progress_hook(d):
     total = d.get("total_bytes") or d.get("total_bytes_estimate")
     done = d.get("downloaded_bytes") or 0
     if total:
-        set_progress(5 + 75 * min(1.0, done / total), "download")
+        set_progress(15 + 50 * min(1.0, done / total), "download")
     else:
         frag = d.get("fragment_index"), d.get("fragment_count")
         if frag[0] and frag[1]:
-            set_progress(5 + 75 * min(1.0, frag[0] / frag[1]), "download")
+            set_progress(15 + 50 * min(1.0, frag[0] / frag[1]), "download")
 
 
 TWITCH_AD_MESSAGE = "Twitch şu an reklam gösteriyor — reklam bitince tekrar dene"
@@ -2036,6 +2076,27 @@ def clip_live(page_url, seconds, cookies_text=None, max_height=720):
     return {"path": final} if final else None
 
 
+class _YtDlpLog:
+    """yt-dlp's messages: each step before the download moves the button on a little, warnings
+    and errors go to the log."""
+
+    def __init__(self):
+        self.steps = 0
+
+    def debug(self, msg):
+        if self.steps < 10 and re.match(r"\[(?!download|debug)", str(msg)):
+            self.steps += 1
+            set_progress(4 + self.steps, "prepare")
+
+    info = debug
+
+    def warning(self, msg):
+        print(f"WARNING: {msg}")
+
+    def error(self, msg):
+        print(msg)
+
+
 def run_ytdlp(args):
     """Run yt-dlp and return the final file path (or None).
 
@@ -2062,10 +2123,11 @@ def run_ytdlp(args):
                 print(f"⚡ [KLIPS] {time.strftime('%H:%M:%S')} Download starts after {time.time() - began:.1f} s")
 
         opts["progress_hooks"] = list(opts.get("progress_hooks") or []) + [log_start, _ytdlp_progress_hook]
-        opts["postprocessor_hooks"] = list(opts.get("postprocessor_hooks") or []) + [lambda d: set_progress(85, "convert")]
+        opts["postprocessor_hooks"] = list(opts.get("postprocessor_hooks") or []) + [lambda d: set_progress(66, "convert")]
         opts["forceprint"] = {}          # no stdout needed (it is None in windowed builds)
         opts["quiet"] = True
         opts["noprogress"] = True
+        opts["logger"] = _YtDlpLog()
         # The CLI default ("only_download") swallows errors; raise instead so the caller's
         # TikWM / X / direct-stream fallbacks run, exactly as with the old subprocess path.
         opts["ignoreerrors"] = False
@@ -2094,7 +2156,7 @@ def run_ytdlp(args):
     return None
 
 
-def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None, audio_src=None, max_height=1080, short_side=False):
+def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None, audio_src=None, max_height=1080, short_side=False, pick_1080=False):
     clean_url = (url or "").strip()
     max_height = max_height if max_height in (240, 360, 480, 720, 1080) else 1080
     is_mp3 = (str(media_format).lower() == "mp3")
@@ -2193,6 +2255,18 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
             # 720x1280, not 404x720. Vertical streams are matched on width first.
             video_format = (f"bestvideo[vcodec^=avc][aspect_ratio<1][width<={h}]+bestaudio[acodec^=mp4a]"
                             f"/bestvideo[aspect_ratio<1][width<={h}]+bestaudio/") + video_format
+        # Files that need no converting come first. Unless 1080p was picked by hand:
+        #  - Instagram has the Reel ready as H.264 with sound (720p); its other streams are VP9,
+        #    which took minutes to convert on a slow computer
+        #  - a Short that is too big for a chat at 1080p ends up at 720p anyway (fit_for_chat)
+        if not pick_1080:
+            if is_instagram:
+                video_format = "best[ext=mp4]/" + video_format
+            elif "/shorts/" in clean_url and h >= 720:
+                short = "bestvideo[vcodec^=avc][aspect_ratio<=1]"
+                sound = "+bestaudio[acodec^=mp4a]/"
+                video_format = ((f"{short}[width>=1000][width<=1080][filesize<7M]{sound}" if h >= 1080 else "")
+                                + f"{short}[width>=700][width<=720]{sound}" + video_format)
         # No forced player_client: since late 2026 "android,web" only gets format 18 (360p) or
         # storyboard images from YouTube; yt-dlp's default clients get every resolution.
         cmd = [
@@ -2257,7 +2331,7 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
         if out_path and os.path.exists(out_path):
             if is_mp3:
                 return {"path": out_path} if out_path.lower().endswith(".mp3") else None
-            final_file = ensure_whatsapp_compatible(out_path, skip_if_compliant=True)
+            final_file = ensure_whatsapp_compatible(out_path, skip_if_compliant=True, long_side=1920 if pick_1080 else 1280)
             if final_file and os.path.exists(final_file):
                 return {"path": final_file}
     except Exception as e:
@@ -2343,7 +2417,7 @@ def resolve_clip_path(path):
 EXTENSION_LAST_SEEN = None
 EXTENSION_VERSION = None
 
-PRIVILEGED_PATHS = {"/clip", "/cancel", "/copy", "/open_file", "/open_folder", "/open_wizard", "/clean", "/update"}
+PRIVILEGED_PATHS = {"/clip", "/cancel", "/copy", "/open_file", "/open_folder", "/open_wizard", "/clean", "/update", "/result"}
 
 
 def is_trusted_origin(origin):
@@ -2518,7 +2592,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.58",
+                "version": "2.1.59",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"
@@ -2528,6 +2602,15 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "extension_connected": EXTENSION_LAST_SEEN is not None,
                 "extension_version": EXTENSION_VERSION,
             }).encode())
+            return
+
+        if parsed.path == "/result":
+            job = urllib.parse.parse_qs(parsed.query).get("job", [""])[0]
+            kept = RESULTS.get(job)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"known": bool(kept) or job in PROGRESS, "result": kept[1] if kept else None}).encode())
             return
 
         if parsed.path == "/progress":
@@ -2699,12 +2782,12 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                             and e_sec is not None and e_sec > s_sec):
                         cut_range = (s_sec, e_sec)
                         start_time = end_time = None
-                    res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080, short_side=True)
+                    res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080, short_side=True, pick_1080=max_height == 1080)
                     if cut_range and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
                         res["path"] = trim_clip(res["path"], *cut_range)
                 saved_path = None
                 if res and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
-                    set_progress(90, "finish")
+                    set_progress(80, "finish")
                     saved_path = res["path"]
                     if max_height and not live_seconds:
                         saved_path = limit_resolution(saved_path, max_height)
@@ -2716,7 +2799,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 self.send_cors_headers()
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps({"success": False, "cancelled": True, "error": "İptal edildi"}).encode())
+                self.wfile.write(keep_result({"success": False, "cancelled": True, "error": "İptal edildi"}))
                 return
 
             if isinstance(res, dict) and res.get("error") == "feed_url":
@@ -2724,7 +2807,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 self.send_cors_headers()
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps({"success": False, "error": res["message"]}).encode())
+                self.wfile.write(keep_result({"success": False, "error": res["message"]}))
                 return
 
             if saved_path:
@@ -2739,17 +2822,18 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     "clipboardCopied": clipboard_copied,
                     "videoUrl": f"http://127.0.0.1:{PORT}/video/{urllib.parse.quote(filename)}"
                 }
+                answer = keep_result(resp)      # before anything is sent: the caller may be gone
                 self.send_response(200)
                 self.send_cors_headers()
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps(resp).encode())
+                self.wfile.write(answer)
             else:
                 self.send_response(500)
                 self.send_cors_headers()
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps({"success": False, "error": "Video veya ses indirilemedi."}).encode())
+                self.wfile.write(keep_result({"success": False, "error": "Video veya ses indirilemedi."}))
             return
 
         if parsed.path.startswith("/video/"):

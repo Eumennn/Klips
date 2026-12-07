@@ -806,6 +806,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.action === "CLIP_RESULT") {
+    const job = String(message.jobId || "");
+    if (!/^[a-z0-9]{6,32}$/.test(job)) { sendResponse(null); return false; }
+    helperFetch(`${HELPER_URL}/result?job=${job}`, { signal: AbortSignal.timeout(3000) })
+      .then((res) => res.ok ? res.json() : null).then(sendResponse, () => sendResponse(null));
+    return true;
+  }
+
   if (message.action === "CANCEL_JOB") {
     // Second press on a busy button: the helper stops that clip, and whatever it still returns
     // (or a fallback finds) is dropped — no clipboard, no history entry

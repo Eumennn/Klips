@@ -19,6 +19,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), "klips-e2e-"));
 const shots = path.resolve("e2e-shots");
 fs.mkdirSync(shots, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const IS_STORE = /IS_STORE = true/.test(fs.readFileSync(path.join(ext, "content/helper-auth.js"), "utf8"));
 const BTN = ".clip-generic-wrapper";
 const MENU = ".clip-quality-popover";
 
@@ -91,7 +92,7 @@ const ig = (name) => `<div><img style="width:468px;height:468px" src="${IMG("sco
 const PAGES = {
   // a post window as on instagram.com: an album of photo, video, photo; the next slides are cut off
   "www.instagram.com": `<article style="display:flex"><div style="position:relative;width:468px;height:468px;overflow:hidden"><ul id="u" style="margin:0;padding:0">${slide(0, ig("one"))}${slide(468, '<video style="width:468px;height:468px;background:#000"></video>')}${slide(936, ig("three"))}</ul></div>
-    <div style="width:300px"><ul><li>caption and comments</li></ul><section style="display:flex">${like("Beğen")}${like("Yorum Yap")}${like("Yeniden paylaş")}${like("Paylaş")}<div style="margin-left:auto"><svg aria-label="Kaydet" width="24" height="24"></svg></div></section></div></article>
+    <div style="width:300px"><ul><li>caption and comments</li></ul><section style="display:flex;align-items:flex-start;height:54px">${like("Beğen")}${like("Yorum Yap")}${like("Yeniden paylaş")}${like("Paylaş")}<div style="margin-left:auto"><svg aria-label="Kaydet" width="24" height="24"></svg></div></section></div></article>
     <a href="/p/OTHERPOST12/"><img style="width:300px;height:300px" src="${IMG("scontent.cdninstagram.com", "dms/two")}"></a>`,
   "x.com": `<article data-testid="tweet"><a href="/a/status/1234567890123456789"><time>1h</time></a><div style="display:flex;gap:4px">${["one", "two"].map((n, i) => `<a role="link" href="/a/status/1/photo/${i + 1}"><div data-testid="tweetPhoto"><img style="width:250px;height:250px" src="https://pbs.twimg.com/media/${n}.png?format=png&name=small"></div></a>`).join("")}</div>
     <div role="group" style="display:flex;gap:20px;margin-top:20px"><div><button data-testid="like">like</button></div><div><button data-testid="bookmark">save</button></div></div></article>
@@ -101,7 +102,8 @@ const PAGES = {
   "www.linkedin.com": `<div data-urn="urn:li:activity:1"><img style="width:48px;height:48px" src="${IMG("media.licdn.com", "dms/image/v2/a/profile-displayphoto")}"><img style="width:500px;height:400px;display:block" src="${IMG("media.licdn.com", "dms/image/v2/a/feedshare-shrink/three")}"><div style="display:flex"><button aria-label="Like">Like</button><button aria-label="Comment">Comment</button><button aria-label="Send">Send</button></div></div>`,
 };
 const asked = [];
-let clipToken;
+let clipToken, slowClip = 4000, slowSince = 0;
+const COPIED = '{"success":true,"clipboardCopied":true,"filename":"a.mp4","filePath":"/a.mp4","videoUrl":"http://127.0.0.1:48123/video/a.mp4"}';
 function startServers() {
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=test", "-keyout", "/tmp/k.pem", "-out", "/tmp/c.pem"], { stdio: "ignore" });
   https.createServer({ key: fs.readFileSync("/tmp/k.pem"), cert: fs.readFileSync("/tmp/c.pem") }, (req, res) => {
@@ -119,9 +121,10 @@ function startServers() {
     res.writeHead(200, { "Content-Type": "application/json" });
     if (req.url === "/token") { assert.match(req.headers.origin || "", /^chrome-extension:\/\/[a-p]{32}$/); res.end('{"token":"from-post"}'); return; }
     if (req.url.startsWith("/clip")) clipToken = req.headers["x-klips-token"];
-    if (req.url.startsWith("/progress")) { res.end('{"pct":30}'); return; }
-    const slow = req.url.startsWith("/clip") && decodeURIComponent(req.url).includes("/status/2234567890123456789") ? 4000 : 0;
-    setTimeout(() => res.end(req.url.startsWith("/health") ? '{"service":"KLIPS Helper","active":true,"version":"0.0.1"}' : '{"success":false,"error":"test"}'), slow);
+    if (req.url.startsWith("/progress")) { res.end(`{"pct":${slowSince ? Math.min(95, Math.round((Date.now() - slowSince) / 800)) : 30}}`); return; }
+    if (req.url.startsWith("/result")) { res.end(`{"known":true,"result":${Date.now() - slowSince > slowClip ? COPIED : null}}`); return; }
+    const slow = req.url.startsWith("/clip") && decodeURIComponent(req.url).includes("/status/2234567890123456789") ? slowClip : 0;
+    setTimeout(() => res.end(req.url.startsWith("/health") ? '{"service":"KLIPS Helper","active":true,"version":"0.0.1"}' : slow > 4000 ? COPIED : '{"success":false,"error":"test"}'), slow);
   }).listen(48123, "127.0.0.1").unref();
 }
 
@@ -148,6 +151,10 @@ async function testPhotos(browser) {
   // Instagram: photo → video → photo in one album
   let page = await open("www.instagram.com");
   const B = ".clip-reels-action-wrapper";
+  await shown(page, B);
+  await sleep(1500);
+  const off = await page.evaluate(() => { const y = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.top + r.height / 2; }; return y(".clip-action-circle") - y("section svg"); });
+  assert.ok(Math.abs(off) < 1, `the button is on the line of Instagram's icons: ${off} px off`);
   await page.evaluate(() => {
     document.querySelector("video")["__reactFiber$x"] = { memoizedProps: { hdSrc: "https://scontent.cdninstagram.com/second_item.mp4" }, return: { memoizedProps: { sidecarIndex: 1 }, return: null } };
   });
@@ -210,7 +217,7 @@ async function testPhotos(browser) {
   await copied(page);
   assert.deepEqual(await pasted(page), { size: 900, rgb: color.two });
   await page.close();
-  if (/IS_STORE = true/.test(fs.readFileSync(path.join(ext, "content/helper-auth.js"), "utf8"))) assert.equal(clipToken, "from-post", "the store copy asks the helper for its token");
+  if (IS_STORE) assert.equal(clipToken, "from-post", "the store copy asks the helper for its token");
   console.log("ok: X photos");
 
   // Reddit gallery (second picture cut off) and LinkedIn
@@ -224,6 +231,56 @@ async function testPhotos(browser) {
     await page.close();
     console.log(`ok: ${host} photo`);
   }
+}
+
+/** A clip that takes longer than a minute but moves on is not given up, and one whose worker the
+ *  browser stops half-way still arrives. */
+async function testSlowClip(browser, ms, stopWorker) {
+  slowClip = ms;
+  slowSince = Date.now();
+  const page = await browser.newPage();
+  page.on("console", (m) => { if (/KLIPS/.test(m.text())) console.log("  [slow]", m.text()); });
+  await page.goto("https://x.com/");
+  await shown(page, "#clip .clip-x-action-wrapper");
+  const before = asked.length, began = Date.now();
+  await page.click("#clip .clip-x-action-wrapper");
+  if (stopWorker) {
+    await sleep(3000);
+    const target = await browser.waitForTarget((x) => x.type() === "service_worker" && x.url().endsWith("/background/background.js"));
+    await (await target.worker()).close();
+  }
+  const state = () => page.evaluate(() => [!!document.querySelector(".klips-fill"), [...document.querySelectorAll(".clip-portal-capsule")].map((n) => n.textContent.trim().replace(/\s+/g, " ")).join(" | ")]);
+  let last = "", s;
+  while (Date.now() - began < 90000) {
+    s = await state();
+    if (JSON.stringify(s) !== last) console.log("  slow clip", ((Date.now() - began) / 1000).toFixed(1), "s:", last = JSON.stringify(s));
+    if (!s[0]) break;
+    await sleep(300);
+  }
+  await page.screenshot({ path: path.join(shots, "slow-clip.png") });
+  assert.equal(asked.slice(before).filter((u) => u.startsWith("/clip")).length, 1, "asked once");
+  assert.ok(Date.now() - began > ms - 1500 && /Ctrl\+V/.test(s[1]), `a clip that takes ${ms / 1000} s is copied: ${JSON.stringify(s)}`);
+  slowClip = 4000;
+  slowSince = 0;
+  await page.close();
+  console.log("ok: slow clip" + (stopWorker ? ", worker stopped" : ""));
+}
+
+// YouTube's page after a visit to Shorts: an empty player comes first
+const YOUTUBE = '<body style="margin:0"><ytd-shorts hidden><video></video></ytd-shorts><div style="width:200px;height:100px"><video style="width:200px;height:100px"></video></div><ytd-watch-flexy><div id="movie_player"><video muted src="/v.wav" style="width:640px;height:360px"></video></div><ytd-watch-metadata><div id="top-level-buttons-computed" style="display:flex"><like-button-view-model><button>like</button></like-button-view-model></div></ytd-watch-metadata></ytd-watch-flexy>';
+async function testYouTubePanel(browser) {
+  const page = await browser.newPage();
+  await page.setRequestInterception(true);
+  page.on("request", (r) => r.url().endsWith("/v.wav") ? r.respond({ contentType: "audio/wav", body: wav })
+    : r.url().startsWith("https://www.youtube.com/") ? r.respond({ contentType: "text/html", body: YOUTUBE }) : r.continue());
+  await page.goto("https://www.youtube.com/watch?v=abcdefghijk");
+  await shown(page, ".clip-yt-watch-btn");
+  await page.waitForFunction(() => document.querySelector("#movie_player video").duration > 59);
+  await page.click(".clip-yt-watch-btn");
+  await shown(page, ".clip-yt-flyout-panel #clip-range:not([hidden])");
+  await page.screenshot({ path: path.join(shots, "youtube-panel.png") });
+  await page.close();
+  console.log("ok: YouTube panel");
 }
 
 async function openSite(browser) {
@@ -259,6 +316,7 @@ try {
 
   // language
   await page.bringToFront();
+  await shown(page, BTN);      // it is put in anew when KLIPS starts again
   await page.click(BTN, { button: "right" });
   await shown(page, MENU);
   await menuButton(page, ".clip-qp-lang");
@@ -276,6 +334,11 @@ try {
 
   await testTrim(browser);
   await testPhotos(browser);
+  await testSlowClip(browser, 12000, true);
+  if (!IS_STORE) {
+    await testSlowClip(browser, 68000, false);
+    await testYouTubePanel(browser);
+  }
 
   // off/on on the extensions page
   await turnOff(page);

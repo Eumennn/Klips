@@ -1,5 +1,6 @@
 """GET /video/<name>: whole file and byte ranges (the player in a tab needs them to jump around)."""
 import importlib
+import json
 import os
 import sys
 import tempfile
@@ -153,6 +154,37 @@ class YtDlpTest(unittest.TestCase):
         for t in downloads + [swapper]:
             t.join()
         self.assertFalse(both.broken)
+
+
+class ResultTest(unittest.TestCase):
+    """/result gives the answer of a clip to an extension whose worker was stopped meanwhile."""
+
+    def test_kept_answer(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), ch.ClipHTTPHandler)
+        port = server.server_address[1]
+        for p in (mock.patch.object(ch, "PORT", port), mock.patch.object(ch, "HELPER_TOKEN", "secret")):
+            p.start()
+            self.addCleanup(p.stop)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def ask(job, token="secret"):
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/result?job={job}", headers={"X-KLIPS-Client": "1", "X-KLIPS-Token": token})
+            try:
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    return json.load(r)
+            except urllib.error.HTTPError as e:
+                return e.code
+
+        self.addCleanup(setattr, ch._progress_local, "job", None)
+        ch._progress_local.job = "abcdef1234"
+        self.assertEqual(ask("abcdef1234"), {"known": False, "result": None})
+        ch.set_progress(10)
+        self.assertEqual(ask("abcdef1234"), {"known": True, "result": None})
+        ch.keep_result({"success": True, "filename": "a.mp4"})
+        self.assertEqual(ask("abcdef1234")["result"]["filename"], "a.mp4")
+        self.assertEqual(ask("abcdef1234", "wrong"), 403)
 
 
 if __name__ == "__main__":

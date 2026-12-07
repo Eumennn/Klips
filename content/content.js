@@ -863,6 +863,7 @@
         let after = existing;
         while (after.nextElementSibling && isCountItem(after.nextElementSibling)) after = after.nextElementSibling;
         if (after !== existing) after.insertAdjacentElement("afterend", existing);
+        if (bar.horizontal && !existing.matches(":hover")) alignWithIcon(existing, svg);
         return;
       }
 
@@ -950,12 +951,26 @@
           anchor = anchor.nextElementSibling;
         }
         anchor.insertAdjacentElement("afterend", btnWrapper);
+        alignWithIcon(btnWrapper, svg);
       } else {
         btnWrapper.classList.add("clip-column");
         btnWrapper.style.setProperty("margin-bottom", itemStyle.marginBottom || "20px", "important");
         targetUnit.insertAdjacentElement("beforebegin", btnWrapper);
       }
     });
+  }
+
+  /** Instagram lines its icons up in more than one way: put the middle of our circle on the middle
+   *  of the Like icon, whatever the row does. */
+  function alignWithIcon(btn, svg) {
+    const circle = btn.querySelector(".clip-action-circle");
+    const a = svg && svg.getBoundingClientRect(), b = circle && circle.getBoundingClientRect();
+    if (!a || !b || !a.height || !b.height) return;
+    const now = parseFloat(btn.style.top) || 0;
+    const top = Math.round((now + a.top + a.height / 2 - b.top - b.height / 2) * 2) / 2;
+    if (Math.abs(top) > 24 || Math.abs(top - now) < 0.5) return;
+    btn.style.setProperty("position", "relative", "important");
+    btn.style.setProperty("top", `${top}px`, "important");
   }
 
   /** An action-bar item that only shows a number ("677", "3,1 B", "12K"): no icon of its own. */
@@ -1882,13 +1897,13 @@
 
     setWatchBtnActive(watchBtn, true);
 
-    // YouTube: the watch player. Twitch / Kick: the biggest video on the page (side previews are small)
-    const videoEl = window.location.hostname.includes("youtube.com")
-      ? document.querySelector("ytd-watch-flexy video, #movie_player video, video")
-      : Array.from(document.querySelectorAll("video")).sort((a, b) => {
-          const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-          return rb.width * rb.height - ra.width * ra.height;
-        })[0] || null;
+    // The video being watched: the biggest one that is loaded. YouTube keeps empty players of
+    // Shorts and previews in the page, and the first <video> was often one of those (no bar, 00:00).
+    const pickVideo = () => Array.from(document.querySelectorAll("video")).map((v) => {
+      const r = v.getBoundingClientRect();
+      return { v, main: v.closest("#movie_player") ? 1 : 0, loaded: v.readyState > 0 ? 1 : 0, area: r.width * r.height };
+    }).sort((a, b) => (b.area > 0) - (a.area > 0) || b.main - a.main || b.loaded - a.loaded || b.area - a.area).map((x) => x.v)[0] || null;
+    let videoEl = pickVideo();
     const curTime = videoEl ? (videoEl.currentTime || 0) : 0;
 
     // Initial default: Last 30 seconds ending at current time
@@ -2089,6 +2104,10 @@
       if (!document.body.contains(flyout)) {
         clearInterval(ticker);
         return;
+      }
+      if (!isLive && !videoDuration()) {      // not loaded yet, or YouTube put in another player
+        videoEl = pickVideo();
+        if (videoDuration()) syncRange();
       }
       if (videoEl && curTimeDisplay && !isLive) {
         curTimeDisplay.textContent = formatTime(videoEl.currentTime || 0);
@@ -3363,6 +3382,21 @@
       },
     };
   }
+  /** The browser stopped the extension's worker in the middle of a clip. The desktop service goes
+   *  on: wait for its answer. undefined = the button was let go meanwhile (cancelled, standstill). */
+  async function lostResult(btn, jobId) {
+    for (let silent = 0; silent < 6;) {
+      await new Promise((r) => setTimeout(r, 1000));
+      if (btn.getAttribute("data-loading") !== "true") return undefined;
+      const r = await new Promise((done) => {
+        try { chrome.runtime.sendMessage({ action: "CLIP_RESULT", jobId }, (x) => done(chrome.runtime.lastError ? null : x)); } catch (_) { done(null); }
+      });
+      if (r && r.result) return r.result;
+      silent = r && r.known ? 0 : silent + 1;
+    }
+    return null;
+  }
+
   async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null, maxHeight = null) {
     if (!isCompanionActive) {
       showDynamicIslandMessage(IS_MAC
@@ -3408,7 +3442,7 @@
     if (!fill && ringHost) ringHost.innerHTML = ICONS.spinner;
     const setRing = (pct) => { if (fill) fill.set(pct); };
     let lastPct = 4;
-    let cancelled = false;
+    let cancelled = false, safetyTimeout;
     const startedAt = Date.now();
     if (ringHost) ringHost.title = T("clickToCancel");
     targetWrapper.__klipsCancel = () => {
@@ -3428,8 +3462,8 @@
       if (targetWrapper.getAttribute("data-loading") !== "true") { clearInterval(progressTimer); return; }
       try {
         chrome.runtime.sendMessage({ action: "GET_PROGRESS", jobId }, (p) => {
-          if (chrome.runtime.lastError || !p) return;
-          if (typeof p.pct === "number" && p.pct > lastPct) { lastPct = p.pct; setRing(p.pct); }
+          if (chrome.runtime.lastError || !p || targetWrapper.getAttribute("data-loading") !== "true") return;
+          if (typeof p.pct === "number" && p.pct > lastPct) { lastPct = p.pct; setRing(p.pct); watchForStandstill(); }
         });
       } catch (_) { clearInterval(progressTimer); }
     }, 350);
@@ -3457,13 +3491,16 @@
 
     // Long YouTube ranges and MP3 conversion legitimately take longer than short-form clips
     const timeoutMs = liveSeconds ? liveSeconds * 1000 + 120000 : (hasTimeRange ? 180000 : (isTargetMp3 ? 90000 : 60000));
-    const safetyTimeout = setTimeout(() => {
+    // counts from the last progress: a long clip that moves on is never given up
+    const watchForStandstill = () => { clearTimeout(safetyTimeout); safetyTimeout = setTimeout(giveUp, timeoutMs); };
+    const giveUp = () => {
       if (targetWrapper.getAttribute("data-loading") === "true") {
         targetWrapper.removeAttribute("data-loading");
         resetButtonState(targetWrapper);
         showDynamicIslandMessage(T("timeout"));
       }
-    }, timeoutMs);
+    };
+    watchForStandstill();
 
     try {
       chrome.runtime.sendMessage(
@@ -3482,6 +3519,10 @@
         },
         async (response) => {
           if (cancelled) { void chrome.runtime.lastError; return; }   // user cancelled: drop the result
+          if (chrome.runtime.lastError) {
+            response = await lostResult(targetWrapper, jobId);
+            if (cancelled || response === undefined) return;
+          }
           targetWrapper.__klipsCancel = null;
           clearTimeout(safetyTimeout);
           clearInterval(progressTimer);
