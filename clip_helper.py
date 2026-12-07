@@ -6,6 +6,7 @@ Always produces H.264/AAC with +faststart for instant WhatsApp, Discord & Telegr
 """
 
 import os
+import struct
 import sys
 import json
 import shutil
@@ -892,7 +893,7 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False, long_side=128
             cmd = [
                 FFMPEG_PATH, "-y", "-i", file_path,
                 "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
-                *_x264_args(stderr, long_side),
+                *(["-c:v", "copy"] if is_h264 and is_yuv420p else _x264_args(stderr, long_side)),
                 "-c:a", "aac", "-b:a", "128k",
                 "-shortest",
                 "-movflags", "+faststart",
@@ -913,6 +914,7 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False, long_side=128
     return file_path
 
 CHAT_LIMIT_MB = 9.5      # Discord's free upload limit is 10 MB; WhatsApp sends videos over ~16 MB as documents
+CHAT_OK_MB = 9.9         # a finished file up to here is sent as it is (shrinking aims lower, at CHAT_LIMIT_MB)
 CHAT_FIT_MAX_SECONDS = 120
 
 
@@ -984,7 +986,7 @@ def fit_for_chat(file_path):
     try:
         if not FFMPEG_PATH or not file_path.lower().endswith(".mp4") or not os.path.exists(file_path):
             return file_path
-        if os.path.getsize(file_path) <= CHAT_LIMIT_MB * 1024 * 1024:
+        if os.path.getsize(file_path) <= CHAT_OK_MB * 1024 * 1024:
             return file_path
         probe = subprocess.run([FFMPEG_PATH, "-i", file_path], capture_output=True, text=True, errors="ignore", **_SUBPROCESS_FLAGS).stderr or ""
         duration = _probe_duration(probe)
@@ -1308,8 +1310,11 @@ def warm_up_ytdlp():
     """Loading yt-dlp takes seconds: do it at start, not when the first clip waits for it."""
     try:
         with _YTDLP_USE:
-            _import_ytdlp()
-            importlib.import_module("yt_dlp.extractor.youtube")
+            yt_dlp = _import_ytdlp()
+            for site in ("youtube", "instagram", "tiktok", "twitter", "reddit"):
+                importlib.import_module("yt_dlp.extractor." + site)
+            # the first one takes seconds (it sets up every site), the next ones a fraction
+            yt_dlp.YoutubeDL({"quiet": True, "logger": _YtDlpLog()}).close()
     except Exception as e:
         print(f"⚠️ [KLIPS] yt-dlp warm-up: {e}")
 
@@ -2097,6 +2102,120 @@ class _YtDlpLog:
         print(msg)
 
 
+def _pick_album_video(ydl, url):
+    """An Instagram post with several pictures and videos: the one the page shows (?img_index=),
+    else the first video. yt-dlp alone stops at the first picture, or downloads every video."""
+    info = ydl.extract_info(url, download=False, process=False)
+    entries = list(info.get("entries") or [])
+    if entries:
+        m = re.search(r"[?&]img_index=(\d+)", url)
+        shown = entries[int(m.group(1)) - 1:][:1] if m and int(m.group(1)) else []
+        video = next((e for e in shown + entries if e.get("formats") or e.get("url")), None)
+        if not video:
+            raise RuntimeError("no video in this post")
+        info = {**video, **{k: info[k] for k in ("extractor", "extractor_key", "webpage_url", "original_url") if info.get(k)}}
+    ydl.process_ie_result(info, download=True)
+
+
+def _mp4_segments(head):
+    """(bytes before the index, [(start second, first byte, last byte), ...]) from the first bytes
+    of a YouTube MP4 stream. ValueError if there is no such index in them."""
+    pos = 0
+    while pos + 8 <= len(head):
+        size, kind = struct.unpack(">I4s", head[pos:pos + 8])
+        if kind == b"sidx":
+            break
+        if size < 8 or kind in (b"moof", b"mdat"):
+            raise ValueError("no index")
+        pos += size
+    else:
+        raise ValueError("no index")
+    if pos + size > len(head):
+        raise ValueError("index too long")
+    init, box = head[:pos], head[pos:pos + size]
+    scale, = struct.unpack(">I", box[16:20])
+    if box[8]:
+        (first, offset), at = struct.unpack(">QQ", box[20:36]), 36
+    else:
+        (first, offset), at = struct.unpack(">II", box[20:28]), 28
+    count, = struct.unpack(">H", box[at + 2:at + 4])
+    when, byte, segments = first, pos + size + offset, []
+    for i in range(count):
+        ref, length, _ = struct.unpack(">III", box[at + 4 + i * 12:at + 16 + i * 12])
+        if ref >> 31:
+            raise ValueError("nested index")
+        segments.append((when / scale, byte, byte + ref - 1))
+        when += length
+        byte += ref
+    return init, segments
+
+
+def run_ytdlp_range(args):
+    """A range of a YouTube video: only the bytes of these seconds, in requests YouTube answers at
+    full speed. FFmpeg's one long request is slowed down to about the speed of the video (20 s
+    for a 30 s clip). Anything unexpected about the streams: yt-dlp and FFmpeg do it."""
+    yt_dlp = _import_ytdlp()
+    start, end = map(int, args[args.index("--download-sections") + 1].lstrip("*").split("-"))
+    parsed = yt_dlp.parse_options(list(args))
+    opts = dict(parsed.ydl_opts, quiet=True, noprogress=True, logger=_YtDlpLog(), ignoreerrors=False, forceprint={})
+    began, parts = time.time(), []
+    with _YTDLP_USE, yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(parsed.urls[0], download=False)
+        try:
+            streams = info["requested_formats"]
+            if [f.get("container") for f in streams] != ["mp4_dash", "m4a_dash"]:
+                raise ValueError("other streams")
+            name = os.path.join(KLIPS_DIR, f"{info['id']}_{uuid.uuid4().hex}")
+
+            def fetch(f, first, last):
+                req = yt_dlp.networking.Request(f["url"], headers={**(f.get("http_headers") or {}), "Range": f"bytes={first}-{last}"})
+                for attempt in (1, 2, 3):
+                    check_cancelled()
+                    try:
+                        with ydl.urlopen(req) as r:
+                            data = r.read()
+                        if r.status == 206 and data:
+                            return data
+                        raise ValueError(f"HTTP {r.status}")
+                    except Exception:
+                        if attempt == 3:
+                            raise
+
+            plan = []
+            for f in streams:
+                init, segments = _mp4_segments(fetch(f, 0, 262143))
+                first = max([i for i, s in enumerate(segments) if s[0] <= start] or [0])
+                wanted = [s for s in segments[first:] if s[0] < end]
+                if not wanted or segments[first][0] > start + 1:
+                    raise ValueError("range outside the video")
+                plan.append((f, init, wanted[0][0], wanted[0][1], wanted[-1][2]))
+            total, done = sum(p[4] - p[3] + 1 for p in plan), 0
+            print(f"⚡ [KLIPS] {time.strftime('%H:%M:%S')} Download starts after {time.time() - began:.1f} s ({total / 1048576:.1f} MB)")
+            inputs = []
+            for i, (f, init, at, byte, last) in enumerate(plan):
+                parts.append(f"{name}.{i}.part.mp4")
+                with open(parts[-1], "wb") as out:
+                    out.write(init)
+                    while byte <= last:
+                        data = fetch(f, byte, min(last, byte + 4 * 1024 * 1024 - 1))
+                        out.write(data)
+                        byte += len(data)
+                        done += len(data)
+                        set_progress(15 + 50 * min(1.0, done / total), "download")
+                inputs += ["-ss", f"{max(0, start - at):.3f}", "-t", str(end - start), "-i", parts[-1]]
+            run_ffmpeg([FFMPEG_PATH, "-y", *inputs, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-movflags", "+faststart", name + ".mp4"], timeout=300)
+            return name + ".mp4"
+        except Exception as e:
+            print(f"⚡ [KLIPS] {time.strftime('%H:%M:%S')} Range goes through FFmpeg: {str(e)[:200]}")
+        finally:
+            for p in parts:
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+    return run_ytdlp(args)
+
+
 def run_ytdlp(args):
     """Run yt-dlp and return the final file path (or None).
 
@@ -2134,7 +2253,10 @@ def run_ytdlp(args):
         with _YTDLP_USE:
             try:
                 with yt_dlp.YoutubeDL(opts) as ydl:
-                    ydl.download(parsed.urls)
+                    if re.search(r"instagram\.com/(?:reels?|p|tv)/", parsed.urls[0]):
+                        _pick_album_video(ydl, parsed.urls[0])
+                    else:
+                        ydl.download(parsed.urls)
             except ImportError as e:
                 # an updated yt-dlp that needs something the bundle lacks: bundled copy, once
                 if not YTDLP_ACTIVE_ZIP:
@@ -2164,11 +2286,12 @@ def run_ytdlp_youtube(args):
         # only the separate streams: the usual way decides about anything less
         at = quick.index("-f") + 1
         quick[at] = quick[at].split("/best[ext=mp4][height")[0]
+    run = run_ytdlp_range if "--download-sections" in quick and "-f" in quick and FFMPEG_PATH else run_ytdlp
     try:
-        return run_ytdlp(["--extractor-args", "youtube:player_client=visionos;skip=hls"] + quick)
+        return run(["--extractor-args", "youtube:player_client=visionos;skip=hls"] + quick)
     except Exception as e:
         print(f"⚡ [KLIPS] {time.strftime('%H:%M:%S')} Quick way failed, trying the usual one: {str(e)[:200]}")
-        return run_ytdlp(args)
+        return run(args)
 
 
 def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None, audio_src=None, max_height=1080, short_side=False, pick_1080=False):
@@ -2273,14 +2396,16 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
         # Files that need no converting come first. Unless 1080p was picked by hand:
         #  - Instagram has the Reel ready as H.264 with sound (720p); its other streams are VP9,
         #    which took minutes to convert on a slow computer
-        #  - a Short that is too big for a chat at 1080p ends up at 720p anyway (fit_for_chat)
+        #  - a Short too big for a chat at 720p comes at 480p: sharper than shrinking the 720p one
+        #    here, and that takes 15 s and more on a slow computer
         if not pick_1080:
             if is_instagram:
-                video_format = "best[ext=mp4]/" + video_format
+                video_format = "best*[ext=mp4][format_id!*=dash]/best[ext=mp4]/" + video_format   # best*: also a clip without sound
             elif "/shorts/" in clean_url and h >= 720:
                 short = "bestvideo[vcodec^=avc][aspect_ratio<=1]"
                 sound = "+bestaudio[acodec^=mp4a]/"
                 video_format = ((f"{short}[width>=1000][width<=1080][filesize<7M]{sound}" if h >= 1080 else "")
+                                + (f"{short}[width>=700][width<=720][filesize<9M]{sound}{short}[width>=470][width<=480]{sound}" if h >= 1080 else "")
                                 + f"{short}[width>=700][width<=720]{sound}" + video_format)
         # No forced player_client: since late 2026 "android,web" only gets format 18 (360p) or
         # storyboard images from YouTube; yt-dlp's default clients get every resolution.
@@ -2607,7 +2732,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.60",
+                "version": "2.1.61",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"
@@ -2778,6 +2903,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             max_height = int(mh) if mh.isdigit() and int(mh) in (240, 360, 480, 720, 1080) else None
 
             live_seconds = query.get("live_seconds", [None])[0]
+            began = time.time()
             try:
                 if live_seconds and live_seconds.isdigit() and 5 <= int(live_seconds) <= 300 and url:
                     try:
@@ -2830,6 +2956,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     PROGRESS[_progress_local.job] = {"pct": 100, "stage": "done", "t": time.time()}
                 filename = os.path.basename(saved_path)
                 clipboard_copied = copy_file_to_clipboard(saved_path)
+                print(f"⚡ [KLIPS] {time.strftime('%H:%M:%S')} Ready after {time.time() - began:.1f} s ({os.path.getsize(saved_path) / 1048576:.1f} MB)")
                 resp = {
                     "success": True,
                     "filename": filename,

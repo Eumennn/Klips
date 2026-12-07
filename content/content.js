@@ -3539,7 +3539,11 @@
     if (!isTargetMp3 && exactUrl && (exactUrl.includes("cdninstagram.com") || exactUrl.includes("fbcdn.net") || /^https:\/\/[^/]*licdn\.com\//.test(exactUrl))) {
       domSrc = exactUrl;   // a CDN file the page resolved: the helper downloads it directly
     }
-    const hasIgShortcode = /\/(?:reel|reels|p|tv)\/[A-Za-z0-9_-]{9,15}/.test(targetUrl);
+    const igShortcode = targetUrl.match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]{9,15})/);
+    const hasIgShortcode = !!igShortcode;
+    // an open album: the address says which of its pictures and videos is showing
+    const igSlide = platform === "instagram" && igShortcode && location.pathname.includes(igShortcode[1]) && location.search.match(/[?&]img_index=(\d+)/);
+    if (igSlide && !targetUrl.includes("img_index=")) targetUrl += (targetUrl.includes("?") ? "&" : "?") + "img_index=" + igSlide[1];
     let audioSrc = null;
     if (!isTargetMp3 && platform === "instagram" && (!hasIgShortcode || targetUrl.includes("/direct/"))) {
       const streams = findInstagramCdnStreams();

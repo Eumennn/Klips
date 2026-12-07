@@ -39,7 +39,7 @@ const HELPER_OFFLINE = IS_MAC
   ? "helperOfflineMac"
   : "helperOfflineWin";
 
-async function getHelperHealth() {
+async function getHelperHealth(timeout = 2000) {
   // ?ext= lets the desktop service (and its setup wizard) know the extension is loaded
   const ext = encodeURIComponent((chrome.runtime.getManifest && chrome.runtime.getManifest().version) || "1");
   // ?lang= keeps the tray menu in the extension's language
@@ -50,7 +50,7 @@ async function getHelperHealth() {
     const { klipsLang } = await chrome.storage.local.get("klipsLang");
     if (KLIPS_I18N.languages.includes(klipsLang)) lang = klipsLang;
   } catch (_) {}
-  const response = await fetch(`${HELPER_URL}/health?ext=${ext}&lang=${lang}`, { signal: AbortSignal.timeout(2000) });
+  const response = await fetch(`${HELPER_URL}/health?ext=${ext}&lang=${lang}`, { signal: AbortSignal.timeout(timeout) });
   const data = response.ok ? await response.json() : null;
   // "CLIP Helper" = service from installs made before the KLIPS rename (≤2.1.6)
   return data?.service === "KLIPS Helper" || data?.service === "CLIP Helper" ? data : null;
@@ -341,7 +341,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   let helperOnline = false;
   let helperError = null;
   try {
-    const health = await getHelperHealth().catch((e) => { if (e && e.name === "TimeoutError") return getHelperHealth(); throw e; });   // a busy computer may need a second try
+    const health = await getHelperHealth().catch((e) => { if (e && e.name === "TimeoutError") return getHelperHealth(15000); throw e; });   // off fails at once; no answer yet = a busy computer
     if (health) {
       helperOnline = true;
       console.log(`⚡ [KLIPS] Using local KLIPS Helper service on port 48123 (Range: ${startTime}-${endTime}, Format: ${format})...`);
@@ -414,8 +414,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
 
     try {
       const helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(result.videoUrl)}&dom_src=${encodeURIComponent(result.videoUrl)}&format=${encodeURIComponent(format || "mp4")}${clipOptions}`;
-      // cutting or scaling re-encodes the clip, which takes longer than a plain copy
-      const res = await helperFetch(helperUrl, { signal: AbortSignal.timeout(clipOptions ? 90000 : 20000) });
+      const res = await helperFetch(helperUrl, { signal: AbortSignal.timeout(90000) });
       if (res.ok) {
         const data = await res.json();
         if (data && data.success) {

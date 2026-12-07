@@ -85,3 +85,15 @@ test("the fallback copy keeps the chosen quality and trim range", async () => {
     assert.equal(u.searchParams.get("end_time"), "7.5");
   }
 });
+
+test("a desktop service that answers late is still used", async () => {
+  const paths = [];
+  const resolve = loadWorker(async (url) => {
+    paths.push(new URL(url).pathname);
+    if (paths.length === 1) throw Object.assign(new Error("late"), { name: "TimeoutError" });
+    return { ok: true, json: async () => paths.length === 2 ? { service: "KLIPS Helper", active: true } : { success: true, clipboardCopied: true } };
+  }, "Win32");
+  const result = await resolve("https://www.tiktok.com/@a/video/123", 1, "https://v16.tiktokcdn.com/clip.mp4");
+  assert.equal(result.clipboardCopied, true);
+  assert.deepEqual(paths, ["/health", "/health", "/clip"]);
+});

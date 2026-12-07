@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import struct
 import threading
 import time
 import unittest
@@ -175,6 +176,55 @@ class YouTubeQuickWayTest(unittest.TestCase):
         with mock.patch.object(ch, "run_ytdlp", side_effect=ch.ClipCancelled()) as run:
             self.assertRaises(ch.ClipCancelled, ch.run_ytdlp_youtube, self.ARGS)
         self.assertEqual(run.call_count, 1)
+
+
+class RangeTest(unittest.TestCase):
+    """The seconds of a range are found in the stream's own index."""
+
+    def head(self, sizes, version=0, first=0, offset=0):
+        refs = b"".join(struct.pack(">III", n, 5000, 0x90000000) for n in sizes)
+        times = struct.pack(">QQ" if version else ">II", first, offset)
+        body = struct.pack(">B3xII", version, 1, 1000) + times + struct.pack(">HH", 0, len(sizes)) + refs
+        return struct.pack(">I4s", 12, b"ftyp") + b"isom" + struct.pack(">I4s", len(body) + 8, b"sidx") + body
+
+    def test_index(self):
+        for version in (0, 1):
+            head = self.head([100, 200, 300], version, offset=7)
+            init, segments = ch._mp4_segments(head + b"moof")
+            at = len(head) + 7
+            self.assertEqual(init, head[:12])
+            self.assertEqual(segments, [(0, at, at + 99), (5, at + 100, at + 299), (10, at + 300, at + 599)])
+
+    def test_no_index(self):
+        for head in (b"", b"\x1aE\xdf\xa3" + b"\0" * 40, self.head([100, 200])[:40], self.head([1 << 31 | 100]),
+                     struct.pack(">I4s", 8, b"moof") + self.head([100])):
+            self.assertRaises(ValueError, ch._mp4_segments, head)
+
+    def test_range_uses_it(self):
+        args = ["--download-sections", "*60-90"] + YouTubeQuickWayTest.ARGS
+        with mock.patch.object(ch, "FFMPEG_PATH", "ffmpeg"), mock.patch.object(ch, "run_ytdlp_range", side_effect=[RuntimeError("login"), "c.mp4"]) as run:
+            self.assertEqual(ch.run_ytdlp_youtube(args), "c.mp4")
+        self.assertEqual(run.call_args_list[1].args[0], args)
+
+
+class AlbumTest(unittest.TestCase):
+    """Instagram album: the video that is showing, else the first one; never a picture."""
+
+    def picked(self, url, entries):
+        ydl = mock.Mock()
+        ydl.extract_info.return_value = {"id": "post", "extractor": "Instagram", **({"entries": entries} if entries is not None else {})}
+        ch._pick_album_video(ydl, url)
+        return ydl.process_ie_result.call_args.args[0]["id"]
+
+    def test_pick(self):
+        photo, a, b = {"id": "photo", "formats": []}, {"id": "a", "formats": [1]}, {"id": "b", "formats": [1]}
+        url = "https://www.instagram.com/p/abcdefghijk/"
+        self.assertEqual(self.picked(url, None), "post")
+        self.assertEqual(self.picked(url, [photo, a, b]), "a")
+        self.assertEqual(self.picked(url + "?img_index=3", [photo, a, b]), "b")
+        self.assertEqual(self.picked(url + "?img_index=1", [photo, a, b]), "a")
+        self.assertEqual(self.picked(url + "?img_index=9", [photo, a, b]), "a")
+        self.assertRaises(RuntimeError, self.picked, url, [photo])
 
 
 class ResultTest(unittest.TestCase):
