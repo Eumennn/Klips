@@ -6,6 +6,8 @@ One button under every video puts the video itself on your clipboard as an **MP4
 
 🌐 **Website & download:** [eumennn.github.io/Klips](https://eumennn.github.io/Klips/) · Free · Open source · Windows & macOS · Chrome, Brave, Edge, Firefox, Zen
 
+💻 **For computers only.** KLIPS works in a desktop browser on Windows and macOS. There is no phone app.
+
 <p align="center"><img src="docs/media/demo-copy-paste.gif" width="800" alt="Press Klip under a video, then paste it into a chat: the video plays in the chat"></p>
 
 ## What it does
