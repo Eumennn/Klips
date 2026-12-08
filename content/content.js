@@ -175,6 +175,14 @@
     // 1b. Direct standalone video URL in address bar (clean canonical URL without query string)
     if (pageVideoMatch) return pageVideoMatch[0];
 
+    // 1c. A feed card: its own link or nothing. Anything else on the page belongs to another video
+    //     (TikTok loads the next ones and their ads ahead).
+    const ownCard = targetEl && targetEl.closest && targetEl.closest("article, [data-e2e='recommend-list-item-container']");
+    if (ownCard) {
+      const own = ownCard.querySelector("a[href*='/video/']");
+      return own ? own.href : window.location.href;
+    }
+
     // 2. Check all inputs/textareas on page (e.g. TikTok share/copy link input in right sidebar)
     const allInputs = document.querySelectorAll("input, textarea");
     for (const inp of allInputs) {
@@ -312,7 +320,7 @@
     btnWrapper.setAttribute("role", "button");
     btnWrapper.setAttribute("tabindex", "0");
     btnWrapper.setAttribute("aria-label", T("copyAria"));
-    btnWrapper.innerHTML = `<div class="clip-tiktok-action-circle">${ICONS.scissors}</div><span class="clip-bar-label">KLIPS</span>`;
+    btnWrapper.innerHTML = `<div class="clip-tiktok-action-circle">${ICONS.scissors}</div>`;
     const stop = (e) => { e.stopPropagation(); };
     btnWrapper.addEventListener("pointerdown", stop, { capture: true });
     btnWrapper.addEventListener("mousedown", stop, { capture: true });
@@ -1863,9 +1871,15 @@
   function isLiveStream(video) {
     const h = window.location.hostname;
     if (h.includes("youtube.com")) {
+      // (the badge itself is disabled while you watch the newest moment, and hidden with the controls)
+      if (document.querySelector("#movie_player.ytp-live, #movie_player .ytp-time-display.ytp-live")) return true;
       const badge = document.querySelector("#movie_player .ytp-live-badge");
-      if (badge && badge.offsetParent !== null && !badge.hasAttribute("disabled") && getComputedStyle(badge).display !== "none") return true;
-      return !!document.querySelector("#movie_player.ytp-live");
+      if (badge && getComputedStyle(badge).display !== "none") return true;
+      // an ad is playing: the player shows the ad's length, the page knows what comes after it
+      if (!document.querySelector("#movie_player.ad-showing")) return false;
+      const meta = (name) => document.querySelector(`meta[itemprop='${name}']`);
+      const id = meta("identifier");
+      return !!(id && id.content && window.location.href.includes(id.content) && meta("isLiveBroadcast") && !meta("endDate"));
     }
     if (/(^|\.)(twitch\.tv|kick\.com)$/.test(h)) {
       const parts = window.location.pathname.split("/").filter(Boolean);
@@ -2119,6 +2133,11 @@
     const ticker = setInterval(() => {
       if (!document.body.contains(flyout)) {
         clearInterval(ticker);
+        return;
+      }
+      if (!isLive && window.location.hostname.includes("youtube.com") && isLiveStream(videoEl)) {   // opened during the ad before a stream
+        cleanupFlyout();
+        toggleYouTubeWatchTrimmer(btnWrapper);
         return;
       }
       if (!isLive && !videoDuration()) {      // not loaded yet, or YouTube put in another player
@@ -3812,8 +3831,8 @@
     dragBtn.title = T("dragTitle");
     // Chrome does not let a file created inside a web page be dropped onto ANOTHER site or app
     // (WhatsApp Web, Discord…) — only onto the desktop / a folder. So this control:
-    //   • click  → shows the real file selected in Explorer/Finder, from where it drags anywhere
-    //   • drag   → still works for dropping onto the desktop or into a folder
+    //   • drag   → into web chats (drop-bridge.js), onto the desktop or into a folder
+    //   • click  → only says how; the folder button next to it opens the folder
     dragBtn.innerHTML = `${ICONS.drag} <span class="clip-drag-label">${T("dragToWeb")}</span>`;
     dragBtn.setAttribute("role", "button");
     dragBtn.setAttribute("tabindex", "0");
@@ -3824,24 +3843,15 @@
       // "Web'e sürükle": dragging works into web chats (WhatsApp Web, Discord, Telegram Web…) and
       // onto the desktop; desktop APPS only get the file name from a browser, so they use Ctrl+V.
       dragLabel.textContent = dragFile.state === "loading" ? T("preparing") : T("dragToWeb");
-      dragBtn.title = T("dragHelp", { key: PASTE_KEY, app: FILE_EXPLORER_NAME() });
+      dragBtn.title = T("dragHelp", { key: PASTE_KEY });
     };
     dragFile.onchange = syncDragState;
     syncDragState();
 
-    const revealFile = async () => {
-      try {
-        const result = await chrome.runtime.sendMessage({ action: "OPEN_KLIPS_FOLDER", filePath });
-        statusSpan.innerHTML = result?.success
-          ? `${ICONS.check} <span>${T("fileOpened")}</span>`
-          : `<span>${T("fileOpenFailed", { key: PASTE_KEY })}</span>`;
-      } catch (_) {
-        statusSpan.innerHTML = `<span>${T("fileOpenFailed", { key: PASTE_KEY })}</span>`;
-      }
-    };
-    dragBtn.addEventListener("click", (e) => { e.stopPropagation(); revealFile(); });
+    const showDragHint = () => { statusSpan.innerHTML = `<span>${T("chatHint", { key: PASTE_KEY })}</span>`; };
+    dragBtn.addEventListener("click", (e) => { e.stopPropagation(); showDragHint(); });
     dragBtn.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); revealFile(); }
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showDragHint(); }
     });
 
     dragBtn.addEventListener("dragstart", (e) => {

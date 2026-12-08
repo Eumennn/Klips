@@ -160,16 +160,6 @@
   box-shadow: 0 0 0 3px rgba(232, 184, 216, 0.6) !important;
 }
 
-.clip-bar-label {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  line-height: 1 !important;
-  color: currentColor !important;
-  opacity: 0.85 !important;
-  letter-spacing: 0.02em !important;
-}
-
 .clip-paused .clip-tiktok-action-circle {
   filter: grayscale(0.6) opacity(0.75) !important;
 }

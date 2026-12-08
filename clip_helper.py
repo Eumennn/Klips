@@ -1996,6 +1996,58 @@ def _record_live_without_ads(stream, headers, seconds, out):
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
+def _youtube_live_back(parts, headers, seconds, out):
+    """The last `seconds` of a YouTube stream at once. Its playlist lists only the last 30 s, but
+    the pieces before them are still there under the numbers before (…/sq/<n>/…)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def get(url):
+        for attempt in (1, 2, 3):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=10) as r:
+                    return r.read()
+            except Exception:
+                if attempt == 3:
+                    raise
+
+    lists = []
+    for p in parts:
+        text = get(p["url"]).decode("utf-8", "replace")
+        url = [line for line in text.splitlines() if line.startswith("http")][-1]
+        length = float(re.findall(r"#EXTINF:([\d.]+)", text)[-1])
+        lists.append((url, int(re.search(r"/sq/(\d+)/", url).group(1)), length))
+    last, length = min(n for _, n, _ in lists), lists[0][2]
+    numbers = range(max(0, last - -int(-seconds // length) + 1), last + 1)
+    print(f"⚡ [KLIPS] Live clip (YouTube): last {seconds}s ({len(numbers)} pieces of {length:.0f}s)")
+    files, done = [], 0
+    try:
+        for i, (url, n, _) in enumerate(lists):
+            files.append(f"{out}.{i}.ts")
+            with ThreadPoolExecutor(4) as pool, open(files[-1], "wb") as f:
+                jobs = [pool.submit(get, url.replace(f"/sq/{n}/", f"/sq/{k}/")) for k in numbers]
+                try:
+                    for job in jobs:
+                        f.write(job.result())
+                        done += 1
+                        set_progress(15 + 50 * done / (len(numbers) * len(lists)), "download")
+                except BaseException:
+                    for job in jobs:
+                        job.cancel()
+                    raise
+        cmd = [FFMPEG_PATH, "-y"]
+        for f in files:
+            cmd += ["-i", f]
+        if len(files) > 1:
+            cmd += ["-map", "0:v:0", "-map", "1:a:0"]
+        run_ffmpeg(cmd + ["-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", out], timeout=120)
+    finally:
+        for f in files:
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+
+
 def clip_live(page_url, seconds, cookies_text=None, max_height=720):
     """The last `seconds` of a LIVE stream (YouTube live, Twitch, Kick…). yt-dlp would try to
     record the whole broadcast, so instead: get the stream's HLS playlist from yt-dlp, then let
@@ -2045,6 +2097,15 @@ def clip_live(page_url, seconds, cookies_text=None, max_height=720):
             raise RuntimeError("Canlı yayından klip alınamadı")
         final = ensure_whatsapp_compatible(out)
         return {"path": final} if final else None
+
+    if re.search(r"youtube\.com/|youtu\.be/", page_url):
+        try:
+            _youtube_live_back(parts, headers, seconds, out)
+            final = ensure_whatsapp_compatible(out, skip_if_compliant=True)
+            if final and os.path.getsize(final) > 15000:
+                return {"path": final}
+        except Exception as e:
+            print(f"⚡ [KLIPS] Live clip goes through FFmpeg: {str(e)[:200]}")
 
     # Segment length of the stream → how many segments back to start for `seconds`
     target = 6.0
@@ -2732,7 +2793,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.61",
+                "version": "2.1.62",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 # which yt-dlp clips use: an installed update's version, or "bundled"

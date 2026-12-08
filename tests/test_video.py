@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import io
 import struct
 import threading
 import time
@@ -205,6 +206,27 @@ class RangeTest(unittest.TestCase):
         with mock.patch.object(ch, "FFMPEG_PATH", "ffmpeg"), mock.patch.object(ch, "run_ytdlp_range", side_effect=[RuntimeError("login"), "c.mp4"]) as run:
             self.assertEqual(ch.run_ytdlp_youtube(args), "c.mp4")
         self.assertEqual(run.call_args_list[1].args[0], args)
+
+
+class LiveBackTest(unittest.TestCase):
+    """YouTube live: older pieces than the playlist lists, the same ones for picture and sound."""
+
+    def test_pieces(self):
+        asked = []
+
+        def urlopen(req, timeout=None):
+            asked.append(req.full_url)
+            kind = req.full_url.split("/")[3]
+            last = {"v": 105, "a": 106}[kind]
+            text = "#EXTM3U\n" + "".join(f"#EXTINF:5.0,\nhttps://host/{kind}/sq/{n}/seg.ts\n" for n in range(last - 5, last + 1))
+            return io.BytesIO(text.encode() if req.full_url.endswith("m3u8") else b"piece")
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ch.urllib.request, "urlopen", urlopen), mock.patch.object(ch, "run_ffmpeg") as ffmpeg:
+            ch._youtube_live_back([{"url": "https://host/v/x.m3u8"}, {"url": "https://host/a/x.m3u8"}], {}, 58, os.path.join(d, "o.mp4"))
+            self.assertEqual(os.listdir(d), [])
+        self.assertEqual(ffmpeg.call_count, 1)
+        for kind in "va":
+            self.assertEqual(sorted(int(u.split("/")[5]) for u in asked if f"/{kind}/sq/" in u), list(range(94, 106)))
 
 
 class AlbumTest(unittest.TestCase):

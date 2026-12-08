@@ -3,6 +3,7 @@
 //  - "Turn KLIPS off", then off/on (or Reload) on the browser's extensions page brings KLIPS back,
 //    on tabs that are already open too; a browser restart keeps it off
 //  - trim window: start and end can be typed
+//  - YouTube live streams, and TikTok's feed that loads the next videos ahead
 //  - photos on Instagram, X, Reddit and LinkedIn are copied as pictures; albums: what is on screen
 import puppeteer from "puppeteer";
 import path from "node:path";
@@ -298,9 +299,81 @@ async function testYouTubePanel(browser) {
   await page.screenshot({ path: path.join(shots, "youtube-done.png") });
   const clips = asked.slice(before).filter((u) => u.startsWith("/clip"));
   assert.ok(clips.length === 1 && clips[0].includes("start_time=40&end_time=60"), `one clip, 0:40 to 1:00: ${clips}`);
+  // a press on "Drag to web" says how to drag, it opens no folder
+  await shown(page, ".clip-portal-drag-btn");
+  await page.click(".clip-portal-drag-btn");
+  await sleep(500);
+  assert.match(await page.$eval(".clip-island-status", (n) => n.textContent), /Ctrl\+V/);
+  assert.deepEqual(asked.slice(before).filter((u) => u.startsWith("/open")), []);
   slowAll = 0;
   await page.close();
   console.log("ok: YouTube panel");
+}
+
+/** A live stream: the panel opened during the ad before it changes to the last N seconds. */
+async function testYouTubeLive(browser) {
+  const page = await browser.newPage();
+  await page.setRequestInterception(true);
+  const live = YOUTUBE.replace('<div id="movie_player">', '<div id="movie_player" class="ad-showing"><div class="ytp-time-display"><button class="ytp-live-badge" disabled style="display:none">Live</button></div>');
+  page.on("request", (r) => r.url().endsWith("/v.wav") ? r.respond({ contentType: "audio/wav", body: wav })
+    : r.url().startsWith("https://www.youtube.com/") ? r.respond({ contentType: "text/html", body: (r.url().includes("aaaaaaaaaaa") ? '<meta itemprop="identifier" content="aaaaaaaaaaa"><meta itemprop="isLiveBroadcast" content="True">' : "") + live }) : r.continue());
+  const open = async (id) => {
+    await page.goto("https://www.youtube.com/watch?v=" + id);
+    await shown(page, ".clip-yt-watch-btn");
+    await page.click(".clip-yt-watch-btn");
+    await shown(page, ".clip-yt-flyout-panel");
+  };
+  await open("aaaaaaaaaaa");
+  assert.ok(await page.$(".clip-yt-flyout-panel.clip-live"), "the page says what comes after the ad");
+  await open("bbbbbbbbbbb");
+  assert.equal(await page.$(".clip-yt-flyout-panel.clip-live"), null);
+  await page.evaluate(() => {
+    document.querySelector("#movie_player").className = "";
+    document.querySelector(".ytp-time-display").classList.add("ytp-live");
+    document.querySelector(".ytp-live-badge").style.display = "";
+  });
+  await shown(page, ".clip-yt-flyout-panel.clip-live");
+  await page.screenshot({ path: path.join(shots, "youtube-live.png") });
+  const before = asked.length;
+  await page.click("#clip-flyout-submit");
+  await sleep(1500);
+  const clips = asked.slice(before).filter((u) => u.startsWith("/clip"));
+  assert.ok(clips.length === 1 && clips[0].includes("v=bbbbbbbbbbb") && clips[0].includes("live_seconds=30") && !clips[0].includes("start_time"), `the last 30 s: ${clips}`);
+  await page.close();
+  console.log("ok: YouTube live");
+}
+
+/** TikTok loads the next video (an ad here) ahead: the clip is the one on screen. */
+async function testTikTok(browser) {
+  const page = await browser.newPage();
+  await page.setRequestInterception(true);
+  const card = (i, id) => `<article data-e2e="recommend-list-item-container" style="display:block;height:680px"><div${id ? ` id="xgwrapper-0-${id}"` : ""}><video style="width:380px;height:660px;background:#000"></video></div></article>`;
+  const TIKTOK = `<body style="margin:0"><main>${card(0, "7685766760280165640")}${card(1, "")}${card(2, "7698730426059246869")}</main>
+    <div data-e2e="anchoring-engagement-vertical" style="position:fixed;left:420px;top:200px"><section class="SectionActionBarContainer"><div><div data-e2e="like-icon" style="width:48px;height:48px">like</div></div></section></div>
+    <script>for (const v of document.querySelectorAll("video")) v.src = URL.createObjectURL(new Blob(["x"]));</script>`;
+  let loaded = 0;
+  page.on("request", (r) => r.url().includes("tiktokcdn.com/") ? (loaded++, r.respond({ contentType: "video/mp4", body: "x" }))
+    : r.url().startsWith("https://www.tiktok.com/") ? r.respond({ contentType: "text/html", body: TIKTOK }) : r.continue());
+  await page.goto("https://www.tiktok.com/foryou");
+  await shown(page, ".clip-tiktok-bar-btn");
+  assert.equal(await page.$eval(".clip-tiktok-bar-btn", (n) => n.textContent.trim()), "", "no text under the button");
+  const clip = async () => {
+    await page.evaluate(() => fetch("https://v16.tiktokcdn.com/video/tos/the-ad/?mime_type=video_mp4", { mode: "no-cors" }).catch(() => {}));
+    const before = asked.length;
+    await page.click(".clip-tiktok-bar-btn");
+    await sleep(1500);
+    return asked.slice(before).filter((u) => u.startsWith("/clip"));
+  };
+  let clips = await clip();
+  await page.screenshot({ path: path.join(shots, "tiktok.png") });
+  assert.ok(loaded > 0 && clips.length === 1 && clips[0].includes("/video/7685766760280165640") && !clips[0].includes("the-ad"), `the video on screen: ${clips}`);
+  // a card that does not say which video it is: no clip rather than another video
+  await page.evaluate(() => scrollTo(0, 680));
+  await sleep(1000);
+  clips = await clip();
+  assert.ok(clips.every((u) => !/the-ad|\/video\//.test(u)), `no other video: ${clips}`);
+  await page.close();
+  console.log("ok: TikTok");
 }
 
 async function openSite(browser) {
@@ -358,7 +431,9 @@ try {
   if (!IS_STORE) {
     await testSlowClip(browser, 68000, false);
     await testYouTubePanel(browser);
+    await testYouTubeLive(browser);
   }
+  await testTikTok(browser);
 
   // off/on on the extensions page
   await turnOff(page);

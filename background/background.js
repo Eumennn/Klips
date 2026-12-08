@@ -298,7 +298,10 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   // Substitute sniffed stream URL for blob: or missing stream on TikTok or Instagram DM (never when IG shortcode exists or for MP3)
   const hasIgShortcode = platform === "instagram" && /\/(?:reel|reels|p|tv)\/[A-Za-z0-9_-]{9,15}/.test(cleanUrl);
   let effectiveDomSrc = isMp3 || platform === "x" || hasIgShortcode ? null : domSrc;
-  if (!isMp3 && platform !== "x" && !hasIgShortcode && (!effectiveDomSrc || effectiveDomSrc.startsWith("blob:")) && tabId && tabMediaStreams.has(tabId)) {
+  // TikTok's feed loads the next videos and their ads ahead, so the last stream of the tab is often
+  // not the one being watched: only messages and stories, where one video is open, may use it.
+  const maySniff = !isMp3 && platform !== "x" && !hasIgShortcode && (platform !== "tiktok" || /\/(messages|story|stories)\b/.test(cleanUrl.split("?")[0]));
+  if (maySniff && (!effectiveDomSrc || effectiveDomSrc.startsWith("blob:")) && tabId && tabMediaStreams.has(tabId)) {
     const streamRec = tabMediaStreams.get(tabId);
     if (streamRec?.platform === platform && Date.now() - streamRec.timestamp < 30000) {
       effectiveDomSrc = streamRec.videoUrl;
@@ -450,7 +453,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   }
 
   // 3. Tab-specific sniffed stream (valid up to 30 seconds)
-  if (platform !== "x" && tabId && tabMediaStreams.has(tabId)) {
+  if (maySniff && tabId && tabMediaStreams.has(tabId)) {
     const rec = tabMediaStreams.get(tabId);
     if (rec.platform === platform && Date.now() - rec.timestamp < 30000) {
       tabMediaStreams.delete(tabId);
