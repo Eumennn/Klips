@@ -48,7 +48,7 @@ if [ "${1:-}" = "--uninstall" ]; then
   [ -L "$HOME/Desktop/KLIPS" ] && rm -f "$HOME/Desktop/KLIPS"
   rm -rf "$APP_DIR" "$HOME/Library/Application Support/KLIPS"
   ok "KLIPS removed. Also click Remove on the KLIPS card in your browser's extensions page."
-  [ -z "${CI:-}" ] && open "https://eumennn.github.io/Klips/?uninstalled=1" 2>/dev/null || true
+  [ -z "${CI:-}" ] && (open "https://eumennn.github.io/Klips/?uninstalled=1" >/dev/null 2>&1 &) || true
   exit 0
 fi
 
@@ -206,14 +206,14 @@ if [ -n "$USE_GECKO" ]; then
     rm -f "$XPI_FILE.part"; XPI_FILE=""
   fi
   if [ -z "${CI:-}" ]; then
-    if [ -n "$XPI_FILE" ]; then open -a "$GECKO" "$XPI_FILE" 2>/dev/null || true
-    else open -a "$GECKO" "$XPI_URL" 2>/dev/null || true; fi
+    if [ -n "$XPI_FILE" ]; then (open -a "$GECKO" "$XPI_FILE" >/dev/null 2>&1 &)
+    else (open -a "$GECKO" "$XPI_URL" >/dev/null 2>&1 &); fi
   fi
   printf "\n%s✓ KLIPS is installed.%s Last step — add the extension:\n\n" "$green$bold" "$reset"
   printf "  %s just opened the KLIPS add-on — click %sAdd%s when it asks.\n" "$GECKO" "$bold" "$reset"
   if [ -n "$XPI_FILE" ]; then
     printf "  Nothing happened? Drag this file onto a %s window:\n     %s%s%s\n\n" "$GECKO" "$pink" "$XPI_FILE" "$reset"
-    [ -z "${CI:-}" ] && open -R "$XPI_FILE" 2>/dev/null || true
+    [ -z "${CI:-}" ] && (open -R "$XPI_FILE" >/dev/null 2>&1 &) || true
   else
     printf "  Nothing happened? Download this file, then drag it onto a %s window:\n     %s%s%s\n\n" "$GECKO" "$pink" "$XPI_URL" "$reset"
   fi
@@ -251,7 +251,7 @@ if [ -n "$USE_STORE" ] && [ -n "$STORE_HAS" ]; then
   exit 0
 fi
 if [ -n "$USE_STORE" ]; then
-  [ -z "${CI:-}" ] && open -a "$BROWSER" "$STORE_URL" 2>/dev/null || true
+  [ -z "${CI:-}" ] && (open -a "$BROWSER" "$STORE_URL" >/dev/null 2>&1 &) || true   # never wait for the browser
   printf "\n%s✓ KLIPS is installed.%s Last step — add the extension:\n\n" "$green$bold" "$reset"
   printf "  %s just opened KLIPS in the Chrome Web Store — click %sAdd to Chrome%s" "$BROWSER" "$bold" "$reset"
   if [ "$BROWSER" = "Microsoft Edge" ]; then printf " (Edge: first %sAllow extensions from other stores%s, then %sGet%s)" "$bold" "$reset" "$bold" "$reset"; fi
@@ -261,7 +261,7 @@ if [ -n "$USE_STORE" ]; then
   exit 0
 fi
 
-[ -n "$BROWSER" ] && [ -z "${CI:-}" ] && open -a "$BROWSER" "$EXT_URL" 2>/dev/null || true
+[ -n "$BROWSER" ] && [ -z "${CI:-}" ] && (open -a "$BROWSER" "$EXT_URL" >/dev/null 2>&1 &) || true
 
 printf "\n%s✓ KLIPS is installed.%s Last step — add the extension:\n\n" "$green$bold" "$reset"
 printf "  1. In %s, open %s%s%s\n" "${BROWSER:-Chrome, Brave or Edge}" "$bold" "$EXT_URL" "$reset"
