@@ -314,6 +314,13 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .upd-x:hover { color: var(--ink); }
 .upd-btn:focus-visible, .upd-x:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+.setup-banner { align-items: flex-start; }
+.setup-banner.ok { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.4); }
+.setup-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.setup-actions[hidden] { display: none; }
+.setup-link { border: 0; background: none; padding: 0; cursor: pointer; font: 500 11.5px var(--text); color: rgba(245, 245, 247, 0.72); text-decoration: underline; }
+.setup-link:hover { color: var(--ink); }
+.setup-link:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
 
 /* On/off switch in the header (KLIPS off = no buttons on any site) */
 .power-switch { margin-left: auto; margin-right: 8px; display: inline-flex; align-items: center; cursor: pointer; }

@@ -214,6 +214,43 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   await checkCompanionStatus();
 
+  // The store copy can be added before the desktop app. A browser can't open Terminal or run a
+  // program, so: the command goes to the clipboard, the card says where to paste it, and it turns
+  // green by itself as soon as the app answers.
+  (async () => {
+    if (!KLIPS_HELPER.isStore) return;
+    const up = async () => { try { return !!(await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" })); } catch (_) { return false; } };
+    if (await up()) return;
+    const card = document.getElementById("setup-banner");
+    const sub = document.getElementById("setup-sub");
+    const copy = document.getElementById("setup-copy");
+    card.hidden = false;
+    copy.addEventListener("click", async () => {
+      const cmd = IS_MAC
+        ? "curl -fsSL https://eumennn.github.io/Klips/install.sh | bash"
+        : 'powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"';
+      try { await navigator.clipboard.writeText(cmd); } catch (_) {
+        sub.textContent = cmd;   // couldn't copy: show it, so it can be selected by hand
+        sub.style.userSelect = "all";
+        return;
+      }
+      copy.textContent = T("updCopied");
+      sub.textContent = T(IS_MAC ? "setStepsMac" : "setStepsWin");
+    });
+    document.getElementById("setup-other").addEventListener("click", () => {
+      chrome.tabs.create({ url: "https://eumennn.github.io/Klips/?ref=ext#pricing" });
+    });
+    const timer = setInterval(async () => {
+      if (!(await up())) return;
+      clearInterval(timer);
+      card.classList.add("ok");
+      document.getElementById("setup-title").textContent = T("setReady");
+      sub.textContent = T("setReadySub");
+      document.querySelector(".setup-actions").hidden = true;
+      checkCompanionStatus();
+    }, 2000);
+  })();
+
   // Tab auto-detect
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
