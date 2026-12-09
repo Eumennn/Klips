@@ -20,7 +20,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.63"
+APP_VERSION = "2.1.64"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
@@ -38,6 +38,8 @@ LAUNCH_AGENT_DIR = os.path.expanduser("~/Library/LaunchAgents")
 LAUNCH_AGENT_PLIST = os.path.join(LAUNCH_AGENT_DIR, LAUNCH_AGENT_LABEL + ".plist")
 HELPER_PORT = 48123
 FIREFOX_XPI_URL = "https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Firefox.xpi"
+# The Chrome Web Store copy: one click to add, updates itself, no YouTube (the store doesn't allow it)
+STORE_URL = "https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid"
 
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
 _SUBPROCESS_FLAGS = {"creationflags": CREATE_NO_WINDOW} if IS_WINDOWS else {}
@@ -730,6 +732,14 @@ class InstallerAPI:
         copy_to_clipboard(text or "")
         return True
 
+    def open_store(self):
+        try:
+            webbrowser.open(STORE_URL)
+        except Exception:
+            pass
+        copy_to_clipboard(STORE_URL)
+        return {"url": STORE_URL}
+
     def open_extensions(self):
         url, name = open_chromium_extensions()
         copy_to_clipboard(url)
@@ -798,7 +808,7 @@ class InstallerAPI:
 
     def open_try_video(self):
         try:
-            webbrowser.open("https://www.youtube.com/shorts")
+            webbrowser.open("https://www.tiktok.com/")   # works with the store copy too, unlike YouTube
         except Exception:
             pass
         return True
@@ -1216,6 +1226,9 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   .live.ok { background: var(--mint-bg); border-color: rgba(54,211,153,.35); color: var(--mint); }
   .spin.dark { border-color: rgba(232,184,216,.25); border-top-color: var(--rose); flex-shrink: 0; }
   .gstep.done { opacity: .55; }
+  .full-way { margin-top: 10px; }
+  .full-way > summary { cursor: pointer; font-size: 12.5px; color: var(--dim); padding: 6px 2px; }
+  .full-way[open] > summary { margin-bottom: 8px; }
   .gstep.done .gnum { background: var(--mint-bg); color: var(--mint); }
   .kbd { font: 600 11px ui-monospace, Consolas, monospace; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.08); border: 1px solid var(--border-strong); color: var(--text); }
 
@@ -1390,7 +1403,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
       <div class="page hidden" id="step-5">
         <div class="done-head">
           <div class="done-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
-          <div><h1 style="margin:0;">KLIPS is installed</h1><div class="gdesc">Last step: add the browser extension — about 20 seconds.</div></div>
+          <div><h1 style="margin:0;">KLIPS is installed</h1><div class="gdesc">Last step: add the browser extension — about 10 seconds.</div></div>
           <span class="pill" id="health-pill"><span class="pdot"></span><span id="health-text">Service running</span></span>
         </div>
         <div class="live" id="ext-live" role="status" aria-live="polite">
@@ -1398,6 +1411,17 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
           <span id="ext-live-text">Waiting for the extension… this turns green as soon as it’s added.</span>
           <button class="btn primary sm hidden" id="try-btn">Try it on a video</button>
         </div>
+        <div class="card gstep" id="store-step">
+          <span class="gnum">1</span>
+          <div class="gbody">
+            <div class="gtitle">Add KLIPS from the Chrome Web Store</div>
+            <div class="gdesc">Chrome, Edge, Brave, Vivaldi or Arc: click <b>Add to Chrome</b> there (in Edge, first <b>Allow extensions from other stores</b>). It updates itself. It doesn’t work on YouTube.</div>
+            <div class="gactions"><button class="btn primary sm" id="store-btn">Open Chrome Web Store</button></div>
+            <div class="hint" id="store-hint"></div>
+          </div>
+        </div>
+        <details class="full-way" id="full-way">
+        <summary>Want YouTube too, or using Opera? Add the full version in Developer mode</summary>
         <div class="guide" id="ext-guide">
           <div class="card gstep" data-gstep="1">
             <span class="gnum">1</span>
@@ -1430,6 +1454,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
             </div>
           </div>
         </div>
+        </details>
         <div class="card gstep" style="margin-top:10px;">
           <span class="gnum">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
@@ -1507,11 +1532,13 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
     if (info.alreadyInstalled) {
       $("uninstall-link").classList.remove("hidden");
       $("welcome-title").textContent = "Update KLIPS";
+      $("full-way").open = true;   // an earlier install most likely loaded the folder: it only needs Reload
       const n = $("update-notice");
       n.textContent = "KLIPS " + (info.installedVersion ? "v" + info.installedVersion + " " : "") +
         "is already installed in " + info.installedDir + ". Continuing will update it to v" + info.version + " and keep your settings.";
       n.classList.remove("hidden");
     } else if (info.legacyInstall) {
+      $("full-way").open = true;
       $("reload-hint").innerHTML = "Had the old <b>CLIP</b> extension? Click <b>Remove</b> on its card first — its folder was replaced — then load this folder.";
       const n = $("update-notice");
       n.textContent = "An older version of this app (named CLIP) was found. Installing KLIPS v" + info.version + " replaces it automatically.";
@@ -1557,6 +1584,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   /* ---------- step 3: switches ---------- */
   document.querySelectorAll(".opt").forEach((row) => {
     const sw = $(row.dataset.switch);
+    if (!sw) return;   // the language row has a menu, not a switch (a throw here left Continue dead)
     const toggle = () => sw.setAttribute("aria-checked", String(sw.getAttribute("aria-checked") !== "true"));
     row.addEventListener("click", (e) => { if (e.target !== sw) toggle(); });
     sw.addEventListener("click", (e) => { e.stopPropagation(); toggle(); });
@@ -1677,6 +1705,10 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
       ? "Opened " + res.browser + " — click “Add” when it asks to install KLIPS."
       : "Firefox not found automatically — open Firefox and paste the link (copied): " + res.url;
   };
+  $("store-btn").onclick = async () => {
+    const res = await api().open_store();
+    $("store-hint").textContent = "Didn’t open? Paste the link (copied) into your browser: " + res.url;
+  };
   $("open-ext-btn").onclick = async () => {
     const res = await api().open_extensions();
     $("ext-hint").textContent = res.browser
@@ -1709,7 +1741,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
         $("ext-live-spin").classList.add("hidden");
         $("ext-live-text").textContent = "✓ Extension connected — you’re all set! Click KLIPS next to any video.";
         $("try-btn").classList.remove("hidden");
-        document.querySelectorAll("#ext-guide .gstep").forEach((g) => g.classList.add("done"));
+        document.querySelectorAll("#ext-guide .gstep, #store-step").forEach((g) => g.classList.add("done"));
       } else if (ticks === 200) {
         $("ext-live-text").textContent = "Still waiting… after adding the extension, refresh any open video tab.";
       }
