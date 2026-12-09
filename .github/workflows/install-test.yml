@@ -71,10 +71,12 @@ jobs:
         run: |
           bash -n docs/install.sh
           ls -d "/Applications/Google Chrome.app"
-          out="$(CI= bash docs/install.sh 2>&1)"; printf '%s\n' "$out"
-          printf '%s' "$out" | grep -q "Chrome Web Store" || { echo "::error::the store was not opened"; exit 1; }
+          # to a file, traced and with a time limit: a run that waits forever shows where it waits
+          run() { perl -e 'alarm 240; exec @ARGV' env CI= "$@" bash -x docs/install.sh > out.txt 2>&1 < /dev/null || echo "::warning::install.sh exited with $?"; cat out.txt; }
+          run
+          grep -q "Chrome Web Store" out.txt || { echo "::error::the store was not opened"; exit 1; }
           grep -q '"extension": "store"' "$HOME/Library/Application Support/KLIPS/install.json"
-          out="$(CI= KLIPS_FULL=1 bash docs/install.sh 2>&1)"; printf '%s\n' "$out"
-          printf '%s' "$out" | grep -q "Developer mode" || { echo "::error::KLIPS_FULL=1 did not give the folder"; exit 1; }
+          run KLIPS_FULL=1
+          grep -q "Developer mode" out.txt || { echo "::error::KLIPS_FULL=1 did not give the folder"; exit 1; }
           grep -q '"extension": "folder"' "$HOME/Library/Application Support/KLIPS/install.json"
           bash docs/install.sh --uninstall
