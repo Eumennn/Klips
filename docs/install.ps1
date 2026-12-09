@@ -5,6 +5,8 @@
 # Downloads the KLIPS desktop service + browser extension, installs them into
 # %LOCALAPPDATA%\KLIPS (same place as the setup wizard), starts the service at sign-in and
 # opens your browser's extensions page. No wizard, no SmartScreen screen.
+# Chrome, Edge, Brave, Vivaldi and Arc get the Chrome Web Store copy (no YouTube); with YouTube:
+#   powershell -c "$env:KLIPS_FULL = 1; irm https://eumennn.github.io/Klips/install.ps1 | iex"
 # Uninstall:
 #   powershell -c "$env:KLIPS_UNINSTALL = 1; irm https://eumennn.github.io/Klips/install.ps1 | iex"
 # (or run "Uninstall KLIPS.cmd" in the install folder)
@@ -98,6 +100,9 @@
   Step "Installing to $AppDir"
   # Already installed? Then the browser already has the extension loaded from this folder: it only needs Reload.
   $wasInstalled = Test-Path (Join-Path $ExtDir "manifest.json")
+  # how the browser got the extension last time: "store" (Chrome Web Store) or "folder" (Developer mode)
+  $prevExt = $null
+  try { $prevExt = (Get-Content (Join-Path $StateDir "install.json") -Raw | ConvertFrom-Json).extension } catch {}
   Stop-Klips
 
   # Clean up whatever earlier installs left behind, so only this copy starts and shows up in Settings > Apps:
@@ -315,6 +320,25 @@
     }
   }
 
+  # The Chrome Web Store copy: one click to add and it updates itself, but it has no YouTube (the
+  # store doesn't allow that). The folder with YouTube stays for whoever already uses it, for
+  # KLIPS_FULL=1, and for Opera, which can't add store extensions without an extra add-on.
+  $StoreId = "fdednbmgodbelkbeapeboibkodpmpmid"
+  $StoreUrl = "https://chromewebstore.google.com/detail/$StoreId"
+  $full = [bool]$env:KLIPS_FULL
+  Remove-Item Env:\KLIPS_FULL -ErrorAction SilentlyContinue
+  $storeHas = $false
+  foreach ($d in "Google\Chrome", "Microsoft\Edge", "BraveSoftware\Brave-Browser", "Vivaldi") {
+    if (Test-Path (Join-Path $env:LOCALAPPDATA "$d\User Data\*\Extensions\$StoreId")) { $storeHas = $true }
+  }
+  if (Test-Path (Join-Path $env:LOCALAPPDATA "Packages\TheBrowserCompany.Arc_*\LocalCache\Local\Arc\User Data\*\Extensions\$StoreId")) { $storeHas = $true }
+  $useStore = ($gecko -notcontains $name) -and -not $full -and ($storeHas -or (@("chrome", "msedge", "brave", "vivaldi", "arc") -contains $name -and ($prevExt -eq "store" -or -not $wasInstalled)))
+  if ($gecko -notcontains $name) {
+    try {
+      $state = Join-Path $StateDir "install.json"
+      @{ installDir = $AppDir; version = $version; via = "install.ps1"; extension = $(if ($useStore) { "store" } else { "folder" }) } | ConvertTo-Json | Set-Content $state -Encoding UTF8
+    } catch {}
+  }
   Write-Host ""
   if ($gecko -contains $name) {
     # A local .xpi gets Firefox's normal Add prompt; the GitHub URL can be rejected as "corrupt".
@@ -325,6 +349,18 @@
     Write-Host "  Your browser just opened the KLIPS add-on - click " -NoNewline; Write-Host "Add" -ForegroundColor White -NoNewline; Write-Host " when it asks."
     if ($XpiFile) { Write-Host "  Nothing happened? Drag this file onto the browser window: $XpiFile" -ForegroundColor DarkGray }
     else { Write-Host "  Nothing happened? Download $XpiUrl and drag it onto the browser window." -ForegroundColor DarkGray }
+  } elseif ($useStore -and $storeHas) {
+    Write-Host "KLIPS is $(if ($wasInstalled) { 'updated' } else { 'installed' })." -ForegroundColor Green -NoNewline; Write-Host " Your KLIPS extension from the Chrome Web Store updates itself."
+    Write-Host "  Refresh the tabs you use KLIPS on (F5)." -ForegroundColor DarkGray
+  } elseif ($useStore) {
+    $label = try { (Get-Item $browserExe).VersionInfo.ProductName } catch { $null }
+    if (-not $label) { $label = $name }
+    Step "Opening KLIPS in the Chrome Web Store in $label, your default browser"
+    try { Start-Process $browserExe $StoreUrl } catch { Write-Host "  It did not open by itself: $($_.Exception.Message)" -ForegroundColor DarkGray }
+    Write-Host "KLIPS is installed." -ForegroundColor Green -NoNewline; Write-Host " Last step - add the extension:"
+    Write-Host "  Click " -NoNewline; Write-Host "Add to Chrome" -ForegroundColor White -NoNewline; Write-Host $(if ($name -eq "msedge") { " (Edge: first Allow extensions from other stores, then Get)." } else { "." })
+    Write-Host "  Nothing opened? $StoreUrl" -ForegroundColor DarkGray
+    Write-Host "  This version doesn't work on YouTube. With YouTube: https://eumennn.github.io/Klips/#faq-youtube" -ForegroundColor DarkGray
   } else {
     $url = "chrome://extensions"
     $opened = $false

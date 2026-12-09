@@ -1,12 +1,14 @@
 name: Extensions page test
 
-# The one-line installer opens the browser's extensions page (docs/install.ps1). Publishes nothing.
+# The one-line installer opens the Chrome Web Store, or the browser's extensions page for the full
+# version (docs/install.ps1, docs/install.sh). Publishes nothing.
 
 on:
   workflow_dispatch:
   push:
     paths:
       - docs/install.ps1
+      - docs/install.sh
       - installer.py
       - tools/test_open_extensions.ps1
       - .github/workflows/install-test.yml
@@ -32,4 +34,37 @@ jobs:
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: shots
-          path: shots
+          path: shots      # The real install from the latest release, on a clean machine: Chrome gets the store page, and
+      # KLIPS_FULL=1 the folder with YouTube. (Actions sets CI, which makes the script stop early.)
+      - name: The install command sends Chrome to the Chrome Web Store
+        shell: powershell
+        run: |
+          $env:CI = $null
+          $out = Get-Content docs/install.ps1 -Raw -Encoding UTF8 | Invoke-Expression 6>&1 | Out-String
+          $out
+          if ($out -notmatch "Chrome Web Store" -or $out -match "Developer mode") { "::error::the store was not opened"; exit 1 }
+          if ((Get-Content "$env:APPDATA\KLIPS\install.json" -Raw | ConvertFrom-Json).extension -ne "store") { "::error::install.json does not say store"; exit 1 }
+          $env:KLIPS_FULL = "1"
+          $out = Get-Content docs/install.ps1 -Raw -Encoding UTF8 | Invoke-Expression 6>&1 | Out-String
+          $out
+          if ($out -notmatch "Developer mode") { "::error::KLIPS_FULL=1 did not give the folder"; exit 1 }
+          if ((Get-Content "$env:APPDATA\KLIPS\install.json" -Raw | ConvertFrom-Json).extension -ne "folder") { "::error::install.json does not say folder"; exit 1 }
+          $env:KLIPS_UNINSTALL = "1"; Get-Content docs/install.ps1 -Raw -Encoding UTF8 | Invoke-Expression
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: The install command sends Chrome to the Chrome Web Store
+        run: |
+          bash -n docs/install.sh
+          ls -d "/Applications/Google Chrome.app"
+          out="$(CI= bash docs/install.sh 2>&1)"; printf '%s\n' "$out"
+          printf '%s' "$out" | grep -q "Chrome Web Store" || { echo "::error::the store was not opened"; exit 1; }
+          grep -q '"extension": "store"' "$HOME/Library/Application Support/KLIPS/install.json"
+          out="$(CI= KLIPS_FULL=1 bash docs/install.sh 2>&1)"; printf '%s\n' "$out"
+          printf '%s' "$out" | grep -q "Developer mode" || { echo "::error::KLIPS_FULL=1 did not give the folder"; exit 1; }
+          grep -q '"extension": "folder"' "$HOME/Library/Application Support/KLIPS/install.json"
+          bash docs/install.sh --uninstall

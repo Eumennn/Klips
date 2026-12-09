@@ -7,6 +7,8 @@
 # your browser's extensions page. Nothing to unzip, no Gatekeeper prompts
 # (files fetched with curl are not quarantined). Uninstall:
 #   curl -fsSL https://eumennn.github.io/Klips/install.sh | bash -s -- --uninstall
+# Chrome, Edge, Brave, Vivaldi and Arc get the Chrome Web Store copy (no YouTube); with YouTube:
+#   curl -fsSL https://eumennn.github.io/Klips/install.sh | KLIPS_FULL=1 bash
 set -euo pipefail
 
 REPO="Eumennn/Klips"
@@ -111,6 +113,10 @@ case "$LANG_CHOICE" in
   *) LANG_CHOICE="${PREV_LANG:-en}" ;;
 esac
 
+# Already installed, and how the browser got the extension then: "store" or "folder" (Developer mode)
+WAS_INSTALLED=""; [ -f "$APP_DIR/extension/manifest.json" ] && WAS_INSTALLED=1
+PREV_EXT="$(grep -Eo '"extension": *"[a-z]+"' "$HOME/Library/Application Support/KLIPS/install.json" 2>/dev/null | grep -Eo '(store|folder)' || true)"
+
 step "Stopping any running KLIPS / CLIP service…"
 stop_service; remove_legacy
 
@@ -212,6 +218,45 @@ if [ -n "$USE_GECKO" ]; then
     printf "  Nothing happened? Download this file, then drag it onto a %s window:\n     %s%s%s\n\n" "$GECKO" "$pink" "$XPI_URL" "$reset"
   fi
   if [ -n "$BROWSER" ]; then printf "%sIn %s instead: extensions page → Developer mode → Load unpacked → %s%s\n" "$dim" "$BROWSER" "$EXT_DIR" "$reset"; fi
+  printf "%sUninstall any time:%s open \"%s/Uninstall KLIPS.command\"\n\n" "$dim" "$reset" "$APP_DIR"
+  exit 0
+fi
+
+# The Chrome Web Store copy: one click to add and it updates itself, but it has no YouTube (the
+# store doesn't allow that). The folder with YouTube stays for whoever already uses it, for
+# KLIPS_FULL=1, and for Opera, which can't add store extensions without an extra add-on.
+STORE_ID="fdednbmgodbelkbeapeboibkodpmpmid"
+STORE_URL="https://chromewebstore.google.com/detail/$STORE_ID"
+SUPPORT="$HOME/Library/Application Support"
+STORE_HAS=""
+for d in "Google/Chrome" "Microsoft Edge" "BraveSoftware/Brave-Browser" "Vivaldi" "Arc/User Data"; do
+  if compgen -G "$SUPPORT/$d/*/Extensions/$STORE_ID" >/dev/null; then STORE_HAS=1; fi
+done
+USE_STORE=""
+if [ -z "${KLIPS_FULL:-}" ]; then
+  if [ -n "$STORE_HAS" ]; then USE_STORE=1
+  else
+    case "$BROWSER" in
+      "Google Chrome"|"Brave Browser"|"Microsoft Edge"|"Arc"|"Vivaldi")
+        if [ -z "$WAS_INSTALLED" ] || [ "$PREV_EXT" = "store" ]; then USE_STORE=1; fi ;;
+    esac
+  fi
+fi
+printf '{"installDir": "%s", "version": "latest", "via": "install.sh", "extension": "%s"}\n' "$APP_DIR" "$([ -n "$USE_STORE" ] && echo store || echo folder)" > "$SUPPORT/KLIPS/install.json"
+
+if [ -n "$USE_STORE" ] && [ -n "$STORE_HAS" ]; then
+  printf "\n%s✓ KLIPS is %s.%s Your KLIPS extension from the Chrome Web Store updates itself.\n" "$green$bold" "$([ -n "$WAS_INSTALLED" ] && echo updated || echo installed)" "$reset"
+  printf "  %sRefresh the tabs you use KLIPS on (⌘R).%s\n" "$dim" "$reset"
+  printf "%sUninstall any time:%s open \"%s/Uninstall KLIPS.command\"\n\n" "$dim" "$reset" "$APP_DIR"
+  exit 0
+fi
+if [ -n "$USE_STORE" ]; then
+  [ -z "${CI:-}" ] && open -a "$BROWSER" "$STORE_URL" 2>/dev/null || true
+  printf "\n%s✓ KLIPS is installed.%s Last step — add the extension:\n\n" "$green$bold" "$reset"
+  printf "  %s just opened KLIPS in the Chrome Web Store — click %sAdd to Chrome%s" "$BROWSER" "$bold" "$reset"
+  if [ "$BROWSER" = "Microsoft Edge" ]; then printf " (Edge: first %sAllow extensions from other stores%s, then %sGet%s)" "$bold" "$reset" "$bold" "$reset"; fi
+  printf ".\n  %sNothing opened? %s%s\n" "$dim" "$STORE_URL" "$reset"
+  printf "  %sThis version doesn't work on YouTube. With YouTube: https://eumennn.github.io/Klips/#faq-youtube%s\n\n" "$dim" "$reset"
   printf "%sUninstall any time:%s open \"%s/Uninstall KLIPS.command\"\n\n" "$dim" "$reset" "$APP_DIR"
   exit 0
 fi
