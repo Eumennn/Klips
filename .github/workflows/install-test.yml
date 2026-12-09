@@ -17,6 +17,16 @@ permissions:
   contents: read
 
 jobs:
+  # seconds, even while the Mac machines are busy
+  syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: install.sh parses
+        run: bash -n docs/install.sh
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 20
