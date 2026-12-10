@@ -65,7 +65,8 @@
   const ACTIVE_HINT = () => T("activeHint");
 
   // System Companion State (Defaults to true at top level)
-  let isCompanionActive = true;
+  let isCompanionActive = true;   // false = the app runs but is paused from its tray icon
+  let helperMissing = false;      // true = the app doesn't answer at all (not installed / not running): lite mode
 
   /**
    * Page-world bridge: React fiber data (video IDs, shortcodes) is only visible in the page's
@@ -3473,7 +3474,42 @@
     return null;
   }
 
+  /** Lite mode, no desktop app: the video's link goes on the clipboard right away (still inside
+   *  the click, so the browser allows it) and the file waits in the extension. Ctrl+V in a web
+   *  chat pastes the file in place of that link (drop-bridge.js); anywhere else, the link. */
+  async function liteCapture(targetWrapper, videoEl, exactUrl) {
+    if (targetWrapper.getAttribute("data-loading") === "true") return;
+    const isCdn = (u) => /cdninstagram\.com|fbcdn\.net|licdn\.com|tiktokcdn|twimg\.com/i.test(u || "");
+    const link = exactUrl && /^https?:/i.test(exactUrl) && !isCdn(exactUrl) ? exactUrl : location.href;
+    let domSrc = videoEl ? (videoEl.currentSrc || videoEl.src || null) : null;
+    if (!domSrc && isCdn(exactUrl)) domSrc = exactUrl;
+    let copied = false;
+    try { await navigator.clipboard.writeText(link); copied = true; } catch (_) {}
+    targetWrapper.setAttribute("data-loading", "true");
+    showDynamicIslandMessage(T("litePreparing"), { info: true, icon: ICONS.spinner });
+    let res = null;
+    try { res = await chrome.runtime.sendMessage({ action: "LITE_CLIP", url: link, domSrc, marker: link }); }
+    catch (_) { res = { success: false, error: "reload" }; }
+    targetWrapper.removeAttribute("data-loading");
+    resetButtonState(targetWrapper);
+    if (res && res.success && copied) {
+      showDynamicIslandMessage(T("liteReady", { key: PASTE_KEY }), { info: true, icon: ICONS.check });
+    } else if (res && res.error === "reload") {
+      showDynamicIslandMessage(T("extUpdated"));
+    } else {
+      showDynamicIslandMessage(T(res && res.error === "too-big" ? "liteTooBig" : "liteNeedsApp"));
+    }
+  }
+
   async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null, maxHeight = null) {
+    if (helperMissing && !targetWrapper.getAttribute("data-loading")) {
+      // No desktop app: a plain video can still go into web chats (lite mode). MP3, trimmed
+      // ranges and live streams need the app.
+      const plain = String(mediaFormat).toLowerCase() !== "mp3" && !liveSeconds && (startTime === undefined || startTime === null);
+      if (plain) return liteCapture(targetWrapper, videoEl, exactUrl);
+      showDynamicIslandMessage(T("liteNeedsApp"));
+      return;
+    }
     if (!isCompanionActive) {
       showDynamicIslandMessage(IS_MAC
         ? T("pausedMac")
@@ -4608,6 +4644,7 @@
     if (document.hidden) return;
     try {
       const data = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" });
+      helperMissing = !data;
       if (data) {
         const active = data.active !== false;
         if (isCompanionActive !== active) {

@@ -282,10 +282,14 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
   );
 }
 
+// Lite mode (no desktop app): the one clip waiting to be pasted into a web chat
+const LITE_KEY = "https://klips.invalid/pending.mp4";
+const LITE_MAX = 40 * 1024 * 1024;   // base64 must stay well below Chrome's 64 MB message limit
+
 /**
  * Universal Video & Audio Resolution
  */
-async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null, jobId = null, liveSeconds = null, maxHeight = null) {
+async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null, jobId = null, liveSeconds = null, maxHeight = null, lite = false) {
   const cleanUrl = (url || "").trim();
   const platform = detectPlatform(cleanUrl);
   const isMp3 = (String(format).toLowerCase() === "mp3");
@@ -344,7 +348,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   let helperOnline = false;
   let helperError = null;
   try {
-    const health = await getHelperHealth().catch((e) => { if (e && e.name === "TimeoutError") return getHelperHealth(15000); throw e; });   // off fails at once; no answer yet = a busy computer
+    const health = lite ? null : await getHelperHealth().catch((e) => { if (e && e.name === "TimeoutError") return getHelperHealth(15000); throw e; });   // off fails at once; no answer yet = a busy computer
     if (health) {
       helperOnline = true;
       console.log(`⚡ [KLIPS] Using local KLIPS Helper service on port 48123 (Range: ${startTime}-${endTime}, Format: ${format})...`);
@@ -406,12 +410,13 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       : null;
   }
 
-  if (IS_MAC || isMp3) {
+  if ((IS_MAC && !lite) || isMp3) {
     return { success: false, error: T(HELPER_OFFLINE) };
   }
 
   // Helper: If local companion is running, ensure resolved video stream is copied to OS clipboard
   async function ensureClipboardCopied(result) {
+    if (lite) return result;   // no desktop app: the caller keeps the file in the browser (LITE_CLIP)
     if (!result || !result.success || result.clipboardCopied) return result;
     if (!result.videoUrl) return result;
 
@@ -854,6 +859,51 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           binary += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
         }
         sendResponse({ success: true, base64: btoa(binary), size: buf.length });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  // Without the desktop app a browser can't put a video on the clipboard. Lite mode: the page
+  // puts the video's link there, and the file waits here. Pasting that exact link into a web chat
+  // (drop-bridge.js) pastes the file instead. Only plain MP4 files: streams in pieces need the app.
+  if (message.action === "LITE_CLIP") {
+    const tabId = sender.tab ? sender.tab.id : null;
+    (async () => {
+      try {
+        const r = await resolveVideo(message.url, tabId, message.domSrc, null, null, null, "mp4", null, null, null, null, true);
+        const src = r && r.success && r.videoUrl;
+        if (!src || !/^https:/i.test(src) || /\.(m3u8|mpd|m4s)(\?|$)/i.test(src)) throw new Error("no-plain-file");
+        const res = await fetch(src, { credentials: "include" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        if (blob.size < 20000 || /^(text|application\/json)/i.test(blob.type)) throw new Error("no-plain-file");
+        if (blob.size > LITE_MAX) throw new Error("too-big");
+        const cache = await caches.open("klips-lite");
+        await cache.put(LITE_KEY, new Response(blob, { headers: { "Content-Type": "video/mp4" } }));
+        const name = `KLIPS_${r.platform || "video"}_${Date.now()}.mp4`;
+        await chrome.storage.local.set({ klipsPending: { marker: String(message.marker || ""), name, size: blob.size, at: Date.now() } });
+        sendResponse({ success: true, size: blob.size });
+      } catch (err) {
+        console.warn("[KLIPS] lite clip failed:", err && err.message);
+        sendResponse({ success: false, error: err && err.message === "too-big" ? "too-big" : "no-plain-file" });
+      }
+    })();
+    return true;
+  }
+
+  if (message.action === "GET_LITE_CLIP") {
+    (async () => {
+      try {
+        const { klipsPending } = await chrome.storage.local.get("klipsPending");
+        const res = klipsPending && await (await caches.open("klips-lite")).match(LITE_KEY);
+        if (!res) throw new Error("gone");
+        const buf = new Uint8Array(await res.arrayBuffer());
+        let binary = "";
+        for (let i = 0; i < buf.length; i += 0x8000) binary += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        sendResponse({ success: true, base64: btoa(binary), name: klipsPending.name });
       } catch (err) {
         sendResponse({ success: false, error: err.message });
       }

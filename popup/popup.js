@@ -200,25 +200,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     } catch (_) {}
 
-    if (statusText) statusText.textContent = T("off");
-    document.getElementById("service-status-pill")?.setAttribute(
-      "title", IS_MAC
-        ? T("serviceOffMac")
-        : T("serviceOffWin")
-    );
+    // No app: not "off" any more. Videos still paste into web chats (lite mode, drop-bridge.js).
+    if (statusText) statusText.textContent = T("webMode");
+    document.getElementById("service-status-pill")?.setAttribute("title", T("webModeTip"));
     if (statusDot) {
-      statusDot.className = "status-pulse offline";
-      statusDot.style.background = "#ef4444";
+      statusDot.className = "status-pulse";
+      statusDot.style.background = "#60a5fa";
     }
   }
 
   await checkCompanionStatus();
 
-  // The store copy can be added before the desktop app. A browser can't open Terminal or run a
-  // program, so: the command goes to the clipboard, the card says where to paste it, and it turns
-  // green by itself as soon as the app answers.
+  // Without the app KLIPS works in web chats (lite mode); the app adds desktop apps and every site.
+  // A browser can't open Terminal or run a program, so: the command goes to the clipboard, the card
+  // says where to paste it, and it turns green by itself as soon as the app answers.
   (async () => {
-    if (!KLIPS_HELPER.isStore) return;
     const up = async () => { try { return !!(await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" })); } catch (_) { return false; } };
     if (await up()) return;
     const card = document.getElementById("setup-banner");

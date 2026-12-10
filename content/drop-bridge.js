@@ -204,6 +204,66 @@
     return accepted ? "accepted" : false; // handled, but no visible preview we could detect
   }
 
+  // ---------- lite mode: Ctrl+V of a KLIPS link pastes the video ----------
+  // Without the desktop app, the Klip button puts the video's link on the clipboard and keeps the
+  // file in the extension (background LITE_CLIP). Only a real paste whose text is exactly that link
+  // is taken over; anything else the user copied since pastes as usual.
+  let pending = null;
+  const LITE_TTL = 30 * 60 * 1000;
+  try {
+    chrome.storage.local.get("klipsPending", (r) => { void chrome.runtime.lastError; pending = (r && r.klipsPending) || null; });
+    chrome.storage.onChanged.addListener((ch, area) => {
+      if (area === "local" && ch.klipsPending) pending = ch.klipsPending.newValue || null;
+    });
+  } catch (_) {}
+
+  function fetchLiteClip() {
+    return new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage({ action: "GET_LITE_CLIP" }, (res) => {
+        if (chrome.runtime.lastError || !res || !res.success) return reject(new Error((res && res.error) || "gone"));
+        const bin = atob(res.base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        resolve(new File([bytes], res.name || "KLIPS.mp4", { type: "video/mp4" }));
+      });
+    });
+  }
+
+  window.addEventListener("paste", (e) => {
+    if (!e.isTrusted || !inCharge() || !pending || !pending.marker) return;   // our own paste is untrusted
+    if (Date.now() - pending.at > LITE_TTL) return;
+    const dt = e.clipboardData;
+    if (!dt || Array.from(dt.items || []).some((i) => i.kind === "file")) return;
+    const text = (dt.getData("text/plain") || "").trim();
+    if (text !== pending.marker) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const target = e.target instanceof Element ? e.target : null;
+    const composer = IS_WHATSAPP ? findComposer() : (target && (target.isContentEditable || target.tagName === "TEXTAREA") ? target : findComposer());
+    const fallbackToLink = () => {
+      // the app didn't take the file: give back what a normal paste would have, the link
+      if (composer) { composer.focus(); try { document.execCommand("insertText", false, text); } catch (_) {} }
+    };
+    if (!composer) { toast(T("openChatFirst")); return; }
+    toast(T("litePasting"), 3000);
+    (async () => {
+      let file;
+      try { file = await fetchLiteClip(); }
+      catch (_) { fallbackToLink(); toast(T("liteGone"), 5000); return; }
+      if (IS_WHATSAPP) {
+        if (await deliverWhatsApp(file, composer)) toast(T("dropAdded"), 2500);
+        else { fallbackToLink(); toast(T("liteRefused"), 6000); }
+        return;
+      }
+      // Other chats: one paste. No preview we can see doesn't mean refused (Discord lists
+      // uploads without a <video>), so no second attempt that could add the clip twice.
+      const shown = waitForPreview(2500);
+      pasteFile(composer, file);
+      toast(T((await shown) ? "dropAdded" : "liteMaybe"), 4000);
+    })();
+  }, true);
+
   // ---------- events ----------
   window.addEventListener("dragover", (e) => {
     if (replaying || !inCharge()) return;
