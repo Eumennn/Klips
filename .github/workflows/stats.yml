@@ -1,0 +1,29 @@
+name: Store stats
+
+# Daily: Chrome Web Store users and rating + GitHub stars into docs/stats.json (shown on the site)
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tools/store_stats.mjs
+      - name: Commit if changed
+        run: |
+          git add docs/stats.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Site: store stats"
+          git pull --rebase -q origin main
+          git push -q origin HEAD:main
