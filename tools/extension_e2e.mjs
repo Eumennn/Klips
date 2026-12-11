@@ -387,12 +387,15 @@ async function openSite(browser) {
 }
 const shown = (page, sel, visible = true) => page.waitForFunction((s, v) => !!document.querySelector(s) === v, { timeout: 12000 }, sel, visible);
 const menuButton = (page, sel) => page.click(`${MENU} ${sel}`);
-async function turnOff(page) {
+// The KLIPS menu has no off item any more: the popup's switch turns KLIPS off
+async function turnOff(page, id) {
+  const pop = await page.browser().newPage();
+  await pop.goto(`chrome-extension://${id}/popup/popup.html`);
+  await pop.waitForSelector("#klips-power");
+  await pop.evaluate(() => { const s = document.getElementById("klips-power"); if (s.checked) s.click(); });
+  await sleep(500);
+  await pop.close();
   await page.bringToFront();
-  await page.click(BTN, { button: "right" });
-  await shown(page, MENU);
-  assert.equal(await page.$$eval(MENU, (m) => m.length), 1, "one menu");
-  await menuButton(page, ".clip-qp-off");
   await shown(page, BTN, false);
 }
 
@@ -420,7 +423,9 @@ try {
   await sleep(800);
   await page.click(BTN, { button: "right" });
   await shown(page, MENU);
-  assert.match(await page.$eval(`${MENU} .clip-qp-off`, (b) => b.textContent), /KLIPS ausschalten/);
+  assert.equal(await page.$$eval(MENU, (m) => m.length), 1, "one menu");
+  assert.match(await page.$eval(MENU, (m) => m.textContent), /Clip zuschneiden/);
+  assert.equal(await page.$(`${MENU} .clip-qp-off`), null, "no off item in the menu");
   await page.keyboard.press("Escape");
   await page.mouse.click(900, 650);
   console.log("ok: language menu");
@@ -436,7 +441,7 @@ try {
   await testTikTok(browser);
 
   // off/on on the extensions page
-  await turnOff(page);
+  await turnOff(page, id);
   await sleep(3000);
   assert.equal(await page.$(BTN), null, "stays off");
   await setEnabled(false); await sleep(1000); await setEnabled(true);
@@ -444,13 +449,13 @@ try {
   console.log("ok: off/on on the extensions page");
 
   // the Reload button there
-  await turnOff(page);
+  await turnOff(page, id);
   await admin.evaluate((x) => chrome.developerPrivate.reload(x, { failQuietly: true }), id);
   await shown(page, BTN);
   console.log("ok: Reload on the extensions page");
 
   // a browser restart keeps it off
-  await turnOff(page);
+  await turnOff(page, id);
   await sleep(1000);
   await browser.close();
   browser = await launch();
