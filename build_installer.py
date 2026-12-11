@@ -174,7 +174,7 @@ def build_setup():
         with open(os.path.join(dmg_stage, "Easier: install from Terminal.txt"), "w", encoding="utf-8") as f:
             f.write(
                 "No security prompts — paste this into Terminal (Applications > Utilities > Terminal):\n\n"
-                "curl -fsSL https://eumennn.github.io/Klips/install.sh | bash\n\n"
+                "curl -fsSL https://klips.click/install.sh | bash\n\n"
                 "If you use KLIPS Setup instead and macOS blocks it: right-click KLIPS Setup > Open,\n"
                 "or System Settings > Privacy & Security > Open Anyway.\n"
             )

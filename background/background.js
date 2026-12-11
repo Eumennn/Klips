@@ -53,7 +53,24 @@ async function getHelperHealth(timeout = 2000) {
   const response = await fetch(`${HELPER_URL}/health?ext=${ext}&lang=${lang}`, { signal: AbortSignal.timeout(timeout) });
   const data = response.ok ? await response.json() : null;
   // "CLIP Helper" = service from installs made before the KLIPS rename (≤2.1.6)
-  return data?.service === "KLIPS Helper" || data?.service === "CLIP Helper" ? data : null;
+  if (!(data?.service === "KLIPS Helper" || data?.service === "CLIP Helper")) return null;
+  // An app that answers but won't take our clips (this copy of the extension was loaded from
+  // another folder, so it has no klips-token.json) counts as no app: lite mode instead of
+  // "forbidden" on every press.
+  return (await helperAccepts()) ? data : null;
+}
+
+let helperAuth = { ok: true, at: 0 };
+async function helperAccepts() {
+  if (Date.now() - helperAuth.at < 60000) return helperAuth.ok;
+  let ok = true;   // unreachable or an older app without this check: don't guess "rejected"
+  try {
+    const res = await helperFetch(`${HELPER_URL}/result?job=klipsauthcheck`, { signal: AbortSignal.timeout(2000) });
+    ok = res.status !== 403;
+  } catch (_) {}
+  helperAuth = { ok, at: Date.now() };
+  try { chrome.storage.session.set({ klipsRejected: !ok }); } catch (_) {}
+  return ok;
 }
 
 async function injectIntoExistingTabs() {
@@ -147,7 +164,7 @@ if (chrome.runtime.onStartup) chrome.runtime.onStartup.addListener(() => { brows
 chrome.runtime.onInstalled.addListener(async (details) => {
   installEvent = details || {};
   try {
-    chrome.runtime.setUninstallURL(`https://eumennn.github.io/Klips/?uninstalled=1&v=${chrome.runtime.getManifest().version}`);
+    chrome.runtime.setUninstallURL(`https://klips.click/?uninstalled=1&v=${chrome.runtime.getManifest().version}`);
   } catch (e) {}
   const existing = await chrome.storage.local.get("settings");
   if (!existing.settings) {
@@ -157,7 +174,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   // Tell the desktop service right away that the extension is loaded (setup wizard waits for this)
   getHelperHealth().catch(() => null).then((health) => {
     // from the store you get the extension only: show where its desktop app is
-    if (KLIPS_HELPER.isStore && !health && installEvent.reason === "install") chrome.tabs.create({ url: "https://eumennn.github.io/Klips/?ref=cws#pricing" });
+    if (KLIPS_HELPER.isStore && !health && installEvent.reason === "install") chrome.tabs.create({ url: "https://klips.click/?ref=cws#pricing" });
   });
   scheduleHelperPing();
   console.log("⚡ [KLIPS] Background Service Worker ready. Re-injecting open tabs...");
@@ -758,7 +775,15 @@ function photoUrlOf(text) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === "HELPER_HEALTH") {
-    getHelperHealth().then(sendResponse, () => sendResponse(null));
+    // No answer within the time limit = a busy app (converting a long clip), not a missing one:
+    // pages must not switch to lite mode for that. A refused connection fails at once.
+    getHelperHealth().then(sendResponse, (e) => sendResponse(e && e.name === "TimeoutError" ? { busy: true, active: true } : null));
+    return true;
+  }
+
+  if (message.action === "HELPER_REJECTED") {
+    // the app runs, but not for this copy of the extension (kept in session storage: the worker restarts)
+    chrome.storage.session.get("klipsRejected").then((r) => sendResponse(!!(r && r.klipsRejected)), () => sendResponse(false));
     return true;
   }
 
@@ -876,11 +901,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const r = await resolveVideo(message.url, tabId, message.domSrc, null, null, null, "mp4", null, null, null, null, true);
         const src = r && r.success && r.videoUrl;
         if (!src || !/^https:/i.test(src) || /\.(m3u8|mpd|m4s)(\?|$)/i.test(src)) throw new Error("no-plain-file");
-        const res = await fetch(src, { credentials: "include" });
+        const ctrl = new AbortController();
+        const res = await fetch(src, { credentials: "include", signal: ctrl.signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const blob = await res.blob();
-        if (blob.size < 20000 || /^(text|application\/json)/i.test(blob.type)) throw new Error("no-plain-file");
-        if (blob.size > LITE_MAX) throw new Error("too-big");
+        const type = res.headers.get("Content-Type") || "";
+        if (/^(text|application\/json)/i.test(type)) throw new Error("no-plain-file");
+        if (Number(res.headers.get("Content-Length") || 0) > LITE_MAX) { ctrl.abort(); throw new Error("too-big"); }
+        // no (honest) length: count while reading and stop past the limit, never load a huge video
+        const parts = [];
+        let got = 0;
+        const reader = res.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          got += value.length;
+          if (got > LITE_MAX) { ctrl.abort(); throw new Error("too-big"); }
+          parts.push(value);
+        }
+        const blob = new Blob(parts, { type: "video/mp4" });
+        if (blob.size < 20000) throw new Error("no-plain-file");
         const cache = await caches.open("klips-lite");
         await cache.put(LITE_KEY, new Response(blob, { headers: { "Content-Type": "video/mp4" } }));
         const name = `KLIPS_${r.platform || "video"}_${Date.now()}.mp4`;

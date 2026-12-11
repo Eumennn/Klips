@@ -20,9 +20,9 @@ Good to know
 - To remove it: quit KLIPS from the tray, remove the extension and delete
   this folder. Nothing else is installed.
 - Smart App Control (Windows 11) blocks unsigned apps, the portable
-  version too: https://eumennn.github.io/Klips/#faq-sac
+  version too: https://klips.click/#faq-sac
 - Updates: press Update when KLIPS says there is a new version (or download
   the new portable zip and replace this folder).
 
-Website: https://eumennn.github.io/Klips/
+Website: https://klips.click/
 Source:  https://github.com/Eumennn/Klips

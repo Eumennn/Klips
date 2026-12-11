@@ -12,7 +12,9 @@
  */
 
 const ALLOWED_ORIGINS = new Set([
-  "https://eumennn.github.io",
+  "https://klips.click",
+  "https://www.klips.click",
+  "https://eumennn.github.io",   // the old address, until every page has moved
   "http://localhost:8080",
   "http://127.0.0.1:8080",
 ]);
@@ -20,7 +22,7 @@ const ALLOWED_ORIGINS = new Set([
 const RECENT = new Map(); // ip -> timestamps of recent posts (fallback rate limit)
 
 function corsHeaders(origin) {
-  const allowOrigin = ALLOWED_ORIGINS.has(origin) ? origin : "https://eumennn.github.io";
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) ? origin : "https://klips.click";
   return {
     "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": "POST, OPTIONS",

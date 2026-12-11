@@ -20,7 +20,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.66"
+APP_VERSION = "2.1.67"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
@@ -582,7 +582,7 @@ pkill -f KLIPSHelper 2>/dev/null
 rm -f "{state_file_path()}"
 rm -rf "$HOME/Library/Application Support/KLIPS/yt-dlp-update"
 rm -rf "{target_dir}"
-open "https://eumennn.github.io/Klips/?uninstalled=1&v={APP_VERSION}"
+open "https://klips.click/?uninstalled=1&v={APP_VERSION}"
 echo "KLIPS has been removed."
 """
     path = os.path.join(target_dir, "Uninstall KLIPS.command")
@@ -1019,7 +1019,7 @@ class InstallerAPI:
                 shutil.rmtree(target_dir, ignore_errors=True)
 
         try:
-            webbrowser.open(f"https://eumennn.github.io/Klips/?uninstalled=1&v={APP_VERSION}")
+            webbrowser.open(f"https://klips.click/?uninstalled=1&v={APP_VERSION}")
         except Exception:
             pass
         return True

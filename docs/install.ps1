@@ -1,14 +1,14 @@
 # KLIPS - one-line installer for Windows
-#   powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"
+#   powershell -c "irm https://klips.click/install.ps1 | iex"
 # (works from Command Prompt, PowerShell and Windows Terminal; in PowerShell the part inside the quotes is enough)
 #
 # Downloads the KLIPS desktop service + browser extension, installs them into
 # %LOCALAPPDATA%\KLIPS (same place as the setup wizard), starts the service at sign-in and
 # opens your browser's extensions page. No wizard, no SmartScreen screen.
 # Chrome, Edge, Brave, Vivaldi and Arc get the Chrome Web Store copy (no YouTube); with YouTube:
-#   powershell -c "$env:KLIPS_FULL = 1; irm https://eumennn.github.io/Klips/install.ps1 | iex"
+#   powershell -c "$env:KLIPS_FULL = 1; irm https://klips.click/install.ps1 | iex"
 # Uninstall:
-#   powershell -c "$env:KLIPS_UNINSTALL = 1; irm https://eumennn.github.io/Klips/install.ps1 | iex"
+#   powershell -c "$env:KLIPS_UNINSTALL = 1; irm https://klips.click/install.ps1 | iex"
 # (or run "Uninstall KLIPS.cmd" in the install folder)
 
 & {
@@ -360,7 +360,7 @@
     Write-Host "KLIPS is installed." -ForegroundColor Green -NoNewline; Write-Host " Last step - add the extension:"
     Write-Host "  Click " -NoNewline; Write-Host "Add to Chrome" -ForegroundColor White -NoNewline; Write-Host $(if ($name -eq "msedge") { " (Edge: first Allow extensions from other stores, then Get)." } else { "." })
     Write-Host "  Nothing opened? $StoreUrl" -ForegroundColor DarkGray
-    Write-Host "  This version doesn't work on YouTube. With YouTube: https://eumennn.github.io/Klips/#faq-youtube" -ForegroundColor DarkGray
+    Write-Host "  This version doesn't work on YouTube. With YouTube: https://klips.click/#faq-youtube" -ForegroundColor DarkGray
   } else {
     $url = "chrome://extensions"
     $opened = $false

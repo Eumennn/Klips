@@ -67,6 +67,7 @@
   // System Companion State (Defaults to true at top level)
   let isCompanionActive = true;   // false = the app runs but is paused from its tray icon
   let helperMissing = false;      // true = the app doesn't answer at all (not installed / not running): lite mode
+  let healthAt = 0;               // when helperMissing was last checked
 
   /**
    * Page-world bridge: React fiber data (video IDs, shortcodes) is only visible in the page's
@@ -1681,6 +1682,9 @@
     on(window, type, (e) => {
       const btn = e.composedPath && e.composedPath().find(n => n && n.classList && n.classList.contains("clip-inline-action"));
       if (!btn) return;
+      // This runs before the document listener that ends a long-press, and stops the event: end it
+      // here, or every plain click opened the KLIPS menu 550 ms later.
+      cancelPress();
       e.preventDefault();
       e.stopImmediatePropagation();
       if (type === "click" && typeof btn.__klipsAction === "function") btn.__klipsAction();
@@ -2962,12 +2966,7 @@
       place();
     });
     menu.append(langItem, langList);
-    sep();
-    addItem(menuIcon.off, T("mOff"), "clip-qp-item clip-qp-off", async () => {
-      try { await chrome.storage.local.set({ klipsOff: true }); } catch (_) {}
-      setKlipsOff(true);
-      showDynamicIslandMessage(T("mOffDone"), { info: true });
-    });
+    // (No "Turn KLIPS off" here any more: it was pressed by accident. The popup's switch does it.)
 
     menu.addEventListener("click", (ev) => ev.stopPropagation());
     document.documentElement.appendChild(menu);
@@ -3309,6 +3308,7 @@
     if (pressTimer && pressStart && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 8) cancelPress();
   }, true);
   on(document, "click", (e) => {
+    cancelPress();   // a click means the press is over, even if its pointerup never reached us
     if (suppressNextClick && suppressNextClick.contains(e.target) && e.isTrusted) {
       suppressNextClick = null;
       e.preventDefault();
@@ -3494,6 +3494,8 @@
     resetButtonState(targetWrapper);
     if (res && res.success && copied) {
       showDynamicIslandMessage(T("liteReady", { key: PASTE_KEY }), { info: true, icon: ICONS.check });
+    } else if (res && res.success) {
+      showDynamicIslandMessage(T("liteNoClipboard"));   // the video is ready, the browser refused the clipboard
     } else if (res && res.error === "reload") {
       showDynamicIslandMessage(T("extUpdated"));
     } else {
@@ -3502,6 +3504,11 @@
   }
 
   async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null, maxHeight = null) {
+    // The 5-second check may be old (a tab opened in the background, the app just quit): ask now.
+    // A missing app answers at once, so the click's clipboard permission is still there after it.
+    if (!targetWrapper.getAttribute("data-loading") && Date.now() - healthAt > 4000) {
+      try { helperMissing = !(await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" })); healthAt = Date.now(); } catch (_) {}
+    }
     if (helperMissing && !targetWrapper.getAttribute("data-loading")) {
       // No desktop app: a plain video can still go into web chats (lite mode). MP3, trimmed
       // ranges and live streams need the app.
@@ -3767,7 +3774,7 @@
     try { chrome.storage.onChanged.addListener(onStorage); } catch (_) {}
     go.addEventListener("click", () => {
       if (mode === "site") {
-        window.open("https://eumennn.github.io/Klips/#pricing", "_blank", "noopener");
+        window.open("https://klips.click/#pricing", "_blank", "noopener");
         close();
         return;
       }
@@ -4645,6 +4652,7 @@
     try {
       const data = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" });
       helperMissing = !data;
+      healthAt = Date.now();
       if (data) {
         const active = data.active !== false;
         if (isCompanionActive !== active) {

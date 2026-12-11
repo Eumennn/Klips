@@ -62,8 +62,23 @@ test("an X post omits the DOM stream and reports the helper's actual clipboard r
     const result = await resolve(xPost, 1, xAudioInit);
     assert.equal(result.success, true);
     assert.equal(result.clipboardCopied, copied);
-    assert.equal(requests[1].searchParams.get("dom_src"), "");
+    const clip = requests.find((u) => u.pathname === "/clip");
+    assert.equal(clip.searchParams.get("dom_src"), "");
   }
+});
+
+test("an app that rejects this copy of the extension counts as no app (no /clip, no 'forbidden')", async () => {
+  const paths = [];
+  const resolve = loadWorker(async (url) => {
+    const p = new URL(url).pathname;
+    paths.push(p);
+    if (p === "/health") return { ok: true, status: 200, json: async () => ({ service: "KLIPS Helper", active: true }) };
+    return { ok: false, status: 403, json: async () => ({ success: false, error: "forbidden" }) };
+  });
+  const result = await resolve(xPost, 1, xAudioInit);
+  assert.equal(result.success, false);
+  assert.ok(!paths.includes("/clip"));
+  assert.doesNotMatch(result.error, /forbidden/i);
 });
 
 test("the fallback copy keeps the chosen quality and trim range", async () => {
@@ -95,5 +110,5 @@ test("a desktop service that answers late is still used", async () => {
   }, "Win32");
   const result = await resolve("https://www.tiktok.com/@a/video/123", 1, "https://v16.tiktokcdn.com/clip.mp4");
   assert.equal(result.clipboardCopied, true);
-  assert.deepEqual(paths, ["/health", "/health", "/clip"]);
+  assert.deepEqual(paths, ["/health", "/health", "/result", "/clip"]);   // /result: does the app take this copy?
 });

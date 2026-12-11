@@ -1,14 +1,14 @@
 #!/bin/bash
 # KLIPS — one-line installer for macOS
-#   curl -fsSL https://eumennn.github.io/Klips/install.sh | bash
+#   curl -fsSL https://klips.click/install.sh | bash
 #
 # Downloads the KLIPS desktop service + browser extension for this Mac's CPU,
 # installs them into ~/Applications/KLIPS, starts the service at login and opens
 # your browser's extensions page. Nothing to unzip, no Gatekeeper prompts
 # (files fetched with curl are not quarantined). Uninstall:
-#   curl -fsSL https://eumennn.github.io/Klips/install.sh | bash -s -- --uninstall
+#   curl -fsSL https://klips.click/install.sh | bash -s -- --uninstall
 # Chrome, Edge, Brave, Vivaldi and Arc get the Chrome Web Store copy (no YouTube); with YouTube:
-#   curl -fsSL https://eumennn.github.io/Klips/install.sh | KLIPS_FULL=1 bash
+#   curl -fsSL https://klips.click/install.sh | KLIPS_FULL=1 bash
 set -euo pipefail
 
 REPO="Eumennn/Klips"
@@ -23,7 +23,7 @@ step() { printf "%s›%s %s\n" "$pink" "$reset" "$1"; }
 ok()   { printf "%s✓%s %s\n" "$green" "$reset" "$1"; }
 die()  { printf "%s✗ %s%s\n" "$red" "$1" "$reset" >&2; exit 1; }
 
-[ "$(uname -s)" = "Darwin" ] || die "This installer is for macOS. On Windows, download the .exe from https://eumennn.github.io/Klips/"
+[ "$(uname -s)" = "Darwin" ] || die "This installer is for macOS. On Windows, download the .exe from https://klips.click/"
 
 stop_service() {
   launchctl bootout "gui/$UID_NUM/$LABEL" 2>/dev/null || true
@@ -48,7 +48,7 @@ if [ "${1:-}" = "--uninstall" ]; then
   [ -L "$HOME/Desktop/KLIPS" ] && rm -f "$HOME/Desktop/KLIPS"
   rm -rf "$APP_DIR" "$HOME/Library/Application Support/KLIPS"
   ok "KLIPS removed. Also click Remove on the KLIPS card in your browser's extensions page."
-  [ -z "${CI:-}" ] && (open "https://eumennn.github.io/Klips/?uninstalled=1" >/dev/null 2>&1 &) || true
+  [ -z "${CI:-}" ] && (open "https://klips.click/?uninstalled=1" >/dev/null 2>&1 &) || true
   exit 0
 fi
 
@@ -132,7 +132,7 @@ codesign --force --sign - "$APP_DIR/KLIPSHelper" >/dev/null 2>&1 || true
 
 cat > "$APP_DIR/Uninstall KLIPS.command" <<'UNINSTALL'
 #!/bin/bash
-curl -fsSL https://eumennn.github.io/Klips/install.sh | bash -s -- --uninstall
+curl -fsSL https://klips.click/install.sh | bash -s -- --uninstall
 UNINSTALL
 chmod +x "$APP_DIR/Uninstall KLIPS.command"
 
@@ -256,7 +256,7 @@ if [ -n "$USE_STORE" ]; then
   printf "  %s just opened KLIPS in the Chrome Web Store — click %sAdd to Chrome%s" "$BROWSER" "$bold" "$reset"
   if [ "$BROWSER" = "Microsoft Edge" ]; then printf " (Edge: first %sAllow extensions from other stores%s, then %sGet%s)" "$bold" "$reset" "$bold" "$reset"; fi
   printf ".\n  %sNothing opened? %s%s\n" "$dim" "$STORE_URL" "$reset"
-  printf "  %sThis version doesn't work on YouTube. With YouTube: https://eumennn.github.io/Klips/#faq-youtube%s\n\n" "$dim" "$reset"
+  printf "  %sThis version doesn't work on YouTube. With YouTube: https://klips.click/#faq-youtube%s\n\n" "$dim" "$reset"
   printf "%sUninstall any time:%s open \"%s/Uninstall KLIPS.command\"\n\n" "$dim" "$reset" "$APP_DIR"
   exit 0
 fi

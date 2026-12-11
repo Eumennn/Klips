@@ -99,8 +99,8 @@ document.addEventListener("DOMContentLoaded", async () => {
           return;
         }
         const cmd = IS_MAC
-          ? "curl -fsSL https://eumennn.github.io/Klips/install.sh | bash"
-          : 'powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"';
+          ? "curl -fsSL https://klips.click/install.sh | bash"
+          : 'powershell -c "irm https://klips.click/install.ps1 | iex"';
         try { await navigator.clipboard.writeText(cmd); } catch (_) { return; }
         btn.textContent = T("updCopied");
         sub.textContent = T(IS_MAC ? "updStepsMac" : "updStepsWin");
@@ -202,7 +202,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // No app: not "off" any more. Videos still paste into web chats (lite mode, drop-bridge.js).
     if (statusText) statusText.textContent = T("webMode");
-    document.getElementById("service-status-pill")?.setAttribute("title", T("webModeTip"));
+    let rejected = false;
+    try { rejected = await chrome.runtime.sendMessage({ action: "HELPER_REJECTED" }); } catch (_) {}
+    document.getElementById("service-status-pill")?.setAttribute("title", T(rejected ? "helperRejected" : "webModeTip"));
     if (statusDot) {
       statusDot.className = "status-pulse";
       statusDot.style.background = "#60a5fa";
@@ -223,8 +225,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     card.hidden = false;
     copy.addEventListener("click", async () => {
       const cmd = IS_MAC
-        ? "curl -fsSL https://eumennn.github.io/Klips/install.sh | bash"
-        : 'powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"';
+        ? "curl -fsSL https://klips.click/install.sh | bash"
+        : 'powershell -c "irm https://klips.click/install.ps1 | iex"';
       try { await navigator.clipboard.writeText(cmd); } catch (_) {
         sub.textContent = cmd;   // couldn't copy: show it, so it can be selected by hand
         sub.style.userSelect = "all";
@@ -234,7 +236,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       sub.textContent = T(IS_MAC ? "setStepsMac" : "setStepsWin");
     });
     document.getElementById("setup-other").addEventListener("click", () => {
-      chrome.tabs.create({ url: "https://eumennn.github.io/Klips/?ref=ext#pricing" });
+      chrome.tabs.create({ url: "https://klips.click/?ref=ext#pricing" });
     });
     const timer = setInterval(async () => {
       if (!(await up())) return;

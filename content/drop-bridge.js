@@ -252,15 +252,16 @@
       try { file = await fetchLiteClip(); }
       catch (_) { fallbackToLink(); toast(T("liteGone"), 5000); return; }
       if (IS_WHATSAPP) {
-        if (await deliverWhatsApp(file, composer)) toast(T("dropAdded"), 2500);
-        else { fallbackToLink(); toast(T("liteRefused"), 6000); }
+        // No link on failure here: the attach picker may still open the video a moment later,
+        // and the user would send both.
+        toast(T((await deliverWhatsApp(file, composer)) ? "dropAdded" : "liteMaybe", { key: PASTE_KEY }), 4000);
         return;
       }
       // Other chats: one paste. No preview we can see doesn't mean refused (Discord lists
       // uploads without a <video>), so no second attempt that could add the clip twice.
       const shown = waitForPreview(2500);
       pasteFile(composer, file);
-      toast(T((await shown) ? "dropAdded" : "liteMaybe"), 4000);
+      toast(T((await shown) ? "dropAdded" : "liteMaybe", { key: PASTE_KEY }), 4000);
     })();
   }, true);
 
