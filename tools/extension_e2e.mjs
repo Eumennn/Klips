@@ -424,7 +424,7 @@ try {
   await page.click(BTN, { button: "right" });
   await shown(page, MENU);
   assert.equal(await page.$$eval(MENU, (m) => m.length), 1, "one menu");
-  assert.match(await page.$eval(MENU, (m) => m.textContent), /Clip zuschneiden/);
+  assert.match(await page.$eval(MENU, (m) => m.textContent), /Videoqualität/);
   assert.equal(await page.$(`${MENU} .clip-qp-off`), null, "no off item in the menu");
   await page.keyboard.press("Escape");
   await page.mouse.click(900, 650);
