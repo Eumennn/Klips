@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Runs on GitHub inside the Android emulator: installs the APK, shares real links to KLIPS
 # the way a phone's Share menu does, and records what happened (screenshots + a table).
-set -u
 APK=android/app/build/outputs/apk/debug/app-debug.apk
 PKG=click.klips.app
 OUT=android-e2e
@@ -13,9 +12,10 @@ ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell ca
 tap_id() {   # taps the view with this id, from the screen's layout dump
   local b; b=$(ui | grep -o "resource-id=\"$PKG:id/$1\"[^>]*bounds=\"\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]\"" | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -1)
   [ -z "$b" ] && return 1
-  local n; n=$(echo "$b" | tr -d '[]' | tr ',' ' ')
-  set -- $n
-  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  local x1 y1 x2 y2
+  read -r x1 y1 x2 y2 <<< "$(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')"
+  [ -z "${y2:-}" ] && return 1
+  adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
 }
 clips() { adb shell run-as $PKG find cache/clips -type f 2>/dev/null | tr -d '\r'; }
 
