@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="idle_title">Bir videoyu KLIPS\'e paylaş</string>
+    <string name="idle_hint">TikTok, Instagram, X ya da Reddit\'te Paylaş\'a, sonra KLIPS\'e dokun. Video birkaç saniyede göndermeye hazır olur.</string>
+    <string name="loading_title">Video alınıyor…</string>
+    <string name="preparing">Hazırlanıyor…</string>
+    <string name="downloading">İndiriliyor… %%%1$d</string>
+    <string name="ready_title">Hazır</string>
+    <string name="ready_hint">%1$.1f MB · 10 dakika sonra kendiliğinden silinir</string>
+    <string name="error_title">Bu video alınamadı</string>
+    <string name="failed">Gizli, kaldırılmış ya da video olmayabilir. Biraz sonra tekrar dene.</string>
+    <string name="no_link">Paylaştığın şeyde bağlantı yoktu.</string>
+    <string name="retry">Tekrar dene</string>
+    <string name="send">Videoyu gönder</string>
+    <string name="copy">Kopyala</string>
+    <string name="save">Kaydet</string>
+    <string name="delete">Sil</string>
+    <string name="copied">Video kopyalandı</string>
+    <string name="saved">Filmler/KLIPS klasörüne kaydedildi</string>
+    <string name="save_failed">Kaydedilemedi</string>
+    <string name="deleted">Silindi</string>
+</resources>

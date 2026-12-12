@@ -1,0 +1,19 @@
+<!-- 108dp adaptive-icon foreground: the scissors centred in the 66dp safe zone -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="2.2"
+        android:scaleY="2.2"
+        android:translateX="27.6"
+        android:translateY="27.6">
+        <path
+            android:pathData="M6,3a3,3 0,1 0,0.001 0zM6,15a3,3 0,1 0,0.001 0zM20,4L8.12,15.88M14.47,14.48L20,20M8.12,8.12L12,12"
+            android:strokeWidth="2.3"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

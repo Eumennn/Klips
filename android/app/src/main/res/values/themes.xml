@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0B0710</color>
+    <color name="ink">#F5F5F7</color>
+    <color name="ink2">#B9B3BF</color>
+    <color name="brand">#6D1F7E</color>
+    <color name="brand_light">#C98BD0</color>
+    <color name="icon_bg">#6D1F7E</color>
+
+    <style name="Theme.Klips" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/brand_light</item>
+        <item name="colorOnPrimary">#2A0A33</item>
+        <item name="colorSecondaryContainer">#2B2331</item>
+        <item name="colorOnSecondaryContainer">@color/ink</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+    </style>
+</resources>

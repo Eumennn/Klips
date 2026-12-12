@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KLIPS</string>
+    <string name="idle_title">Share a video to KLIPS</string>
+    <string name="idle_hint">In TikTok, Instagram, X or Reddit tap Share, then KLIPS. The video is ready to send in a few seconds.</string>
+    <string name="loading_title">Getting the video…</string>
+    <string name="preparing">Preparing…</string>
+    <string name="downloading">Downloading… %1$d%%</string>
+    <string name="ready_title">Ready</string>
+    <string name="ready_hint">%1$.1f MB · deletes itself in 10 minutes</string>
+    <string name="error_title">Couldn\'t get this video</string>
+    <string name="failed">It may be private, removed, or not a video. Try again in a moment.</string>
+    <string name="no_link">There was no link in what you shared.</string>
+    <string name="retry">Try again</string>
+    <string name="send">Send video</string>
+    <string name="copy">Copy</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="copied">Video copied</string>
+    <string name="saved">Saved to Movies/KLIPS</string>
+    <string name="save_failed">Couldn\'t save</string>
+    <string name="deleted">Deleted</string>
+</resources>
