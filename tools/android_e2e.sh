@@ -33,7 +33,7 @@ echo "|---|---|---|---|" >> "$SUMMARY"
 pass=0
 tested_buttons=0
 
-while read -r name url; do
+while read -r name url <&3; do
   [ -z "$name" ] && continue
   adb shell run-as $PKG rm -rf cache/clips
   adb shell am force-stop $PKG
@@ -70,7 +70,7 @@ while read -r name url; do
   else
     echo "| $name | ❌ $result | ${took} s | |" >> "$SUMMARY"
   fi
-done < tools/android_e2e_links.txt
+done 3< tools/android_e2e_links.txt
 
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
