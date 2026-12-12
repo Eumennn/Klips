@@ -3486,9 +3486,14 @@
     if (dupWarn.key === key && now - dupWarn.at < 8000) { dupWarn = { key: null, at: 0 }; return false; }
     dupWarn = { key, at: now };
     showDynamicIslandMessage(T("alreadyCopied", { key: PASTE_KEY }), { info: true, icon: ICONS.check });
+    stat("already-copied", key.startsWith("lite|") ? "web" : "app");
     return true;
   }
   function rememberCopy(key) { lastCopy = { key, at: Date.now() }; dupWarn = { key: null, at: 0 }; }
+  /** One anonymous count per press (see sendStat in background.js; off in Settings). */
+  function stat(result, mode) {
+    try { chrome.runtime.sendMessage({ action: "STAT", result: String(result || "error"), mode }, () => void chrome.runtime.lastError); } catch (_) {}
+  }
 
   /** Lite mode, no desktop app: the video's link goes on the clipboard right away (still inside
    *  the click, so the browser allows it) and the file waits in the extension. Ctrl+V in a web
@@ -3510,6 +3515,7 @@
     catch (_) { res = { success: false, error: "reload" }; }
     targetWrapper.removeAttribute("data-loading");
     resetButtonState(targetWrapper);
+    stat(res && res.success ? (copied ? "ok" : "no-clipboard") : (res && res.error) || "error", "web");
     if (res && res.success && copied) {
       rememberCopy(dupKey);
       showDynamicIslandMessage(T("liteReady", { key: PASTE_KEY }), { info: true, icon: ICONS.check });
@@ -3651,6 +3657,7 @@
         targetWrapper.removeAttribute("data-loading");
         resetButtonState(targetWrapper);
         showDynamicIslandMessage(T("timeout"));
+        stat("timeout", "app");
       }
     };
     watchForStandstill();
@@ -3686,6 +3693,7 @@
             const errText = (response && response.error) ? KLIPS_I18N.helperMsg(response.error) : (chrome.runtime.lastError ? chrome.runtime.lastError.message : T("captureFailed"));
             showDynamicIslandMessage(`⚠️ ${errText}`);
             resetButtonState(targetWrapper);
+            stat((response && response.error) || "error", "app");
             return;
           }
 
@@ -3698,6 +3706,7 @@
           // Helper servisi çalışıyorsa doğrudan sistem panosuna (Ctrl+V / Cmd+V) kopyalandı
           const clipboardReady = !!response.clipboardCopied;
           if (clipboardReady && dupKey) rememberCopy(dupKey);
+          stat(clipboardReady ? "ok" : "no-clipboard", "app");
 
           // Masaüstü servisi açık değilse otomatik doğrudan tarayıcı indirmesini tetikle (yalnızca tam ve geçerli MP4 için)
           const isFragmentOrChunk = (url) => {

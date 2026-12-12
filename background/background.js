@@ -791,7 +791,57 @@ function photoUrlOf(text) {
   } catch (_) { return null; }
 }
 
+/** Anonymous usage counts, so a site that broke shows up before anyone has to write in.
+ *  Sent per Klip press: the site's name (from a fixed list, never the link or page), the result
+ *  ("ok" or a short error code), app or web mode, and the extension version, with a random id
+ *  made on this computer. No person profile, no location. One switch in Settings turns it off.
+ *  Firefox copies send nothing. */
+const STATS_KEY = "phc_AeJU5FK58jd5sKG6G74bKThDb95eGBsSpGPZXnWYLAeD";
+const STATS_URL = "https://eu.i.posthog.com/capture/";
+const STAT_SITES = ["tiktok", "instagram", "x", "twitter", "youtube", "reddit", "facebook", "linkedin", "bsky", "threads",
+  "tumblr", "pinterest", "twitch", "kick", "vimeo", "dailymotion", "streamable", "9gag"];
+function statSite(url) {
+  try {
+    const parts = new URL(url).hostname.split(".");
+    const name = parts.length > 1 ? parts[parts.length - 2] : "";
+    return name === "twitter" ? "x" : STAT_SITES.includes(name) ? name : "other";
+  } catch (_) { return "other"; }
+}
+async function sendStat(result, mode, url) {
+  if (IS_FIREFOX) return;
+  try {
+    const s = await chrome.storage.local.get(["klipsStats", "klipsStatsId"]);
+    if (s.klipsStats === false) return;
+    let id = s.klipsStatsId;
+    if (!id) { id = crypto.randomUUID(); await chrome.storage.local.set({ klipsStatsId: id }); }
+    await fetch(STATS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({
+        api_key: STATS_KEY,
+        event: "klip",
+        distinct_id: id,
+        properties: {
+          site: statSite(url),
+          result: /^[a-z0-9_-]{1,40}$/i.test(String(result)) ? String(result) : "other",
+          mode: mode === "web" ? "web" : "app",
+          version: chrome.runtime.getManifest().version,
+          store: !!KLIPS_HELPER.isStore,
+          $process_person_profile: false,
+          $geoip_disable: true,
+        },
+      }),
+    });
+  } catch (_) {}
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === "STAT") {
+    sendStat(message.result, message.mode, (sender.tab && sender.tab.url) || sender.url || "");
+    return false;
+  }
+
   if (message.action === "HELPER_HEALTH") {
     // No answer within the time limit = a busy app (converting a long clip), not a missing one:
     // pages must not switch to lite mode for that. A refused connection fails at once.

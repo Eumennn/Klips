@@ -54,6 +54,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     qualityTimer = setTimeout(() => { $("quality-saved").hidden = true; }, 1600);
   });
 
+  // Anonymous usage stats (Firefox copies send none: no switch there)
+  const stats = $("stats-select");
+  if (/^moz-extension:/.test(location.href)) $("stats-card").hidden = true;
+  try {
+    const { klipsStats } = await chrome.storage.local.get("klipsStats");
+    stats.value = klipsStats === false ? "off" : "on";
+  } catch (_) {}
+  let statsTimer = null;
+  stats.addEventListener("change", async () => {
+    await chrome.storage.local.set({ klipsStats: stats.value === "on" });
+    $("stats-saved").hidden = false;
+    clearTimeout(statsTimer);
+    statsTimer = setTimeout(() => { $("stats-saved").hidden = true; }, 1600);
+  });
+
   // Desktop service
   async function refreshService() {
     const pill = $("service-pill");

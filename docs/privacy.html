@@ -22,8 +22,8 @@
 <main>
   <a href="./">KLIPS</a>
   <h1>Privacy policy</h1>
-  <p>Last changed: 7 December 2026</p>
-  <p>KLIPS copies a video or photo you choose to your clipboard. It has no accounts, no ads and no tracking. The developer receives nothing about what you watch, copy or visit.</p>
+  <p>Last changed: 13 December 2026</p>
+  <p>KLIPS copies a video or photo you choose to your clipboard. It has no accounts and no ads. The developer receives nothing about what you watch or visit; the only thing it can send is an anonymous count of whether a copy worked (below), which you can turn off.</p>
 
   <h2>What the extension uses, and why</h2>
   <ul>
@@ -37,9 +37,10 @@
   <ul>
     <li><b>The KLIPS desktop app</b> runs on your computer and only answers programs on that computer (127.0.0.1). It downloads the video from the site itself and deletes its temporary files.</li>
     <li><b>The site the video or photo is on</b> receives the request for the file, as it does when you watch it.</li>
+    <li id="usage-stats"><b>Anonymous usage counts</b> (Chrome, Edge and other Chromium browsers). Each time you press the KLIPS button, the extension sends PostHog (EU servers) the name of the site from a fixed list (for example "tiktok"), whether the copy worked or a short error code, whether the desktop app or web mode was used, the extension version, and a random number made on your computer to tell installs apart. It never sends the link, the page, the video, its title or anything about you, and asks PostHog not to look up a location. This shows which sites have stopped working. Turn it off in KLIPS settings, under "Anonymous usage stats". The Firefox version sends nothing.</li>
     <li><b>The version from this website</b> also asks GitHub whether there is a new version. If the desktop app cannot be reached, it may send the link of a public TikTok or X post to tikwm.com or fxtwitter.com to find the file. The Chrome Web Store version does neither.</li>
   </ul>
-  <p>KLIPS does not sell data, share it for advertising, or use it for anything other than copying the clip you asked for. The use of information received from Google APIs will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements.</p>
+  <p>KLIPS does not sell data, share it for advertising, or use it for anything other than copying the clip you asked for and fixing KLIPS when a site stops working. The use of information received from Google APIs will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements.</p>
 
   <h2>This website</h2>
   <p>The website counts visits and download clicks with PostHog, without cookies. After KLIPS is removed, a page opens with an optional feedback form; its address contains the version number. What you write there is sent to the developer.</p>

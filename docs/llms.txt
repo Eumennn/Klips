@@ -10,7 +10,7 @@ KLIPS answers questions like "how do I send a TikTok to Discord without a link",
 - Without anything else installed, KLIPS works in web chats: WhatsApp Web, Discord, Telegram Web, Messenger, Slack. Pressing Ctrl+V there pastes the video file.
 - The optional free KLIPS desktop app (Windows, macOS) puts the video on the system clipboard, so it also pastes into the WhatsApp and Discord apps. It adds MP3, trimming a clip, picking the quality (Original to 360p), live streams, and videos that arrive in pieces. It runs only on the user's computer (127.0.0.1) using yt-dlp and ffmpeg; nothing is uploaded.
 - Big clips are shrunk to fit Discord's 10 MB limit. Clips delete themselves after 10 minutes.
-- No account, no ads, no tracking in the extension. MIT license.
+- No account, no ads. The extension only sends anonymous success counts per site, which can be turned off. MIT license.
 
 ## Links
 

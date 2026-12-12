@@ -8,17 +8,19 @@ const vm = require("node:vm");
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 
 function worker({ latest = "2.0.1", update = { success: true }, statuses = [], store = {}, scheme = "chrome-extension", app = null } = {}) {
-  const seen = { reloads: 0, stages: [], github: 0, polls: 0 };
+  const seen = { reloads: 0, stages: [], github: 0, polls: 0, stats: [] };
   const event = { addListener() {} };
   let onMessage = null;
   const json = (o) => ({ ok: true, status: 200, json: async () => o });
   const context = vm.createContext({
     URL, AbortSignal, TextEncoder, btoa, console: { log() {}, warn() {}, error() {} },
+    crypto: { randomUUID: () => "0f0e-random" },
     setTimeout: (f) => setImmediate(f), clearTimeout() {},
     navigator: { platform: "Win32", language: "en" },
     location: { href: `${scheme}://id/background/background.js` },
-    fetch: async (url) => {
+    fetch: async (url, opts) => {
       const u = new URL(url);
+      if (u.hostname === "eu.i.posthog.com") { seen.stats.push(JSON.parse(opts.body)); return json({ status: 1 }); }
       if (u.hostname === "api.github.com") { seen.github++; return json({ tag_name: "v" + latest }); }
       if (u.pathname === "/health" && app) return json({ service: "KLIPS Helper", active: true, version: app });
       if (u.pathname === "/update") return update ? json(update) : { ok: false, status: 404 };
@@ -47,7 +49,8 @@ function worker({ latest = "2.0.1", update = { success: true }, statuses = [], s
   context.self = context;
   for (const f of ["content/i18n.js", "content/helper-auth.js", "background/background.js"]) vm.runInContext(read(f), context);
   const ask = (action) => new Promise((resolve) => onMessage({ action }, {}, resolve));
-  return { seen, store, ask, run: () => vm.runInContext("startUpdate()", context) };
+  const send = (message, sender) => onMessage(message, sender, () => {});
+  return { seen, store, ask, send, run: () => vm.runInContext("startUpdate()", context) };
 }
 
 test("the page note comes once a day and not after it was closed for that version", async () => {
@@ -120,4 +123,40 @@ test("every update text exists in all six languages", () => {
   for (const key of ["updAppTitle", "updAppSub", "updPageSub", "updRunning", "updRestart", "updDone", "updFailed", "updBlocked", "updNotReady", "updCopyCmd", "updHow"]) {
     assert.equal(src.split(`${key}: `).length - 1, 5, key);   // [en, tr] + es, it, fr, de
   }
+});
+
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+test("a Klip press sends only the site name, the result and the mode, never the link", async () => {
+  const w = worker();
+  w.send({ action: "STAT", result: "ok", mode: "web" }, { tab: { url: "https://www.tiktok.com/@someone/video/7685766760280165640?lang=tr" } });
+  w.send({ action: "STAT", result: "Error: https://x.com/a b", mode: "app" }, { tab: { url: "https://mobile.twitter.com/a/status/1" } });
+  w.send({ action: "STAT", result: "timeout", mode: "app" }, { tab: { url: "https://secret-intranet.example.org/page" } });
+  await settle();
+  assert.equal(w.seen.stats.length, 3);
+  const [a, b, c] = w.seen.stats;
+  assert.deepEqual(Object.keys(a).sort(), ["api_key", "distinct_id", "event", "properties"]);
+  assert.equal(a.event, "klip");
+  assert.equal(a.distinct_id, "0f0e-random");
+  assert.deepEqual({ ...a.properties }, { site: "tiktok", result: "ok", mode: "web", version: "2.0.0", store: false, $process_person_profile: false, $geoip_disable: true });
+  assert.equal(b.properties.site, "x");
+  assert.equal(b.properties.result, "other");   // free text is never sent
+  assert.equal(c.properties.site, "other");
+  const all = JSON.stringify(w.seen.stats);
+  for (const bit of ["7685766760280165640", "someone", "secret-intranet", "status/1"]) assert.ok(!all.includes(bit), bit);
+});
+
+test("usage counts stay off when turned off, and Firefox never sends them", async () => {
+  const off = worker({ store: { klipsStats: false } });
+  off.send({ action: "STAT", result: "ok", mode: "app" }, { tab: { url: "https://www.youtube.com/watch?v=a" } });
+  const ff = worker({ scheme: "moz-extension" });
+  ff.send({ action: "STAT", result: "ok", mode: "app" }, { tab: { url: "https://www.youtube.com/watch?v=a" } });
+  await settle();
+  assert.equal(off.seen.stats.length, 0);
+  assert.equal(ff.seen.stats.length, 0);
+});
+
+test("the usage-stats switch has its text in all six languages", () => {
+  const src = read("content/i18n.js");
+  for (const key of ["alreadyCopied", "sStats", "sStatsDesc", "sStatsOn", "sStatsOff"]) assert.equal(src.split(`${key}: `).length - 1, 5, key);
 });
