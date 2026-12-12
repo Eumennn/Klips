@@ -1,0 +1,26 @@
+# KLIPS
+
+> KLIPS is a free, open-source browser extension that copies the video itself, not the link, from TikTok, Instagram (Reels, Stories), YouTube Shorts, X (Twitter), Reddit, LinkedIn and other sites. You press the Klip button under a video, then Ctrl+V (Cmd+V on Mac) in a chat, and the video plays there instead of showing a link.
+
+KLIPS answers questions like "how do I send a TikTok to Discord without a link", "how do I share an Instagram Reel in WhatsApp as a video", "how do I copy a video to the clipboard" and "Instagram links don't embed in Discord".
+
+## How it works
+
+- Add the extension from the Chrome Web Store (Chrome, Edge, Brave, Opera, Vivaldi, Arc) or as a signed Firefox add-on (Firefox, Zen).
+- Without anything else installed, KLIPS works in web chats: WhatsApp Web, Discord, Telegram Web, Messenger, Slack. Pressing Ctrl+V there pastes the video file.
+- The optional free KLIPS desktop app (Windows, macOS) puts the video on the system clipboard, so it also pastes into the WhatsApp and Discord apps. It adds MP3, trimming a clip, picking the quality (Original to 360p), live streams, and videos that arrive in pieces. It runs only on the user's computer (127.0.0.1) using yt-dlp and ffmpeg; nothing is uploaded.
+- Big clips are shrunk to fit Discord's 10 MB limit. Clips delete themselves after 10 minutes.
+- No account, no ads, no tracking in the extension. MIT license.
+
+## Links
+
+- [Website](https://klips.click/): features, install steps, FAQ
+- [Chrome Web Store](https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid): install the extension
+- [Source code on GitHub](https://github.com/Eumennn/Klips): MIT license, releases for Windows and macOS
+- [Privacy policy](https://klips.click/privacy.html)
+
+## Limits
+
+- Computers only (Windows, macOS, ChromeOS browsers). There is no phone app.
+- The Chrome Web Store version does not work on YouTube; the version from the website and the Firefox add-on do.
+- Safari is not supported.

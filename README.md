@@ -2,9 +2,9 @@
 
 **The Share button sends a link. KLIPS sends the video.**
 
-One button under every video puts the video itself on your clipboard as an **MP4** (or **MP3**). Paste it into WhatsApp, Discord, Telegram or Slack with `Ctrl+V` (`⌘V` on Mac) and it plays right there. No downloader sites, no ads, no files piling up in Downloads.
+KLIPS is a free, open-source browser extension that copies the video itself, not the link, from TikTok, Instagram Reels, YouTube Shorts, X, Reddit and LinkedIn. One button under every video puts it on your clipboard as an **MP4** (or **MP3**). Paste it into WhatsApp, Discord, Telegram or Slack with `Ctrl+V` (`⌘V` on Mac) and it plays right there, instead of a link or a broken embed. No downloader sites, no ads, no files piling up in Downloads.
 
-🌐 **Website & download:** [eumennn.github.io/Klips](https://eumennn.github.io/Klips/) · Free · Open source · Windows & macOS · Chrome, Brave, Edge, Firefox, Zen
+🌐 **Website:** [klips.click](https://klips.click/) · 🧩 **[Add to Chrome](https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=github)** · Free · Open source · Windows & macOS · Chrome, Brave, Edge, Firefox, Zen
 
 💻 **For computers only.** KLIPS works in a desktop browser on Windows and macOS. There is no phone app.
 
@@ -29,7 +29,7 @@ One button under every video puts the video itself on your clipboard as an **MP4
 Open **Terminal** (⌘ Space → "Terminal") and paste:
 
 ```bash
-curl -fsSL https://eumennn.github.io/Klips/install.sh | bash
+curl -fsSL https://klips.click/install.sh | bash
 ```
 
 It downloads the right build for your Mac, installs KLIPS into `~/Applications/KLIPS`, starts it at login and opens your browser's extensions page. No Gatekeeper prompts (files fetched with `curl` aren't quarantined).
@@ -37,12 +37,12 @@ It downloads the right build for your Mac, installs KLIPS into `~/Applications/K
 Prefer an app? Download `KLIPS-Setup-macOS-AppleSilicon-v*.dmg` or `KLIPS-Setup-macOS-Intel-v*.dmg` from [Releases](https://github.com/Eumennn/Klips/releases/latest). If macOS blocks **KLIPS Setup**, right-click → **Open**, or **System Settings → Privacy & Security → Open Anyway**.
 
 Uninstall: open `~/Applications/KLIPS/Uninstall KLIPS.command`, or run
-`curl -fsSL https://eumennn.github.io/Klips/install.sh | bash -s -- --uninstall`
+`curl -fsSL https://klips.click/install.sh | bash -s -- --uninstall`
 
 ### Windows — one line (Terminal, PowerShell or Command Prompt)
 
 ```
-powershell -c "irm https://eumennn.github.io/Klips/install.ps1 | iex"
+powershell -c "irm https://klips.click/install.ps1 | iex"
 ```
 
 It installs KLIPS into `%LOCALAPPDATA%\KLIPS`, starts it with Windows and opens your browser's extensions page. Before you paste a command from the internet, check what it does: [read the script](docs/install.ps1).
@@ -66,7 +66,7 @@ Nothing is registered: KLIPS doesn't start with the computer and there's nothing
 
 Open `chrome://extensions` (or `brave://` / `edge://`), turn on **Developer mode**, click **Load unpacked** and choose the installed `extension` folder (on macOS: press ⌘⇧G and paste `~/Applications/KLIPS/extension`). Already added? Click **Reload** on the KLIPS card.
 
-Firefox, Zen or LibreWolf: use **Install the Firefox add-on** on the [website](https://eumennn.github.io/Klips/#pricing). The desktop helper above is still needed. The Firefox add-on is an older version for now: **Trim clip** and the right-click menu arrive once Mozilla approves the update.
+Firefox, Zen or LibreWolf: use **Install the Firefox add-on** on the [website](https://klips.click/#pricing). It works in web chats right away; the desktop app above adds the WhatsApp and Discord apps, trimming and MP3.
 
 ### Updates
 

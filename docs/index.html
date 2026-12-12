@@ -566,6 +566,190 @@
   .km-bar i::before { left: -4px; } .km-bar i::after { right: -4px; }
   .km-go { font-size: 12px; font-weight: 700; color: #111; background: #f5f5f7; border-radius: 9px; padding: 6px 12px; }
 </style>
+<script type="application/ld+json" id="faq-ld">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "How do I send a TikTok or Instagram video to Discord without a link?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Add the free KLIPS extension, press the Klip button under the video, then press Ctrl+V in Discord. KLIPS pastes the video file itself, so it plays in the chat instead of showing a link or a broken embed. Clips bigger than Discord’s 10 MB limit are shrunk to fit (with the desktop app)."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How do I share a Reel, TikTok or X video in WhatsApp as a video, not a link?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "With KLIPS: press Klip under the video and paste it into WhatsApp Web with Ctrl+V. Your friend gets a video that plays right in the chat, with no app to open. For the WhatsApp desktop app, or for videos that arrive in pieces (most Instagram and Reddit videos), add the free KLIPS desktop app for Windows or macOS."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Can I copy a video to the clipboard like an image?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Browsers can copy text and images but not video files. KLIPS adds that: one click copies the video as an MP4 (or MP3), ready to paste. It works on TikTok, Instagram, YouTube Shorts, X, Reddit, LinkedIn and more, in Chrome, Edge, Brave and Firefox on Windows and macOS."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Is KLIPS really free?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. No clip limits, no watermarks, no subscription and no account. The extension and the desktop service are open source on GitHub."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which sites and browsers are supported?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Sites: YouTube (Shorts and regular videos), TikTok, Instagram (Reels, posts and Stories) and X — plus Reddit, Facebook, Threads, Bluesky, Tumblr, Pinterest, Twitch, Kick, Vimeo, Dailymotion, Streamable, 9GAG and LinkedIn (a KLIPS button appears on the video). Sites that only show video to logged-in users work when you are logged in there. Browsers: Chrome, Brave, Edge, Opera, Vivaldi and Arc, plus Firefox, Zen, LibreWolf and Waterfox (one-click signed add-on). Safari isn’t supported yet."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Do I need the desktop app?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Not to start. Without it, KLIPS puts the video’s link on your clipboard and keeps the video in the extension. Press Ctrl+V in a web chat (WhatsApp Web, Discord, Telegram Web, Messenger, Slack and others) and KLIPS pastes the video instead of the link. Anywhere else, the link is pasted. Browsers can’t put a real video file on your clipboard, so the WhatsApp and Discord apps need the small KLIPS desktop app. It also handles videos that arrive in pieces (most Instagram, Reddit and YouTube videos), MP3, trimming and live streams. It runs only on your own computer (127.0.0.1). Without it, KLIPS tells you when a video needs it."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How do I add the browser extension?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Chrome, Edge, Brave, Vivaldi, Arc: open KLIPS in the Chrome Web Store (the install command opens it too). Click Add to Chrome (in Edge, first Allow extensions from other stores). It updates itself. Refresh open video tabs. Opera, or the full version with YouTube: the install command opens your extensions page and a File Explorer / Finder window with the extension folder selected. Turn on Developer mode (top right) and drag the folder onto the page. Already added? Click Reload on the KLIPS card instead. Firefox / Zen: the add-on is signed by Mozilla — open the link the installer shows and click Add. The desktop service is needed there too. If the browser says the add-on is corrupt, save the file and drag it onto the browser window."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "KLIPS doesn’t work on YouTube.",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The Chrome Web Store doesn’t allow extensions that copy YouTube videos, so the store version leaves YouTube out. Everything else works the same. For YouTube, use the full version. It is added in Developer mode and updates with one click from KLIPS itself. Remove the store version first, or you’ll see two buttons. Then run: Windows: powershell -c \"$env:KLIPS_FULL = 1; irm https://klips.click/install.ps1 | iex\" macOS: curl -fsSL https://klips.click/install.sh | KLIPS_FULL=1 bash The Firefox / Zen add-on works on YouTube as it is."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How do I update KLIPS?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "When there is a new version, KLIPS tells you in the corner after you press Klip, and in the extension popup. Press Update: it downloads the new version and reloads itself. The Chrome Web Store version updates itself. Is your version older than 2.1.53? Run the install command once more and click Reload on the KLIPS card. After that, updates take one click. The Firefox add-on updates itself; for the desktop service, run the install command again."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Windows says “Smart App Control blocked” KLIPS (WinError 4551).",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Smart App Control is a Windows 11 feature that blocks every app without a code-signing certificate. KLIPS isn’t code-signed yet. Signed builds are on the way and will fix this for everyone. There is no “run anyway” option, and KLIPS won’t try to get around it. Until then, if you want to use KLIPS: Windows Security → App & browser control → Smart App Control settings → Off, then run the install command again. On some Windows versions Smart App Control can’t be turned back on without resetting Windows, so decide for yourself. Most PCs have it off already."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Windows says “Windows protected your PC”.",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "SmartScreen warns about apps without a paid code-signing certificate — common for free open-source tools. Click More info → Run anyway."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How do I install on a Mac? / macOS says the app can’t be opened.",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The easiest way avoids macOS security prompts entirely: open Terminal and paste curl -fsSL https://klips.click/install.sh | bash It picks the right build for Apple silicon or Intel, installs KLIPS, starts it at login and opens KLIPS in the Chrome Web Store — nothing to unzip. Using KLIPS Setup from the .dmg instead? If macOS blocks it, right-click it and choose Open, or go to System Settings → Privacy & Security → Open Anyway."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "I don’t see the KLIPS button.",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Refresh the page — tabs opened before installing don’t have the extension yet.Make sure the extension is enabled.Sites change layouts often. Still missing? Open an issue with the page URL."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "“KLIPS desktop service is not running”",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Run the install command again — it restarts the service and keeps everything else. On Windows you can also open the KLIPS shortcut on your desktop."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How long can a clip be?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Short videos are copied whole. On long YouTube videos you pick a range of up to 10 minutes; on live streams (YouTube, Twitch, Kick) you take the last 15 seconds to 2 minutes. Clips over ~10 MB are made smaller automatically so WhatsApp shows them as a video and Discord accepts them."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Dragging into the Discord or WhatsApp app only drops a file name.",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Browsers can only hand desktop apps the file name when you drag from a web page. The clip is already on your clipboard, so press Ctrl+V in the app instead. Dragging works into web chats (WhatsApp Web, Discord and Telegram in a browser tab)."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Is there a portable version?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. Download the Windows portable .zip, or the macOS one for Apple silicon / Intel. Unpack it anywhere, even a USB stick, and run KLIPSHelper from the KLIPS folder. Then load the extension folder next to it in your browser (Developer mode → Load unpacked). PORTABLE.txt inside has the steps. Nothing is registered: it doesn't start with your computer, and deleting the folder removes it. Smart App Control blocks the portable version too."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Can I pick the video quality?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. Right-click (or long-press) the Klip button on any video to open the KLIPS menu and pick Original, 1080p, 720p, 480p or 360p. Every clip after that uses it, and you can also set it in the extension's Settings. The number is the short side, so 720p is 720x1280 on a vertical Short and 1280x720 on a wide video. Lower quality copies faster and fits chat limits more easily."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Can I copy just part of a Short, Reel or TikTok?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. Right-click (or long-press) the Klip button and choose Trim clip. The video opens in the middle of the page with a bar under it: drag the two handles to the part you want, then press Copy clip. To hide the buttons on every site, use the switch in the extension popup. On Firefox, Zen and LibreWolf this menu arrives once Mozilla approves the new version of the add-on."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "What data does KLIPS collect?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "None. Clips are processed locally and temporary files are deleted automatically. The only optional message is the feedback form after uninstalling. This website (not the app) counts visits and download clicks with PostHog: no cookies, nothing stored in your browser, no session recording, no personal data."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How do I uninstall KLIPS?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Windows: Settings → Apps → Installed apps → KLIPS → Uninstall. macOS: open Uninstall KLIPS.command in ~/Applications/KLIPS, or run curl -fsSL https://klips.click/install.sh | bash -s -- --uninstall. Then remove the extension from your browser."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Is it legal to copy videos?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "KLIPS is meant for personal use, like sharing a clip with friends. You’re responsible for respecting copyright and each platform’s terms."
+   }
+  }
+ ]
+}
+</script>
 </head>
 <body>
 <a href="#main" class="skip">Skip to content</a>
@@ -970,6 +1154,9 @@
   <div class="wrap">
     <div class="section-head rv"><h2 class="h2" id="s8">Frequently asked<br>questions</h2></div>
     <div class="faq rv">
+      <details id="faq-discord"><summary>How do I send a TikTok or Instagram video to Discord without a link?</summary><div class="ans"><p>Add the free KLIPS extension, press the <b>Klip</b> button under the video, then press <span class="k js-paste">Ctrl+V</span> in Discord. KLIPS pastes the video file itself, so it plays in the chat instead of showing a link or a broken embed. Clips bigger than Discord’s 10 MB limit are shrunk to fit (with the desktop app).</p></div></details>
+      <details id="faq-whatsapp"><summary>How do I share a Reel, TikTok or X video in WhatsApp as a video, not a link?</summary><div class="ans"><p>With KLIPS: press <b>Klip</b> under the video and paste it into WhatsApp Web with <span class="k js-paste">Ctrl+V</span>. Your friend gets a video that plays right in the chat, with no app to open. For the WhatsApp desktop app, or for videos that arrive in pieces (most Instagram and Reddit videos), add the free KLIPS desktop app for Windows or macOS.</p></div></details>
+      <details id="faq-clipboard"><summary>Can I copy a video to the clipboard like an image?</summary><div class="ans"><p>Browsers can copy text and images but not video files. KLIPS adds that: one click copies the video as an MP4 (or MP3), ready to paste. It works on TikTok, Instagram, YouTube Shorts, X, Reddit, LinkedIn and more, in Chrome, Edge, Brave and Firefox on Windows and macOS.</p></div></details>
       <details><summary>Is KLIPS really free?</summary><div class="ans"><p>Yes. No clip limits, no watermarks, no subscription and no account. The extension and the desktop service are open source on <a href="https://github.com/Eumennn/Klips" rel="noopener">GitHub</a>.</p></div></details>
       <details><summary>Which sites and browsers are supported?</summary><div class="ans"><p><b>Sites:</b> YouTube (Shorts and regular videos), TikTok, Instagram (Reels, posts and Stories) and X — plus Reddit, Facebook, Threads, Bluesky, Tumblr, Pinterest, Twitch, Kick, Vimeo, Dailymotion, Streamable, 9GAG and LinkedIn (a KLIPS button appears on the video). Sites that only show video to logged-in users work when you are logged in there.</p><p><b>Browsers:</b> Chrome, Brave, Edge, Opera, Vivaldi and Arc, plus Firefox, Zen, LibreWolf and Waterfox (one-click signed add-on). Safari isn’t supported yet.</p></div></details>
       <details id="faq-app"><summary>Do I need the desktop app?</summary><div class="ans"><p>Not to start. Without it, KLIPS puts the video’s link on your clipboard and keeps the video in the extension. Press <span class="k js-paste">Ctrl+V</span> in a web chat (WhatsApp Web, Discord, Telegram Web, Messenger, Slack and others) and KLIPS pastes the video instead of the link. Anywhere else, the link is pasted.</p><p>Browsers can’t put a real video <i>file</i> on your clipboard, so the WhatsApp and Discord <i>apps</i> need the small KLIPS desktop app. It also handles videos that arrive in pieces (most Instagram, Reddit and YouTube videos), MP3, trimming and live streams. It runs only on your own computer (127.0.0.1). Without it, KLIPS tells you when a video needs it.</p></div></details>
