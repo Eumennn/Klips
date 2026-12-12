@@ -730,7 +730,7 @@
    "name": "What data does KLIPS collect?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "None. Clips are processed locally and temporary files are deleted automatically. The only optional message is the feedback form after uninstalling. This website (not the app) counts visits and download clicks with PostHog: no cookies, nothing stored in your browser, no session recording, no personal data."
+    "text": "Clips are processed on your computer and temporary files are deleted automatically. Videos, links and the pages you visit are never sent anywhere. The Chrome version sends an anonymous count each time you press Klip: the site name (like “tiktok”), whether it worked, and the version. You can turn this off in KLIPS settings under “Anonymous usage stats”; the Firefox version sends nothing. Details are in the privacy policy. This website (not the app) counts visits and download clicks with PostHog: no cookies, nothing stored in your browser, no session recording, no personal data."
    }
   },
   {
@@ -1019,8 +1019,7 @@
             <div class="km-sep"></div>
             <div class="km-title">Video quality</div>
             <div class="km-q">Original</div><div class="km-q">1080p</div><div class="km-q on">720p <span>✓</span></div><div class="km-q">480p</div><div class="km-q">360p</div>
-            <div class="km-sep"></div>
-            <div class="km-item km-off"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>Turn KLIPS off</div>
+            
           </div>
           <div class="km-trim">
             <div class="phone"></div>
@@ -1030,7 +1029,7 @@
         </div></div>
         <div class="card-text">
           <h3 class="h3">Just the part you want. <span class="dim">Right-click (or long-press) the Klip button on a Short, Reel, TikTok or X video and choose Trim clip.</span></h3>
-          <p>The video opens in the middle of the page with a bar under it. Drag the two handles, press Copy clip, and only those seconds land on your clipboard. The same menu sets the video quality and can turn KLIPS off.</p>
+          <p>The video opens in the middle of the page with a bar under it. Drag the two handles, press Copy clip, and only those seconds land on your clipboard. The same menu sets the video quality.</p>
         </div>
       </article>
 
@@ -1175,7 +1174,7 @@
       <details id="faq-portable"><summary>Is there a portable version?</summary><div class="ans"><p>Yes. Download <a href="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Portable-Windows-x64.zip" rel="noopener">the Windows portable .zip</a>, or the macOS one for <a href="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Portable-macOS-arm64.tar.gz" rel="noopener">Apple silicon</a> / <a href="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Portable-macOS-x86_64.tar.gz" rel="noopener">Intel</a>. Unpack it anywhere, even a USB stick, and run <code>KLIPSHelper</code> from the <code>KLIPS</code> folder. Then load the <code>extension</code> folder next to it in your browser (Developer mode → Load unpacked). <code>PORTABLE.txt</code> inside has the steps.</p><p>Nothing is registered: it doesn't start with your computer, and deleting the folder removes it. Smart App Control blocks the portable version too.</p></div></details>
       <details><summary>Can I pick the video quality?</summary><div class="ans"><p>Yes. Right-click (or long-press) the Klip button on any video to open the KLIPS menu and pick Original, 1080p, 720p, 480p or 360p. Every clip after that uses it, and you can also set it in the extension's Settings. The number is the short side, so 720p is 720x1280 on a vertical Short and 1280x720 on a wide video. Lower quality copies faster and fits chat limits more easily.</p></div></details>
       <details><summary>Can I copy just part of a Short, Reel or TikTok?</summary><div class="ans"><p>Yes. Right-click (or long-press) the Klip button and choose <b>Trim clip</b>. The video opens in the middle of the page with a bar under it: drag the two handles to the part you want, then press Copy clip. To hide the buttons on every site, use the switch in the extension popup.</p><p>On Firefox, Zen and LibreWolf this menu arrives once Mozilla approves the new version of the add-on.</p></div></details>
-      <details><summary>What data does KLIPS collect?</summary><div class="ans"><p>None. Clips are processed locally and temporary files are deleted automatically. The only optional message is the feedback form after uninstalling.</p><p>This website (not the app) counts visits and download clicks with PostHog: no cookies, nothing stored in your browser, no session recording, no personal data.</p></div></details>
+      <details id="faq-data"><summary>What data does KLIPS collect?</summary><div class="ans"><p>Clips are processed on your computer and temporary files are deleted automatically. Videos, links and the pages you visit are never sent anywhere. The Chrome version sends an anonymous count each time you press Klip: the site name (like “tiktok”), whether it worked, and the version. You can turn this off in KLIPS settings under “Anonymous usage stats”; the Firefox version sends nothing. Details are in the <a href="privacy.html#usage-stats">privacy policy</a>.</p><p>This website (not the app) counts visits and download clicks with PostHog: no cookies, nothing stored in your browser, no session recording, no personal data.</p></div></details>
       <details><summary>How do I uninstall KLIPS?</summary><div class="ans"><p><b>Windows:</b> Settings → Apps → Installed apps → KLIPS → Uninstall. <b>macOS:</b> open <b>Uninstall KLIPS.command</b> in ~/Applications/KLIPS, or run <span class="k">curl -fsSL https://klips.click/install.sh | bash -s -- --uninstall</span>. Then remove the extension from your browser.</p></div></details>
       <details><summary>Is it legal to copy videos?</summary><div class="ans"><p>KLIPS is meant for personal use, like sharing a clip with friends. You’re responsible for respecting copyright and each platform’s terms.</p></div></details>
     </div>
