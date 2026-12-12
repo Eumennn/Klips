@@ -3746,7 +3746,7 @@
     ["pointerdown", "mousedown", "click", "keydown"].forEach(t => note.addEventListener(t, (e) => e.stopPropagation()));
     const texts = make("div", "clip-update-texts");
     const sub = make("span", "clip-update-sub", T("updPageSub"));
-    texts.append(make("strong", "clip-update-title", T("updTitle", { v: info.latest })), sub);
+    texts.append(make("strong", "clip-update-title", T(info.app ? "updAppTitle" : "updTitle", { v: info.latest })), sub);
     const go = make("button", "clip-update-go", T("updBtn"));
     const x = make("button", "clip-update-x", "×");
     go.type = x.type = "button";

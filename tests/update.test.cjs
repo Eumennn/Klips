@@ -7,7 +7,7 @@ const vm = require("node:vm");
 
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 
-function worker({ latest = "2.0.1", update = { success: true }, statuses = [], store = {}, scheme = "chrome-extension" } = {}) {
+function worker({ latest = "2.0.1", update = { success: true }, statuses = [], store = {}, scheme = "chrome-extension", app = null } = {}) {
   const seen = { reloads: 0, stages: [], github: 0, polls: 0 };
   const event = { addListener() {} };
   let onMessage = null;
@@ -20,6 +20,7 @@ function worker({ latest = "2.0.1", update = { success: true }, statuses = [], s
     fetch: async (url) => {
       const u = new URL(url);
       if (u.hostname === "api.github.com") { seen.github++; return json({ tag_name: "v" + latest }); }
+      if (u.pathname === "/health" && app) return json({ service: "KLIPS Helper", active: true, version: app });
       if (u.pathname === "/update") return update ? json(update) : { ok: false, status: 404 };
       if (u.pathname === "/update_status") {
         const s = statuses[Math.min(seen.polls++, statuses.length - 1)];
@@ -69,6 +70,25 @@ test("no offer when this is the newest version, and never on Firefox", async () 
   assert.equal(ff.seen.github, 0);
 });
 
+test("a store-updated extension next to an older app offers to update the app, not itself", async () => {
+  const ff = worker({ scheme: "moz-extension", app: "1.9.5" });
+  const info = await ff.ask("UPDATE_INFO");
+  assert.deepEqual({ ...info }, { latest: "2.0.0", current: "1.9.5", app: true });
+  assert.equal(ff.seen.github, 0);   // the store's version is the target, no GitHub call
+  for (const app of ["2.0.0", "2.0.3"]) assert.equal(await worker({ scheme: "moz-extension", app }).ask("UPDATE_INFO"), null);
+});
+
+test("updating the app from a store copy finishes without reloading the extension", async () => {
+  const w = worker({ scheme: "moz-extension", app: "1.9.5", statuses: [
+    { stage: "downloading", pct: 50, installed: "1.9.5" },
+    null,
+    { stage: "idle", pct: 0, installed: "2.0.0" },     // the new app: same version as the extension
+  ] });
+  await w.run();
+  assert.equal(w.seen.reloads, 0);
+  assert.equal(w.seen.stages.at(-1), "done");
+});
+
 test("reloads once the new files are in, also across a helper restart", async () => {
   const w = worker({ statuses: [
     { stage: "downloading", pct: 40, installed: "2.0.0" },
@@ -97,7 +117,7 @@ test("a rolled-back, blocked or unsupported update says so and does not reload",
 
 test("every update text exists in all six languages", () => {
   const src = read("content/i18n.js");
-  for (const key of ["updPageSub", "updRunning", "updRestart", "updDone", "updFailed", "updBlocked", "updNotReady", "updCopyCmd", "updHow"]) {
+  for (const key of ["updAppTitle", "updAppSub", "updPageSub", "updRunning", "updRestart", "updDone", "updFailed", "updBlocked", "updNotReady", "updCopyCmd", "updHow"]) {
     assert.equal(src.split(`${key}: `).length - 1, 5, key);   // [en, tr] + es, it, fr, de
   }
 });

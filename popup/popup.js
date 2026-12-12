@@ -77,8 +77,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       const btn = document.getElementById("upd-btn");
       const x = document.getElementById("upd-x");
       let copyMode = false;
-      document.getElementById("upd-title").textContent = T("updTitle", { v: info.latest });
-      sub.textContent = T("updSub", { v: info.current });
+      document.getElementById("upd-title").textContent = T(info.app ? "updAppTitle" : "updTitle", { v: info.latest });
+      sub.textContent = T(info.app ? "updAppSub" : "updSub", { v: info.current });
       const show = (u) => {
         if (!u) return;
         btn.hidden = x.hidden = u.stage !== "error";

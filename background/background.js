@@ -692,8 +692,21 @@ function newerVersion(a, b) {
 
 /** { latest, current } when GitHub has a newer release (asked at most every 6 hours), else null. */
 async function updateInfo() {
-  if (IS_FIREFOX || KLIPS_HELPER.isStore) return null;   // both stores update their copy themselves
   const current = chrome.runtime.getManifest().version;
+  if (IS_FIREFOX || KLIPS_HELPER.isStore) {
+    // Both stores update the extension themselves, but not the desktop app next to it: when the
+    // store brings a newer extension, offer to bring the app up to the same version (same release).
+    // /health itself, not getHelperHealth(): an app too old to know this copy (403 on clips) is
+    // exactly the one that needs the offer. If it can't update itself, the offer copies the
+    // install command, which brings any old app up to date.
+    let health = null;
+    try {
+      const res = await fetch(`${HELPER_URL}/health`, { signal: AbortSignal.timeout(2000) });
+      health = res.ok ? await res.json() : null;
+    } catch (_) {}
+    const app = health && /^\d+\.\d+\.\d+$/.test(String(health.version || "")) ? health.version : null;
+    return app && newerVersion(current, app) ? { latest: current, current: app, app: true } : null;
+  }
   let { klipsLatest } = await chrome.storage.local.get("klipsLatest");
   if (!klipsLatest || Date.now() - (klipsLatest.t || 0) > 6 * 3600 * 1000) {
     const res = await fetch("https://api.github.com/repos/Eumennn/Klips/releases/latest", { signal: AbortSignal.timeout(5000) });
@@ -729,6 +742,9 @@ function reportUpdate(stage, pct, error = null) {
 
 async function runUpdate() {
   const current = chrome.runtime.getManifest().version;
+  // Store / Firefox copy: only the app is updated, up to this extension's version, and this
+  // extension stays as it is (no reload). A folder copy is replaced with a newer one and reloads.
+  const appOnly = IS_FIREFOX || KLIPS_HELPER.isStore;
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   await reportUpdate("downloading", 0);
   let started = null;
@@ -752,7 +768,9 @@ async function runUpdate() {
     if (s.stage === "error") return reportUpdate("error", 0, s.error || "failed");
     if (s.stage === "idle" || s.stage === "done") {
       // "idle" = a freshly started helper: the version on disk says whether the update went in
-      if (!newerVersion(s.installed, current)) return reportUpdate("error", 0, "failed");
+      const went = appOnly ? !!s.installed && !newerVersion(current, s.installed) : newerVersion(s.installed, current);
+      if (!went) return reportUpdate("error", 0, "failed");
+      if (appOnly) { helperAuth = { ok: true, at: 0 }; return reportUpdate("done", 100); }   // new app, new token
       for (let i = 0; i < 180 && clipsRunning > 0; i++) await pause(1000);   // don't cut off a clip
       await reportUpdate("done", 100);
       await pause(1200);
