@@ -14,7 +14,11 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         // yt-dlp + Python + FFmpeg are native: ship only the two ABIs phones use
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // -PwithX86: also x86_64, for the emulator test on GitHub (not in the phone build)
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (project.hasProperty("withX86")) abiFilters += "x86_64"
+        }
     }
 
     buildTypes {
