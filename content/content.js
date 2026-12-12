@@ -1144,6 +1144,51 @@
       if (hasPhotos && !photoBtn) addTweetButton(tweet, null);
       else if (!hasPhotos && photoBtn) photoBtn.remove();   // it was the cover of a video that loaded later
     });
+    handleXMediaViewer();
+  }
+
+  /** The action bar (reply, repost, like…) among the groups in root that pass keep. */
+  function xBar(root, keep) {
+    const groups = Array.from(root.querySelectorAll("div[role='group']")).filter(keep);
+    return groups.find((g) => g.querySelector("[data-testid='reply'], [data-testid='like'], [data-testid='unlike'], [data-testid='retweet']")) || groups[0] || null;
+  }
+
+  /**
+   * The full-screen media viewer (…/status/123/video/1, …/photo/1): the video sits outside any
+   * post, so the posts' buttons never see it. One button goes into the bar under the video.
+   */
+  function handleXMediaViewer() {
+    const dialog = document.querySelector("[role='dialog'][aria-modal='true']");
+    const route = window.location.pathname.match(/\/status\/(\d{15,22})\/(video|photo)\/(\d+)/);
+    const old = document.querySelector(".clip-x-modal");
+    const videos = dialog && route ? Array.from(dialog.querySelectorAll("video")).filter((v) => !v.closest("article")) : [];
+    if (!videos.length) { if (old) old.remove(); return; }
+    if (old && dialog.contains(old)) return;
+    if (old) old.remove();
+    const bar = xBar(dialog, (g) => !g.closest("article"));
+    if (!bar) return;
+
+    const btnWrapper = document.createElement("div");
+    btnWrapper.className = "clip-x-action-wrapper clip-x-modal";
+    if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
+    btnWrapper.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
+    btnWrapper.setAttribute("role", "button");
+    btnWrapper.setAttribute("aria-label", T("copyAria"));
+    btnWrapper.innerHTML = `<div class="clip-x-action-circle"><span class="clip-x-icon">${ICONS.scissors}</span><span>Klip</span></div>`;
+    btnWrapper.addEventListener("pointerdown", (e) => e.stopPropagation());
+    btnWrapper.addEventListener("mousedown", (e) => e.stopPropagation());
+    btnWrapper.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      // read again on click: the viewer's arrows change the address without a new page
+      const now = window.location.pathname.match(/\/status\/(\d{15,22})\/(video|photo)\/(\d+)/);
+      const shown = Array.from(dialog.querySelectorAll("video")).filter((v) => !v.closest("article"));
+      const video = shown.find((v) => !v.paused && !v.ended) || shown[0];
+      if (!now || !video) { showDynamicIslandMessage(T("tweetNotFound")); return; }
+      const exactUrl = `https://x.com/i/status/${now[1]}` + (now[2] === "video" ? `/video/${now[3]}` : "");
+      triggerCapture(btnWrapper, video, "x", exactUrl);
+    });
+    placeInXBar(bar, btnWrapper);
   }
 
   /** Which of the post's photos/videos this is ("…/status/1/video/2"); null when it has only one. */
@@ -1198,9 +1243,11 @@
       setPhotoLook(btnWrapper, true);
     }
 
-    // User request: Move button to the LEFT of the Grok logo
-    const grokEl = findGrokElement(tweet);
-    if (grokEl) {
+    // In the action bar next to reply, repost and like; the header (next to Grok) only when a post has no bar
+    const group = xBar(tweet, (g) => g.closest("article") === tweet);
+    if (!group) {
+      const grokEl = findGrokElement(tweet);
+      if (!grokEl) return;
       let targetUnit = grokEl.closest("button, [role='button']") || grokEl;
       if (targetUnit.parentElement && targetUnit.parentElement.childElementCount === 1 && targetUnit.parentElement !== tweet) {
         targetUnit = targetUnit.parentElement;
@@ -1208,26 +1255,26 @@
       targetUnit.insertAdjacentElement("beforebegin", btnWrapper);
       return;
     }
+    placeInXBar(group, btnWrapper);
+  }
 
-    // Fallback: If no Grok logo found, place in action toolbar before Bookmark or Share
-    const group = tweet.querySelector("div[role='group']");
-    if (group) {
-      const shareOrBookmark = group.querySelector(
-        "[data-testid='bookmark'], [data-testid='removeBookmark'], [aria-label*='Share' i], [aria-label*='Paylaş' i], [data-testid='share']"
-      );
-      if (shareOrBookmark) {
-        // Walk up to the toolbar's direct child so the pill becomes its own toolbar item
-        let itemWrapper = shareOrBookmark;
-        while (itemWrapper.parentElement && itemWrapper.parentElement !== group) {
-          itemWrapper = itemWrapper.parentElement;
-        }
-        if (itemWrapper.parentElement === group) group.insertBefore(btnWrapper, itemWrapper);
-        else group.appendChild(btnWrapper);
-      } else if (group.lastElementChild) {
-        group.insertBefore(btnWrapper, group.lastElementChild);
-      } else {
-        group.appendChild(btnWrapper);
+  /** Puts the button into an X action bar, before Bookmark/Share. */
+  function placeInXBar(group, btnWrapper) {
+    const shareOrBookmark = group.querySelector(
+      "[data-testid='bookmark'], [data-testid='removeBookmark'], [aria-label*='Share' i], [aria-label*='Paylaş' i], [data-testid='share']"
+    );
+    if (shareOrBookmark) {
+      // Walk up to the toolbar's direct child so the pill becomes its own toolbar item
+      let itemWrapper = shareOrBookmark;
+      while (itemWrapper.parentElement && itemWrapper.parentElement !== group) {
+        itemWrapper = itemWrapper.parentElement;
       }
+      if (itemWrapper.parentElement === group) group.insertBefore(btnWrapper, itemWrapper);
+      else group.appendChild(btnWrapper);
+    } else if (group.lastElementChild) {
+      group.insertBefore(btnWrapper, group.lastElementChild);
+    } else {
+      group.appendChild(btnWrapper);
     }
   }
 

@@ -203,45 +203,41 @@
   height: 34px !important;
 }
 
-/* X / Twitter Action Icon (Clean #350842 Native Compact Pill matching tweet header) */
+/* X / Twitter: one more item in the post's action bar (reply, repost, like…), in X's own size */
 .clip-x-action-wrapper {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  margin: 0 4px !important;
+  margin: 0 !important;
   cursor: pointer !important;
   user-select: none !important;
-  vertical-align: middle !important;
   flex-shrink: 0 !important;
   line-height: 1 !important;
 }
 
 .clip-x-action-circle {
-  height: 20px !important;
-  min-height: 20px !important;
-  max-height: 20px !important;
-  padding: 0 8px !important;
-  border-radius: 10px !important;
-  background: linear-gradient(135deg, #3b1046, #9c3f82) !important;
+  height: 30px !important;
+  padding: 0 12px 0 9px !important;
+  border-radius: 999px !important;
+  background: rgba(208, 123, 181, 0.13) !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 4px !important;
-  color: #ffffff !important;
+  gap: 6px !important;
+  color: #e3a2d2 !important;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-  font-size: 11px !important;
+  font-size: 13px !important;
   font-weight: 600 !important;
-  box-shadow: 0 1px 4px rgba(53, 8, 66, 0.4) !important;
-  transition: all 0.18s ease !important;
+  box-shadow: inset 0 0 0 1px rgba(208, 123, 181, 0.28) !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
   border: none !important;
   line-height: 1 !important;
+  white-space: nowrap !important;
 }
 
 .clip-x-action-wrapper:hover .clip-x-action-circle {
-  transform: translateY(-0.5px) !important;
-  background: linear-gradient(135deg, #4a1658, #b04b94) !important;
-  box-shadow: 0 2px 8px rgba(53, 8, 66, 0.6) !important;
-  color: #ffffff !important;
+  background: rgba(208, 123, 181, 0.24) !important;
+  color: #f6c9ea !important;
 }
 
 .clip-x-icon {
@@ -251,9 +247,12 @@
 
 .clip-x-icon svg,
 .clip-x-action-circle .clip-ext-spinner {
-  width: 11px !important;
-  height: 11px !important;
+  width: 16px !important;
+  height: 16px !important;
 }
+
+/* the media viewer's own bar is wider apart: a little air on both sides */
+.clip-x-modal { margin: 0 8px !important; }
 
 .clip-ext-icon-bolt {
   display: inline-flex !important;
