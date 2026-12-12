@@ -3474,6 +3474,22 @@
     return null;
   }
 
+  /** The same video pressed again while it is still on the clipboard: say so instead of copying it
+   *  all over again. A second press within a few seconds copies it anyway (the clipboard may have
+   *  changed since). */
+  const DUP_WINDOW = 10 * 60 * 1000;
+  let lastCopy = { key: null, at: 0 };
+  let dupWarn = { key: null, at: 0 };
+  function alreadyCopied(key) {
+    const now = Date.now();
+    if (!key || lastCopy.key !== key || now - lastCopy.at > DUP_WINDOW) return false;
+    if (dupWarn.key === key && now - dupWarn.at < 8000) { dupWarn = { key: null, at: 0 }; return false; }
+    dupWarn = { key, at: now };
+    showDynamicIslandMessage(T("alreadyCopied", { key: PASTE_KEY }), { info: true, icon: ICONS.check });
+    return true;
+  }
+  function rememberCopy(key) { lastCopy = { key, at: Date.now() }; dupWarn = { key: null, at: 0 }; }
+
   /** Lite mode, no desktop app: the video's link goes on the clipboard right away (still inside
    *  the click, so the browser allows it) and the file waits in the extension. Ctrl+V in a web
    *  chat pastes the file in place of that link (drop-bridge.js); anywhere else, the link. */
@@ -3483,6 +3499,8 @@
     const link = exactUrl && /^https?:/i.test(exactUrl) && !isCdn(exactUrl) ? exactUrl : location.href;
     let domSrc = videoEl ? (videoEl.currentSrc || videoEl.src || null) : null;
     if (!domSrc && isCdn(exactUrl)) domSrc = exactUrl;
+    const dupKey = "lite|" + link;
+    if (alreadyCopied(dupKey)) return;
     let copied = false;
     try { await navigator.clipboard.writeText(link); copied = true; } catch (_) {}
     targetWrapper.setAttribute("data-loading", "true");
@@ -3493,6 +3511,7 @@
     targetWrapper.removeAttribute("data-loading");
     resetButtonState(targetWrapper);
     if (res && res.success && copied) {
+      rememberCopy(dupKey);
       showDynamicIslandMessage(T("liteReady", { key: PASTE_KEY }), { info: true, icon: ICONS.check });
     } else if (res && res.success) {
       showDynamicIslandMessage(T("liteNoClipboard"));   // the video is ready, the browser refused the clipboard
@@ -3542,6 +3561,9 @@
       cancelCapture(targetWrapper);
       return;
     }
+    // live streams change every second: always a new clip
+    const dupKey = liveSeconds ? null : [exactUrl || location.href, String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? ""].join("|");
+    if (alreadyCopied(dupKey)) return;
     targetWrapper.setAttribute("data-loading", "true");
     offerUpdate();   // a new version? says so in the corner, the clip goes on as usual
 
@@ -3675,6 +3697,7 @@
 
           // Helper servisi çalışıyorsa doğrudan sistem panosuna (Ctrl+V / Cmd+V) kopyalandı
           const clipboardReady = !!response.clipboardCopied;
+          if (clipboardReady && dupKey) rememberCopy(dupKey);
 
           // Masaüstü servisi açık değilse otomatik doğrudan tarayıcı indirmesini tetikle (yalnızca tam ve geçerli MP4 için)
           const isFragmentOrChunk = (url) => {

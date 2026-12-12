@@ -238,6 +238,7 @@
     setReadySub: ["Refresh your video tabs and press the Klip button.", "Video sekmelerini yenile ve Klip butonuna bas."],
     litePreparing: ["Getting the video…", "Video hazırlanıyor…"],
     liteReady: ["Ready: press {key} in WhatsApp Web, Discord or Telegram Web", "Hazır: WhatsApp Web, Discord ya da Telegram Web'de {key} yap"],
+    alreadyCopied: ["Already on your clipboard: press {key} to paste. Press again to copy it anew.", "Bu video zaten panoda: yapıştırmak için {key}. Yeniden kopyalamak için tekrar bas."],
     liteNeedsApp: ["This video needs the KLIPS app. The KLIPS window shows how to install it.", "Bu video için KLIPS uygulaması gerekiyor. Kurulumu KLIPS penceresinde."],
     liteTooBig: ["This video is too big without the KLIPS app.", "Bu video KLIPS uygulaması olmadan çok büyük."],
     litePasting: ["KLIPS: adding the video…", "KLIPS: video ekleniyor…"],
@@ -262,6 +263,7 @@
     es: {
       litePreparing: "Preparando el vídeo…",
       liteReady: "Listo: pulsa {key} en WhatsApp Web, Discord o Telegram Web",
+      alreadyCopied: "Ya está en tu portapapeles: pulsa {key} para pegar. Pulsa otra vez para copiarlo de nuevo.",
       liteNeedsApp: "Este vídeo necesita la app KLIPS. La ventana de KLIPS explica cómo instalarla.",
       liteTooBig: "Este vídeo es demasiado grande sin la app KLIPS.",
       litePasting: "KLIPS: añadiendo el vídeo…",
@@ -482,6 +484,7 @@
     it: {
       litePreparing: "Preparo il video…",
       liteReady: "Pronto: premi {key} in WhatsApp Web, Discord o Telegram Web",
+      alreadyCopied: "È già negli appunti: premi {key} per incollare. Premi di nuovo per copiarlo ancora.",
       liteNeedsApp: "Questo video richiede l'app KLIPS. La finestra di KLIPS spiega come installarla.",
       liteTooBig: "Questo video è troppo grande senza l'app KLIPS.",
       litePasting: "KLIPS: aggiungo il video…",
@@ -702,6 +705,7 @@
     fr: {
       litePreparing: "Préparation de la vidéo…",
       liteReady: "Prêt : appuie sur {key} dans WhatsApp Web, Discord ou Telegram Web",
+      alreadyCopied: "Déjà dans ton presse-papiers : appuie sur {key} pour coller. Appuie encore pour le recopier.",
       liteNeedsApp: "Cette vidéo a besoin de l'app KLIPS. La fenêtre KLIPS explique comment l'installer.",
       liteTooBig: "Cette vidéo est trop lourde sans l'app KLIPS.",
       litePasting: "KLIPS : ajout de la vidéo…",
@@ -922,6 +926,7 @@
     de: {
       litePreparing: "Video wird vorbereitet…",
       liteReady: "Bereit: drücke {key} in WhatsApp Web, Discord oder Telegram Web",
+      alreadyCopied: "Schon in deiner Zwischenablage: drücke {key} zum Einfügen. Nochmal drücken kopiert es neu.",
       liteNeedsApp: "Dieses Video braucht die KLIPS-App. Das KLIPS-Fenster zeigt, wie du sie installierst.",
       liteTooBig: "Dieses Video ist ohne die KLIPS-App zu groß.",
       litePasting: "KLIPS: Video wird eingefügt…",
