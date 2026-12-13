@@ -28,7 +28,9 @@ const launch = () => puppeteer.launch({
   headless: false, userDataDir: profile, defaultViewport: { width: 1000, height: 700 },
   ignoreDefaultArgs: ["--disable-extensions"],
   args: [`--load-extension=${ext}`, `--disable-extensions-except=${ext}`, "--no-sandbox", "--ignore-certificate-errors",
-    "--host-resolver-rules=" + ["www.instagram.com", "x.com", "www.reddit.com", "www.linkedin.com", "scontent.cdninstagram.com", "pbs.twimg.com", "preview.redd.it", "media.licdn.com"].map((h) => `MAP ${h} 127.0.0.1:8443`).join(",")],
+    "--host-resolver-rules=" + ["www.instagram.com", "x.com", "www.reddit.com", "www.linkedin.com", "scontent.cdninstagram.com", "pbs.twimg.com", "preview.redd.it", "media.licdn.com"].map((h) => `MAP ${h} 127.0.0.1:8443`)
+      // test presses must not reach the real usage counts
+      .concat("MAP eu.i.posthog.com 127.0.0.1:9").join(",")],
 });
 
 // 60 s of silence: enough of a "video" for the trim window
