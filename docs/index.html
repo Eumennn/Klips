@@ -364,16 +364,63 @@
   .foot-bottom { margin-top: 50px; padding-top: 22px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 12.5px; color: var(--ink-3); }
 
   /* ---------- Feedback modal ---------- */
-  .fb-backdrop { position: fixed; inset: 0; z-index: 999; background: rgba(0,0,0,0.7); backdrop-filter: blur(10px); display: none; align-items: center; justify-content: center; padding: 16px; }
-  .fb-backdrop.open { display: flex; }
-  .fb-modal { width: 100%; max-width: 500px; max-height: calc(100vh - 32px); overflow-y: auto; background: #161618; border: 1px solid var(--line-2); border-radius: 24px; padding: clamp(20px, 5vw, 28px); box-shadow: 0 40px 100px rgba(0,0,0,0.8); }
-  .fb-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 14px; }
-  .fb-chip { padding: 8px 13px; border-radius: 999px; font: 500 13px var(--text); background: rgba(255,255,255,0.05); border: 1px solid var(--line-2); color: var(--ink-2); cursor: pointer; }
-  .fb-chip[aria-pressed="true"] { background: #fff; color: #000; border-color: #fff; }
-  .fb-textarea { width: 100%; min-height: 96px; resize: vertical; border-radius: 14px; padding: 12px 14px; background: #0e0e10; border: 1px solid var(--line-2); color: var(--ink); font: 14px/1.5 var(--text); outline: none; }
-  .fb-textarea:focus { border-color: var(--blue-2); }
+  .fb-backdrop { position: fixed; inset: 0; z-index: 999; background: rgba(6,3,10,0.72); backdrop-filter: blur(12px); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .fb-backdrop.open { display: flex; animation: fbFade .2s ease; }
+  @keyframes fbFade { from { opacity: 0; } }
+  @keyframes fbRise { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+  .fb-modal { position: relative; width: 100%; max-width: 520px; max-height: calc(100vh - 32px); overflow-y: auto; border-radius: 28px; padding: clamp(22px, 5vw, 32px); color: var(--ink);
+    background: radial-gradient(120% 70% at 0% 0%, rgba(156,63,130,0.32), transparent 55%), radial-gradient(90% 60% at 100% 0%, rgba(122,92,255,0.18), transparent 60%), #151217;
+    border: 1px solid rgba(232,184,216,0.16); box-shadow: 0 40px 120px rgba(0,0,0,0.75); animation: fbRise .28s cubic-bezier(.2,.8,.2,1); }
+  .fb-modal:focus { outline: none; }
+  .fb-x { position: absolute; top: 16px; right: 16px; width: 34px; height: 34px; border-radius: 50%; border: none; background: rgba(255,255,255,0.07); color: var(--ink-2); font-size: 20px; line-height: 1; cursor: pointer; }
+  .fb-x:hover { background: rgba(255,255,255,0.14); color: var(--ink); }
+  .fb-head { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+  .fb-logo { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: #fff; background: #6d1f7e; }
+  .fb-logo svg { width: 19px; height: 19px; }
+  .fb-pill { font: 600 12px var(--text); letter-spacing: .04em; text-transform: uppercase; color: var(--rose); }
+  .fb-title { font: 700 clamp(24px, 5vw, 30px)/1.1 var(--display); letter-spacing: -0.03em; margin: 0 0 8px; }
+  .fb-lead { font-size: 14.5px; line-height: 1.55; color: var(--ink-2); margin: 0; }
+  .fb-label { font: 600 12.5px var(--text); color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; margin: 22px 0 10px; }
+  .fb-moods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 20px; }
+  .fb-mood { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px 14px; border-radius: 18px; cursor: pointer; background: rgba(255,255,255,0.04); border: 1px solid var(--line-2); color: var(--ink-2); font: 600 13px var(--text); transition: transform .15s ease, background .15s ease, border-color .15s ease; }
+  .fb-mood span { font-size: 30px; line-height: 1; filter: grayscale(.35); transition: transform .2s ease, filter .2s ease; }
+  .fb-mood:hover { background: rgba(255,255,255,0.07); color: var(--ink); }
+  .fb-mood:hover span { transform: scale(1.12); filter: none; }
+  .fb-mood[aria-pressed="true"] { background: rgba(208,123,181,0.16); border-color: rgba(232,184,216,0.6); color: #fff; }
+  .fb-mood[aria-pressed="true"] span { filter: none; transform: scale(1.12); }
+  .fb-pick { position: relative; }
+  .fb-pick-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 52px; padding: 0 16px; border-radius: 16px; cursor: pointer; text-align: left; background: rgba(0,0,0,0.35); border: 1px solid var(--line-2); color: var(--ink); font: 500 14.5px var(--text); transition: border-color .15s ease, box-shadow .15s ease; }
+  .fb-pick-btn:hover { border-color: rgba(255,255,255,0.22); }
+  .fb-pick-btn[aria-expanded="true"], .fb-pick-btn:focus-visible { border-color: var(--blue-2); box-shadow: 0 0 0 4px rgba(208,123,181,0.15); outline: none; }
+  .fb-pick-btn .is-empty { color: var(--ink-3); }
+  .fb-chev { width: 18px; height: 18px; color: var(--ink-2); flex-shrink: 0; transition: transform .2s ease; }
+  .fb-pick-btn[aria-expanded="true"] .fb-chev { transform: rotate(180deg); }
+  .fb-menu { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 5; padding: 6px; border-radius: 18px; background: #1d1920; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 24px 60px rgba(0,0,0,0.6); animation: fbMenu .16s ease; }
+  .fb-menu[hidden], .fb-opt[hidden], .fb-moods[hidden] { display: none; }
+  @keyframes fbMenu { from { opacity: 0; transform: translateY(-4px); } }
+  .fb-opt { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border: none; border-radius: 12px; background: none; color: var(--ink); cursor: pointer; text-align: left; font: 14px var(--text); }
+  .fb-opt span { display: flex; flex-direction: column; gap: 2px; }
+  .fb-opt b { font-weight: 600; }
+  .fb-opt small { font-size: 12.5px; color: var(--ink-3); }
+  .fb-opt:hover, .fb-opt:focus-visible { background: rgba(255,255,255,0.07); outline: none; }
+  .fb-opt-ok { width: 18px; height: 18px; color: var(--blue-2); flex-shrink: 0; visibility: hidden; }
+  .fb-opt[aria-selected="true"] .fb-opt-ok { visibility: visible; }
+  .fb-field { position: relative; margin-top: 18px; }
+  .fb-textarea, .fb-input { width: 100%; border-radius: 16px; padding: 13px 15px; background: rgba(0,0,0,0.35); border: 1px solid var(--line-2); color: var(--ink); font: 14.5px/1.5 var(--text); outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
+  .fb-textarea { min-height: 104px; resize: vertical; padding-bottom: 26px; }
+  .fb-input { margin-top: 10px; }
+  .fb-textarea:focus, .fb-input:focus { border-color: var(--blue-2); box-shadow: 0 0 0 4px rgba(208,123,181,0.15); }
+  .fb-count { position: absolute; right: 14px; bottom: 10px; font: 12px var(--text); color: var(--ink-3); pointer-events: none; }
+  .fb-err { display: none; margin-top: 12px; font-size: 13px; color: #ff8a8a; }
+  .fb-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 20px; flex-wrap: wrap; }
+  .fb-privacy { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-3); max-width: 270px; line-height: 1.4; }
+  .fb-send { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 999px; border: none; cursor: pointer; font: 700 14.5px var(--text); color: #120a16; background: #fff; box-shadow: 0 10px 30px rgba(208,123,181,0.25); transition: transform .12s ease, opacity .15s ease; }
+  .fb-send:hover { transform: translateY(-1px); }
+  .fb-send:disabled { opacity: .6; cursor: default; transform: none; }
+  .fb-done { text-align: center; padding: 18px 0 6px; }
+  .fb-done-ic { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 18px; display: grid; place-items: center; font-size: 30px; background: rgba(50,213,131,0.14); color: var(--mint); box-shadow: 0 0 0 8px rgba(50,213,131,0.06); }
+  @media (max-width: 480px) { .fb-mood { padding: 14px 4px 12px; font-size: 12px; } .fb-mood span { font-size: 26px; } .fb-foot { flex-direction: column-reverse; align-items: stretch; } .fb-send { justify-content: center; } .fb-privacy { max-width: none; justify-content: center; } }
   .icon-btn { background: rgba(255,255,255,0.06); border: none; color: var(--ink-2); cursor: pointer; width: 30px; height: 30px; border-radius: 50%; font-size: 18px; line-height: 1; }
-
   .rv { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
   .rv.in { opacity: 1; transform: none; }
 
@@ -1284,36 +1331,52 @@
 </footer>
 
 <div class="fb-backdrop" id="fb-modal" role="dialog" aria-modal="true" aria-labelledby="fb-title" aria-hidden="true">
-  <div class="fb-modal">
-    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
-      <span class="eyebrow" id="fb-pill">Feedback</span>
-      <button type="button" class="icon-btn" data-close-feedback aria-label="Close">×</button>
-    </div>
+  <div class="fb-modal" tabindex="-1">
+    <button type="button" class="fb-x" data-close-feedback aria-label="Close">×</button>
     <div id="fb-form-view">
-      <h3 id="fb-title" class="h3" style="font-size:24px; margin-bottom:8px;">Share your feedback.</h3>
-      <p id="fb-lead" style="font-size:14.5px; line-height:1.55; color:var(--ink-2);">What’s working, what isn’t?</p>
-      <div class="fb-chips" id="fb-chips">
-        <button type="button" class="fb-chip" aria-pressed="false" data-reason="Didn't work on a site">Didn’t work on a site</button>
-        <button type="button" class="fb-chip" aria-pressed="false" data-reason="Button in the wrong place">Button in the wrong place</button>
-        <button type="button" class="fb-chip" aria-pressed="false" data-reason="Too complicated to set up">Too complicated to set up</button>
-        <button type="button" class="fb-chip" aria-pressed="false" data-reason="Performance / resource usage">Performance</button>
-        <button type="button" class="fb-chip" aria-pressed="false" data-reason="Found an alternative">Found an alternative</button>
-        <button type="button" class="fb-chip" aria-pressed="false" data-reason="Feature request">Feature request</button>
-        <button type="button" class="fb-chip" aria-pressed="false" data-reason="Other">Other</button>
+      <div class="fb-head"><span class="fb-logo"><svg aria-hidden="true"><use href="#g-klips"/></svg></span><span class="fb-pill" id="fb-pill">Feedback</span></div>
+      <h3 id="fb-title" class="fb-title">How’s KLIPS working for you?</h3>
+      <p id="fb-lead" class="fb-lead">One tap is enough. A few words help even more.</p>
+      <div class="fb-moods" id="fb-moods" role="group" aria-label="How is it going">
+        <button type="button" class="fb-mood" aria-pressed="false" data-mood="Mood: love it"><span aria-hidden="true">😍</span>Love it</button>
+        <button type="button" class="fb-mood" aria-pressed="false" data-mood="Mood: okay"><span aria-hidden="true">🙂</span>It’s okay</button>
+        <button type="button" class="fb-mood" aria-pressed="false" data-mood="Mood: not working"><span aria-hidden="true">😕</span>Not working</button>
       </div>
-      <label for="fb-note" class="sr-only">Details</label>
-      <textarea class="fb-textarea" id="fb-note" maxlength="1500" placeholder="Anything else? (optional — which site, browser or OS)"></textarea>
-      <div id="fb-err" role="alert" style="display:none; margin-top:10px; font-size:13px; color:#ff6b6b;"></div>
-      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-dark btn-sm" data-close-feedback>Skip</button>
-        <button type="button" class="btn btn-white btn-sm" id="fb-submit-btn">Send feedback</button>
+      <div class="fb-label" id="fb-about">What’s it about?</div>
+      <div class="fb-pick" id="fb-pick">
+        <button type="button" class="fb-pick-btn" id="fb-pick-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="fb-about fb-pick-val"><span id="fb-pick-val" class="is-empty">Pick a topic (optional)</span><svg class="fb-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="fb-menu" id="fb-menu" role="listbox" aria-labelledby="fb-about" hidden>
+        <button type="button" role="option" aria-selected="false" class="fb-opt" data-mode="n" data-reason="Didn't work on a site" data-hint="Which site? A link to the post helps a lot."><span><b>A site didn’t work</b><small>Klip did nothing, or the copy failed</small></span><svg class="fb-opt-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" role="option" aria-selected="false" class="fb-opt" data-mode="n" data-reason="Button in the wrong place" data-hint="Which site, and where did the button show up?"><span><b>The button looks off</b><small>Wrong spot, covers something, hard to find</small></span><svg class="fb-opt-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" role="option" aria-selected="false" class="fb-opt" data-mode="n" data-reason="Too complicated to set up" data-hint="Which step got stuck? Windows or Mac?"><span><b>Setup was hard</b><small>Installing the helper or the extension</small></span><svg class="fb-opt-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" role="option" aria-selected="false" class="fb-opt" data-mode="n" data-reason="Feature request" data-hint="What should KLIPS do next?"><span><b>An idea</b><small>A site to add, something to change</small></span><svg class="fb-opt-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" role="option" aria-selected="false" class="fb-opt" data-mode="n" data-reason="Other" data-hint="Tell us anything."><span><b>Something else</b></span><svg class="fb-opt-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" role="option" aria-selected="false" class="fb-opt" data-mode="u" data-reason="Didn't work on a site" data-hint="Which site? A link to the post helps a lot."><span><b>It didn’t work on a site</b></span><svg class="fb-opt-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" role="option" aria-selected="false" class="fb-opt" data-mode="u" data-reason="Too complicated to set up" data-hint="Which step got stuck?"><span><b>Too hard to set up</b></span><svg class="fb-opt-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" role="option" aria-selected="false" class="fb-opt" data-mode="u" data-reason="Button in the wrong place" data-hint="Which site, and where?"><span><b>The button got in the way</b></span><svg class="fb-opt-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" role="option" aria-selected="false" class="fb-opt" data-mode="u" data-reason="Performance / resource usage" data-hint="What felt slow or heavy?"><span><b>Too slow or heavy</b></span><svg class="fb-opt-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" role="option" aria-selected="false" class="fb-opt" data-mode="u" data-reason="Found an alternative" data-hint="Which one, if you don’t mind?"><span><b>Found an alternative</b></span><svg class="fb-opt-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" role="option" aria-selected="false" class="fb-opt" data-mode="u" data-reason="Other" data-hint="Tell us anything."><span><b>Something else</b></span><svg class="fb-opt-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+      </div>
+      <div class="fb-field">
+        <label for="fb-note" class="sr-only">Details</label>
+        <textarea class="fb-textarea" id="fb-note" maxlength="1200" placeholder="Anything else? (optional)"></textarea>
+        <span class="fb-count" id="fb-count">0 / 1200</span>
+      </div>
+      <label for="fb-mail" class="sr-only">Email for a reply</label>
+      <input class="fb-input" id="fb-mail" type="email" maxlength="120" autocomplete="email" placeholder="Email, only if you’d like a reply">
+      <div id="fb-err" class="fb-err" role="alert"></div>
+      <div class="fb-foot">
+        <span class="fb-privacy">Sent privately to the developer, with your KLIPS version and OS. No account.</span>
+        <button type="button" class="fb-send" id="fb-submit-btn">Send feedback</button>
       </div>
     </div>
-    <div id="fb-done-view" style="display:none; text-align:center; padding:12px 0 4px;">
-      <div style="width:48px; height:48px; border-radius:50%; background:rgba(50,213,131,0.15); color:var(--mint); display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:700; margin:0 auto 14px;">✓</div>
-      <h3 class="h3" style="margin-bottom:8px;">Thank you!</h3>
-      <p style="font-size:14px; color:var(--ink-2); margin-bottom:20px;">Your feedback has been received.</p>
-      <button type="button" class="btn btn-white btn-sm" data-close-feedback>Back to KLIPS</button>
+    <div id="fb-done-view" class="fb-done" style="display:none;">
+      <div class="fb-done-ic">✓</div>
+      <h3 class="fb-title" id="fb-done-title">Thank you!</h3>
+      <p class="fb-lead" id="fb-done-lead" style="margin-bottom:24px;">It went straight to the developer. Every note gets read.</p>
+      <button type="button" class="fb-send" data-close-feedback>Back to KLIPS</button>
     </div>
   </div>
 </div>
@@ -1816,49 +1879,90 @@
   /* Feedback modal (also opened after uninstall via ?uninstalled=1) */
   var FEEDBACK_ENDPOINT = "https://klips.klips-app.workers.dev";
   var modal = $("#fb-modal"), isUninstall = false, lastFocus = null;
-  $$("#fb-chips .fb-chip").forEach(function (c) { c.addEventListener("click", function () { c.setAttribute("aria-pressed", String(c.getAttribute("aria-pressed") !== "true")); }); });
+  var mode = function () { return isUninstall ? "u" : "n"; };
+  var picked = function () { return modal.querySelector(".fb-opt[aria-selected='true']"); };
+  function setHint() {
+    var on = picked();
+    $("#fb-note").placeholder = on ? on.getAttribute("data-hint") + " (optional)" : "Anything else? (optional)";
+  }
+  function menuOpen(open) {
+    $("#fb-menu").hidden = !open; $("#fb-pick-btn").setAttribute("aria-expanded", String(open));
+    if (open) { var f = picked() || $("#fb-menu").querySelector(".fb-opt:not([hidden])"); if (f) f.focus(); }
+  }
+  function pick(o) {
+    var was = o && o.getAttribute("aria-selected") === "true";
+    $$(".fb-opt").forEach(function (x) { x.setAttribute("aria-selected", "false"); });
+    var val = $("#fb-pick-val");
+    if (o && !was) { o.setAttribute("aria-selected", "true"); val.textContent = o.querySelector("b").textContent; val.className = ""; }
+    else { val.textContent = "Pick a topic (optional)"; val.className = "is-empty"; }
+    setHint();
+  }
+  $("#fb-pick-btn").addEventListener("click", function () { menuOpen($("#fb-menu").hidden); });
+  $$(".fb-opt").forEach(function (o) { o.addEventListener("click", function () { pick(o); menuOpen(false); $("#fb-pick-btn").focus(); }); });
+  $("#fb-menu").addEventListener("keydown", function (e) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    var list = Array.prototype.filter.call(this.querySelectorAll(".fb-opt"), function (x) { return !x.hidden; });
+    var i = list.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
+    list[(i + list.length) % list.length].focus();
+  });
+  modal.addEventListener("click", function (e) { if (!$("#fb-menu").hidden && !$("#fb-pick").contains(e.target)) menuOpen(false); });
+  $$(".fb-mood").forEach(function (m) { m.addEventListener("click", function () {
+    var was = m.getAttribute("aria-pressed") === "true";
+    $$(".fb-mood").forEach(function (x) { x.setAttribute("aria-pressed", "false"); });
+    m.setAttribute("aria-pressed", String(!was));
+  }); });
+  $("#fb-note").addEventListener("input", function () { $("#fb-count").textContent = this.value.length + " / 1200"; });
   function openFeedback(uninstall) {
     isUninstall = !!uninstall; lastFocus = document.activeElement;
     $("#fb-pill").textContent = isUninstall ? "Uninstall feedback" : "Feedback";
-    $("#fb-title").textContent = isUninstall ? "Sorry to see you go." : "Share your feedback.";
-    $("#fb-lead").textContent = isUninstall ? "KLIPS has been removed. What made you uninstall? It helps us improve." : "What’s working, what isn’t? Your note goes straight to the developers.";
+    $("#fb-title").textContent = isUninstall ? "Sorry to see you go." : "How’s KLIPS working for you?";
+    $("#fb-lead").textContent = isUninstall ? "KLIPS has been removed. What made you uninstall? It really helps." : "One tap is enough. A few words help even more.";
+    $("#fb-about").textContent = isUninstall ? "Why did you uninstall?" : "What’s it about?";
+    $("#fb-moods").hidden = isUninstall;
+    $$(".fb-opt").forEach(function (o) { o.hidden = o.getAttribute("data-mode") !== mode(); });
+    pick(null); menuOpen(false);
     $("#fb-err").style.display = "none";
     $("#fb-form-view").style.display = "block"; $("#fb-done-view").style.display = "none";
     modal.classList.add("open"); modal.setAttribute("aria-hidden", "false"); document.body.style.overflow = "hidden";
-    setTimeout(function () { var f = modal.querySelector(".fb-chip"); if (f) f.focus(); }, 30);
+    setTimeout(function () { modal.querySelector(".fb-modal").focus(); }, 30);
   }
   function closeFeedback() {
     modal.classList.remove("open"); modal.setAttribute("aria-hidden", "true"); document.body.style.overflow = "";
     if (history.replaceState && (location.search.indexOf("uninstalled=1") !== -1 || location.hash === "#feedback")) history.replaceState({}, document.title, location.pathname);
     if (lastFocus && lastFocus.focus) lastFocus.focus();
-  }
-  window.__klipsOpenFeedback = openFeedback;
+  }  window.__klipsOpenFeedback = openFeedback;
   $$("[data-open-feedback]").forEach(function (el) { el.addEventListener("click", function (e) { e.preventDefault(); openFeedback(false); }); });
   $$("[data-close-feedback]").forEach(function (el) { el.addEventListener("click", closeFeedback); });
   modal.addEventListener("click", function (e) { if (e.target === modal) closeFeedback(); });
   document.addEventListener("keydown", function (e) {
     if (!modal.classList.contains("open")) return;
-    if (e.key === "Escape") { closeFeedback(); return; }
+    if (e.key === "Escape") { if (!$("#fb-menu").hidden) { menuOpen(false); $("#fb-pick-btn").focus(); } else closeFeedback(); return; }
     if (e.key === "Tab") {
-      var f = Array.prototype.filter.call(modal.querySelectorAll("button, textarea"), function (x) { return x.offsetParent !== null && !x.disabled; });
+      var f = Array.prototype.filter.call(modal.querySelectorAll("button, textarea, input"), function (x) { return x.offsetParent !== null && !x.disabled; });
       if (!f.length) return;
       if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
       else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
     }
   });
   $("#fb-submit-btn").addEventListener("click", function () {
-    var btn = this, selected = $$("#fb-chips .fb-chip[aria-pressed='true']").map(function (el) { return el.getAttribute("data-reason"); });
-    var note = ($("#fb-note").value || "").trim(), err = $("#fb-err");
-    if (!selected.length && !note) { err.textContent = "Please pick a reason or write a short note."; err.style.display = "block"; return; }
+    var btn = this, err = $("#fb-err");
+    var mood = isUninstall ? null : modal.querySelector(".fb-mood[aria-pressed='true']");
+    var selected = (mood ? [mood.getAttribute("data-mood")] : []).concat(picked() ? [picked().getAttribute("data-reason")] : []);
+    var note = ($("#fb-note").value || "").trim(), mail = ($("#fb-mail").value || "").trim();
+    if (!selected.length && !note) { err.textContent = isUninstall ? "Pick a reason or write a short note." : "Tap a face, pick a topic or write a short note."; err.style.display = "block"; return; }
+    if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) { err.textContent = "That email doesn’t look right. Leave it empty if you don’t need a reply."; err.style.display = "block"; return; }
+    if (mail) note = (note ? note + "\n\n" : "") + "Reply to: " + mail;
     err.style.display = "none"; btn.disabled = true; btn.textContent = "Sending…";
     var ver = new URLSearchParams(location.search).get("v") || tag || "v2.1.6";
     fetch(FEEDBACK_ENDPOINT, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reasons: selected, note: note, version: ver, platform: plat || "Unknown", isUninstall: isUninstall }) })
-      .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); $("#fb-form-view").style.display = "none"; $("#fb-done-view").style.display = "block"; track("feedback_sent", { uninstall: isUninstall }); })
-      .catch(function () { err.textContent = "Couldn’t send right now. Please try again, or open an issue on GitHub."; err.style.display = "block"; })
+      .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status);
+        $("#fb-done-lead").textContent = mail ? "It went straight to the developer. You’ll get a reply by email." : "It went straight to the developer. Every note gets read.";
+        $("#fb-form-view").style.display = "none"; $("#fb-done-view").style.display = "block"; track("feedback_sent", { uninstall: isUninstall, mood: mood ? mood.getAttribute("data-mood") : null }); })
+      .catch(function () { err.textContent = "Couldn’t send right now. Please try again in a minute."; err.style.display = "block"; })
       .finally(function () { btn.disabled = false; btn.textContent = "Send feedback"; });
-  });
-  var q = new URLSearchParams(location.search);
+  });  var q = new URLSearchParams(location.search);
   if (q.get("uninstalled") === "1") openFeedback(true);
   else if (location.hash === "#feedback") openFeedback(false);
 })();
