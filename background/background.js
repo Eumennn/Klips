@@ -216,6 +216,32 @@ try {
   });
 } catch (_) {}
 
+// Right-click on a post on X, Reddit or LinkedIn: "Copy post as image" / "Copy video with post".
+// The page knows which post was right-clicked (content.js keeps the last contextmenu target).
+const POST_MENU_PAGES = ["https://x.com/*", "https://twitter.com/*", "https://*.reddit.com/*", "https://*.linkedin.com/*"];
+async function buildPostMenus() {
+  if (!chrome.contextMenus) return;
+  try {
+    const { klipsLang, klipsOff } = await chrome.storage.local.get(["klipsLang", "klipsOff"]);
+    if (KLIPS_I18N.languages.includes(klipsLang)) KLIPS_I18N.setLang(klipsLang);
+    await chrome.contextMenus.removeAll();
+    if (klipsOff) return;
+    for (const [id, key] of [["klips-post-image", "mPostImage"], ["klips-post-video", "mPostVideo"]]) {
+      chrome.contextMenus.create({ id, title: KLIPS_I18N.t(key), contexts: ["all"], documentUrlPatterns: POST_MENU_PAGES }, () => void chrome.runtime.lastError);
+    }
+  } catch (_) {}
+}
+if (chrome.contextMenus) {
+  buildPostMenus();
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (!tab || tab.id == null || !/^klips-post-(image|video)$/.test(info.menuItemId)) return;
+    chrome.tabs.sendMessage(tab.id, { action: "POST_MENU", what: info.menuItemId.slice(11) }, { frameId: info.frameId || 0 }, () => void chrome.runtime.lastError);
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && (changes.klipsLang || changes.klipsOff)) buildPostMenus();
+  });
+}
+
 // LinkedIn video sources per tab: { mp4, mp4At, hls, hlsAt }
 const linkedinStreams = new Map();
 
@@ -306,7 +332,7 @@ const LITE_MAX = 40 * 1024 * 1024;   // base64 must stay well below Chrome's 64 
 /**
  * Universal Video & Audio Resolution
  */
-async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null, jobId = null, liveSeconds = null, maxHeight = null, lite = false) {
+async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null, jobId = null, liveSeconds = null, maxHeight = null, lite = false, card = null) {
   const cleanUrl = (url || "").trim();
   const platform = detectPlatform(cleanUrl);
   const isMp3 = (String(format).toLowerCase() === "mp3");
@@ -360,6 +386,8 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     clipOptions += `&start_time=${encodeURIComponent(startTime)}&end_time=${encodeURIComponent(endTime)}`;
   }
   if ([360, 480, 720, 1080].includes(maxHeight)) clipOptions += `&max_height=${maxHeight}`;
+  // "Copy video with post": the card the page sent to the app first (POST_CARD)
+  if (typeof card === "string" && /^[a-f0-9]{24}$/.test(card)) clipOptions += `&card=${card}`;
 
   // 1. Primary Engine: Local KLIPS Helper Companion (port 48123)
   let helperOnline = false;
@@ -877,7 +905,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender.tab ? sender.tab.id : null;
     clipsRunning++;
     chosenMaxHeight(message)
-      .then((maxHeight) => resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, maxHeight))
+      .then((maxHeight) => resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, maxHeight, false, message.card))
       .then(async (result) => {
         if (message.jobId && cancelledJobs.has(String(message.jobId))) {
           sendResponse({ success: false, cancelled: true, error: T("cancelled") });
@@ -1036,6 +1064,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         const base64 = btoa(binary);
         sendResponse({ success: true, base64, mimeType: "video/mp4" });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.action === "POST_CARD") {
+    // "Copy video with post": hands the card (PNG) to the desktop app; the clip then names it
+    (async () => {
+      try {
+        const bin = atob(String(message.base64 || ""));
+        if (!bin.length || bin.length > 8 * 1024 * 1024) throw new Error("bad card");
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const res = await helperFetch(`${HELPER_URL}/post_card`, {
+          method: "POST", body: bytes, headers: { "Content-Type": "image/png" }, signal: AbortSignal.timeout(10000),
+        });
+        const data = res.ok ? await res.json() : null;
+        sendResponse(data && data.card ? { success: true, card: data.card } : { success: false });
       } catch (err) {
         sendResponse({ success: false, error: err.message });
       }

@@ -979,6 +979,73 @@ def trim_clip(file_path, start_sec, end_sec):
     return file_path
 
 
+POST_CARDS = {}                     # card id -> (time, PNG path): the post header made by the extension
+POST_CARD_WIDTH = 1080              # the extension draws the card this wide
+
+
+def save_post_card(png):
+    """Keeps a post card (PNG from the extension) for the next /clip; returns its id or None."""
+    if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) > 8 * 1024 * 1024:
+        return None
+    for k, (t, p) in list(POST_CARDS.items()):
+        if time.time() - t > 600:
+            POST_CARDS.pop(k, None)
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+    os.makedirs(KLIPS_DIR, exist_ok=True)
+    card_id = uuid.uuid4().hex[:24]
+    path = os.path.join(KLIPS_DIR, f"card_{card_id}.png")
+    with open(path, "wb") as f:
+        f.write(png)
+    POST_CARDS[card_id] = (time.time(), path)
+    return card_id
+
+
+def add_post_card(file_path, card_id):
+    """'Copy video with post': the post's card (name, text, date) above the video, one MP4 that is
+    POST_CARD_WIDTH wide. Without FFmpeg or on any error the plain clip is used. Returns the path."""
+    kept = POST_CARDS.pop(card_id, None) if card_id else None
+    if not kept:
+        return file_path
+    card = kept[1]
+    try:
+        if not FFMPEG_PATH or not file_path.lower().endswith(".mp4") or not os.path.exists(file_path) or not os.path.exists(card):
+            return file_path
+        probe = subprocess.run([FFMPEG_PATH, "-i", file_path], capture_output=True, text=True, errors="ignore", **_SUBPROCESS_FLAGS).stderr or ""
+        has_audio = " Audio:" in probe
+        w = POST_CARD_WIDTH
+        out = os.path.join(os.path.dirname(file_path), f"post_{os.path.basename(file_path)}")
+        # the video at the card's width, under the card; the card is a still picture looped for the
+        # video's length (overlay follows the video's frames and ends with it)
+        graph = (f"[1:v]scale={w}:-2,setsar=1,format=yuv420p[c];"
+                 f"[0:v]fps=30,scale={w}:-2:flags=lanczos,setsar=1,format=yuv420p[v];"
+                 f"[c][v]vstack=inputs=2:shortest=1,pad=ceil(iw/2)*2:ceil(ih/2)*2[o]")
+        cmd = [FFMPEG_PATH, "-y", "-i", file_path, "-loop", "1", "-framerate", "30", "-i", card, "-filter_complex", graph, "-map", "[o]"]
+        if has_audio:
+            cmd += ["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k"]
+        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-r", "30", "-shortest", "-movflags", "+faststart", out]
+        run_ffmpeg(cmd, timeout=900, duration=_probe_duration(probe), span=(80, 90))
+        if os.path.exists(out) and os.path.getsize(out) > 15000:
+            print("⚡ [KLIPS] Post card added above the video")
+            try:
+                os.remove(file_path)
+            except OSError:
+                pass
+            return out
+    except ClipCancelled:
+        raise
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Could not add the post card: {e}")
+    finally:
+        try:
+            os.remove(card)
+        except OSError:
+            pass
+    return file_path
+
+
 def fit_for_chat(file_path):
     """Chat apps treat big videos as plain files (WhatsApp: 'preview not available', sent as a
     document) or refuse them (Discord over 10 MB). Short clips over the limit are re-encoded to fit:
@@ -2723,6 +2790,21 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        if urllib.parse.urlparse(self.path).path == "/post_card":
+            # The card for "Copy video with post": a PNG too big for a /clip address
+            card_id = None
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                size = 0
+            if self.host_ok() and privileged_request_ok(self.headers) and 0 < size <= 8 * 1024 * 1024:
+                card_id = save_post_card(self.rfile.read(size))
+            self.send_response(200 if card_id else 403)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"success": True, "card": card_id} if card_id else {"success": False}).encode())
+            return
         origin = self.headers.get("Origin") or ""
         ok = (self.path == "/token" and self.host_ok() and HELPER_TOKEN and self.headers.get("X-KLIPS-Client") == "1"
               and origin.startswith("chrome-extension://") and origin[len("chrome-extension://"):] in STORE_EXTENSION_IDS)
@@ -2796,6 +2878,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "version": "2.1.70",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
+                "post_card": bool(FFMPEG_PATH),    # POST /post_card + /clip?card= (video with the post above it)
                 # which yt-dlp clips use: an installed update's version, or "bundled"
                 "yt_dlp": (_ytdlp_update_state().get("version") if YTDLP_ACTIVE_ZIP else None) or "bundled",
                 # (no clip folder path here: /health is readable by any web page, and the path
@@ -2993,6 +3076,9 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     saved_path = res["path"]
                     if max_height and not live_seconds:
                         saved_path = limit_resolution(saved_path, max_height)
+                    card_id = query.get("card", [""])[0]
+                    if re.fullmatch(r"[a-f0-9]{24}", card_id) and media_format != "mp3":
+                        saved_path = add_post_card(saved_path, card_id)
                     saved_path = fit_for_chat(saved_path)
                     set_progress(97, "clipboard")   # last stop: a cancelled clip never reaches the clipboard
             except ClipCancelled:

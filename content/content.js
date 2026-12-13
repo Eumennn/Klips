@@ -2914,6 +2914,8 @@
     trim: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>',
     lang: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 3 4 6 4 9.5s-1 6.500-4 9.500c-3-3-4-6-4-9.500s1-6.500 4-9.500z"/></svg>',
     off: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>',
+    postImage: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8.5" r="2"/><line x1="12.5" y1="8.5" x2="17" y2="8.5"/><line x1="6" y1="13.5" x2="18" y2="13.5"/><line x1="6" y1="17" x2="14" y2="17"/></svg>',
+    postVideo: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="6" y1="7.5" x2="18" y2="7.5"/><line x1="3" y1="11" x2="21" y2="11"/><path d="M10.5 13.8v4.4l3.8-2.2z" fill="currentColor"/></svg>',
   };
 
   async function openQualityMenu(wrapper, x, y) {
@@ -2947,6 +2949,12 @@
     }
     if (trimmable(video)) {
       addItem(menuIcon.trim, T("mTrim"), "clip-qp-item", () => openTrimWindow(wrapper, video));
+      sep();
+    }
+    const post = postRoot(wrapper);
+    if (post) {
+      addItem(menuIcon.postImage, T("mPostImage"), "clip-qp-item", () => copyPostImage(post));
+      if (!isPhoto) addItem(menuIcon.postVideo, T("mPostVideo"), "clip-qp-item", () => copyVideoWithPost(post, wrapper));
       sep();
     }
 
@@ -3607,6 +3615,14 @@
         endTime = r.e;
       }
     }
+    // "Copy video with post": the card the app already has rides along the same way
+    let card = null;
+    const cardHolder = [targetWrapper, targetWrapper.closest && targetWrapper.closest(QUALITY_TARGETS)].find(w => w && w.__klipsCard);
+    if (cardHolder) {
+      const c = cardHolder.__klipsCard;
+      cardHolder.__klipsCard = null;
+      if (Date.now() - c.at < 5000 && String(mediaFormat).toLowerCase() !== "mp3") card = c.id;
+    }
     console.log("⚡ [KLIPS] Capturing video...", platform, exactUrl, startTime, endTime, mediaFormat);
 
     const hasTimeRange = startTime !== undefined && startTime !== null && endTime !== undefined && endTime !== null;
@@ -3617,7 +3633,7 @@
       return;
     }
     // live streams change every second: always a new clip
-    const dupKey = liveSeconds ? null : [exactUrl || location.href, String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? ""].join("|");
+    const dupKey = liveSeconds ? null : [exactUrl || location.href, String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? "", card ?? ""].join("|");
     if (alreadyCopied(dupKey)) return;
     targetWrapper.setAttribute("data-loading", "true");
     offerUpdate();   // a new version? says so in the corner, the clip goes on as usual
@@ -3721,6 +3737,7 @@
           jobId: jobId,
           liveSeconds: liveSeconds,
           maxHeight: maxHeight,
+          card: card,
           title: title,
           startTime: startTime,
           endTime: endTime,
@@ -4679,6 +4696,323 @@
     }
     return best;
   }
+
+  // ===== Post card: "Copy post as image" and "Copy video with post" (X, Reddit, LinkedIn) =====
+  // Right-click on a post (the browser's menu) or the KLIPS menu on a Klip button. The card is drawn
+  // here from what the page shows: avatar, name, text, date. As an image it goes on the clipboard;
+  // for a video the desktop app puts it above the clip (POST_CARD, then the clip with &card=).
+
+  let lastContextTarget = null;
+  on(document, "contextmenu", (e) => { lastContextTarget = (e.composedPath && e.composedPath()[0]) || e.target; }, true);
+
+  function postSite() {
+    const h = window.location.hostname;
+    return /(^|\.)(x|twitter)\.com$/.test(h) ? "x" : /(^|\.)reddit\.com$/.test(h) ? "reddit" : /(^|\.)linkedin\.com$/.test(h) ? "linkedin" : null;
+  }
+  const climbTo = (el, sel) => { for (let n = el; n; n = parentOf(n)) if (n.matches && n.matches(sel)) return n; return null; };
+  function postRoot(el) {
+    const site = postSite();
+    if (!site || !el) return null;
+    if (el.nodeType !== 1) el = parentOf(el);
+    if (!el) return null;
+    if (site === "x") return climbTo(el, "article[data-testid='tweet'], article");
+    if (site === "reddit") return climbTo(el, "shreddit-post");
+    return linkedInCard(el);
+  }
+
+  /** Text as it reads: emoji pictures (X) give their alt text, line breaks stay. */
+  function readableText(el) {
+    if (!el) return "";
+    let out = "";
+    const walk = (n) => {
+      for (const c of n.childNodes) {
+        if (c.nodeType === 3) out += c.textContent;
+        else if (c.nodeType === 1) {
+          if (c.tagName === "IMG") out += c.alt || "";
+          else if (c.tagName === "BR") out += "\n";
+          else if (c.classList.contains("visually-hidden")) continue;   // LinkedIn's copy for screen readers
+          else {
+            const block = /^(P|DIV|LI)$/.test(c.tagName);
+            if (block && out && !out.endsWith("\n")) out += "\n";
+            walk(c);
+          }
+        }
+      }
+    };
+    walk(el);
+    return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  const firstLine = (s) => String(s || "").split("\n").map((x) => x.trim()).find(Boolean) || "";
+  function postDate(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return "";
+    const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    const day = d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    return `${time} · ${day}`;
+  }
+
+  /** What the card shows; null when the post can't be read. */
+  function postData(root) {
+    const site = postSite();
+    if (!root || !site) return null;
+    const d = { site, name: "", handle: "", verified: false, avatar: null, title: "", text: "", date: "", photo: null, isVideo: false };
+    if (site === "x") {
+      const quoted = (el) => { const q = el.closest("div[role='link']"); return !!q && root.contains(q); };
+      const user = root.querySelector("[data-testid='User-Name']");
+      const bits = user ? Array.from(user.querySelectorAll("span")).map((s) => s.textContent.trim()).filter(Boolean) : [];
+      d.name = bits[0] || "";
+      d.handle = bits.find((b) => /^@\w+$/.test(b)) || "";
+      d.verified = !!(user && user.querySelector("svg[data-testid='icon-verified']"));
+      const av = root.querySelector("[data-testid='Tweet-User-Avatar'] img");
+      d.avatar = av ? av.src.replace(/_(normal|bigger|mini)(\.\w+)$/, "_200x200$2") : null;
+      const textEl = Array.from(root.querySelectorAll("[data-testid='tweetText']")).find((t) => !quoted(t));
+      d.text = readableText(textEl);
+      const time = Array.from(root.querySelectorAll("time")).find((t) => !quoted(t));
+      d.date = time ? postDate(time.getAttribute("datetime")) : "";
+      const video = Array.from(root.querySelectorAll("video")).find((v) => !quoted(v));
+      const photo = photosIn(root)[0];
+      if (photo) d.photo = photoUrl(photo);
+      else if (video && video.poster) { d.photo = video.poster; d.isVideo = true; }
+    } else if (site === "reddit") {
+      d.name = root.getAttribute("subreddit-prefixed-name") || "";
+      const author = root.getAttribute("author");
+      d.handle = author ? `u/${author}` : "";
+      d.title = root.getAttribute("post-title") || "";
+      d.text = readableText(root.querySelector("[slot='text-body']"));
+      d.date = postDate(root.getAttribute("created-timestamp"));
+      const photo = photosIn(root)[0];
+      const player = root.querySelector("shreddit-player-2, shreddit-player");
+      if (photo) d.photo = photoUrl(photo);
+      else if (player && player.getAttribute("poster")) { d.photo = player.getAttribute("poster"); d.isVideo = true; }
+    } else {
+      const shown = (el) => { const h = el && el.querySelector("span[aria-hidden='true']"); return firstLine(h ? h.textContent : el ? el.textContent : ""); };
+      const actor = root.querySelector(".update-components-actor__title, .update-components-actor__name");
+      const link = Array.from(root.querySelectorAll("a[href*='/in/'], a[href*='/company/']")).find((a) => firstLine(a.textContent));
+      d.name = shown(actor) || shown(link);
+      d.handle = shown(root.querySelector(".update-components-actor__description"));
+      d.date = shown(root.querySelector(".update-components-actor__sub-description")).replace(/[•·\s]+$/, "").replace(/\s*•\s*$/, "");
+      d.text = readableText(root.querySelector(".update-components-text, .feed-shared-inline-show-more-text, [data-testid='expandable-text-box'], .feed-shared-text"));
+      const av = root.querySelector(".update-components-actor__avatar-image, .update-components-actor__image img, .update-components-actor img")
+        || Array.from(root.querySelectorAll("img")).find((i) => /licdn\.com/.test(i.src) && i.getBoundingClientRect().width <= 72 && i.getBoundingClientRect().width >= 24);
+      d.avatar = av ? av.currentSrc || av.src : null;
+      const photo = photosIn(root)[0];
+      const video = root.querySelector("video");
+      if (photo) d.photo = photoUrl(photo);
+      else if (video && video.poster) { d.photo = video.poster; d.isVideo = true; }
+    }
+    d.text = d.text.slice(0, 1200);
+    return d.name || d.text || d.title ? d : null;
+  }
+
+  async function loadPicture(url) {
+    if (!url) return null;
+    try {
+      // a slow picture must not hold up the copy: after 4 s the card goes without it
+      const res = await Promise.race([chrome.runtime.sendMessage({ action: "FETCH_PHOTO", url }), new Promise(r => setTimeout(() => r(null), 4000))]);
+      if (!res || !res.success) return null;
+      const bin = atob(res.base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return await createImageBitmap(new Blob([bytes], { type: res.type }));
+    } catch (_) { return null; }
+  }
+
+  /** Lines that fit in maxW; at most maxLines, the last one ends with "…" when text is left over. */
+  function fitLines(g, text, maxW, maxLines) {
+    const lines = [];
+    for (const para of String(text).split("\n")) {
+      if (!para.trim()) { lines.push(""); continue; }
+      let line = "";
+      for (const word of para.split(/(\s+)/)) {
+        if (!word) continue;
+        if (g.measureText(line + word).width <= maxW) { line += word; continue; }
+        if (!word.trim()) { lines.push(line.trimEnd()); line = ""; continue; }   // a space at the edge
+        if (line.trim()) { lines.push(line.trimEnd()); line = ""; }
+        if (g.measureText(word).width <= maxW) { line = word; continue; }
+        for (const ch of Array.from(word)) {   // one word wider than the line: split it
+          if (line && g.measureText(line + ch).width > maxW) { lines.push(line); line = ""; }
+          line += ch;
+        }
+      }
+      lines.push(line.trimEnd());
+    }
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    if (lines.length > maxLines) {
+      lines.length = maxLines;
+      let last = lines[maxLines - 1];
+      while (last && g.measureText(last + "…").width > maxW) last = Array.from(last).slice(0, -1).join("");
+      lines[maxLines - 1] = last.trimEnd() + "…";
+    }
+    return lines;
+  }
+
+  const CARD_W = 1080;
+  const CARD_FONT = '"Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+  const SITE_LABEL = { x: "x.com", reddit: "reddit.com", linkedin: "linkedin.com" };
+
+  /** The card as a canvas, CARD_W wide (dark, like the sites' dark mode). */
+  async function drawPostCard(d, { withPhoto }) {
+    const W = CARD_W, pad = 56, inner = W - pad * 2;
+    const [avatar, pic] = await Promise.all([loadPicture(d.avatar), withPhoto ? loadPicture(d.photo) : null]);
+    const c = document.createElement("canvas");
+    const g = c.getContext("2d");
+    const font = (w, px) => `${w} ${px}px ${CARD_FONT}`;
+    g.font = font(700, 46);
+    const titleLines = d.title ? fitLines(g, d.title, inner, 6) : [];
+    g.font = font(400, d.site === "reddit" ? 36 : 40);
+    const textLines = d.text ? fitLines(g, d.text, inner, withPhoto && pic ? 10 : 16) : [];
+    const textLH = d.site === "reddit" ? 50 : 56;
+    let picH = 0;
+    if (pic) picH = Math.round(Math.min(1150, (pic.height * inner) / pic.width));
+
+    const headH = 96;
+    let H = pad + headH;
+    if (titleLines.length) H += 30 + titleLines.length * 58;
+    if (textLines.length) H += (titleLines.length ? 18 : 30) + textLines.length * textLH;
+    if (picH) H += 34 + picH;
+    if (d.date) H += 34 + 36;
+    H += pad - 8;
+    c.width = W;
+    c.height = H + (H % 2);
+
+    g.fillStyle = "#000";
+    g.fillRect(0, 0, c.width, c.height);
+    g.textBaseline = "alphabetic";
+
+    // header: avatar, name (+ check), handle; the site on the right
+    const ax = pad, ay = pad;
+    g.save();
+    g.beginPath(); g.arc(ax + 48, ay + 48, 48, 0, Math.PI * 2); g.closePath();
+    if (avatar) { g.clip(); g.drawImage(avatar, ax, ay, 96, 96); }
+    else {
+      g.fillStyle = "#6d1f7e"; g.fill();
+      g.fillStyle = "#fff"; g.font = font(700, 44); g.textAlign = "center";
+      g.fillText(Array.from((d.name || "?").replace(/^r\//, ""))[0].toUpperCase(), ax + 48, ay + 64);
+      g.textAlign = "left";
+    }
+    g.restore();
+    const nx = ax + 96 + 24;
+    g.font = font(400, 30);
+    const label = SITE_LABEL[d.site] || "";
+    const labelW = g.measureText(label).width;
+    const nameMax = W - pad - labelW - 32 - nx - (d.verified ? 46 : 0);
+    g.font = font(700, 38);
+    let name = d.name;
+    while (name && g.measureText(name).width > nameMax) name = Array.from(name).slice(0, -2).join("") + "…";
+    g.fillStyle = "#e7e9ea";
+    g.fillText(name, nx, ay + 42);
+    if (d.verified) {
+      const vx = nx + g.measureText(name).width + 24, vy = ay + 29;
+      g.fillStyle = "#1d9bf0";
+      g.beginPath(); g.arc(vx, vy, 16, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "#fff"; g.lineWidth = 4.5; g.lineCap = "round"; g.lineJoin = "round";
+      g.beginPath(); g.moveTo(vx - 7, vy + 1); g.lineTo(vx - 2, vy + 6); g.lineTo(vx + 8, vy - 6); g.stroke();
+    }
+    g.fillStyle = "#71767b";
+    g.font = font(400, 32);
+    let handle = d.handle;
+    while (handle && g.measureText(handle).width > W - pad - nx) handle = Array.from(handle).slice(0, -2).join("") + "…";
+    g.fillText(handle, nx, ay + 86);
+    g.font = font(400, 30);
+    g.fillText(label, W - pad - labelW, ay + 42);
+
+    let y = pad + headH;
+    if (titleLines.length) {
+      y += 30;
+      g.fillStyle = "#e7e9ea"; g.font = font(700, 46);
+      for (const l of titleLines) { y += 58; g.fillText(l, pad, y - 12); }
+    }
+    if (textLines.length) {
+      y += titleLines.length ? 18 : 30;
+      g.fillStyle = titleLines.length ? "#c4c7c9" : "#e7e9ea";
+      g.font = font(400, d.site === "reddit" ? 36 : 40);
+      for (const l of textLines) { y += textLH; g.fillText(l, pad, y - 14); }
+    }
+    if (picH) {
+      y += 34;
+      g.save();
+      const r = 28;
+      g.beginPath();
+      g.moveTo(pad + r, y); g.arcTo(pad + inner, y, pad + inner, y + picH, r); g.arcTo(pad + inner, y + picH, pad, y + picH, r);
+      g.arcTo(pad, y + picH, pad, y, r); g.arcTo(pad, y, pad + inner, y, r); g.closePath();
+      g.clip();
+      // cover: a very tall picture is cut to the middle
+      const scale = Math.max(inner / pic.width, picH / pic.height);
+      const dw = pic.width * scale, dh = pic.height * scale;
+      g.drawImage(pic, pad + (inner - dw) / 2, y + (picH - dh) / 2, dw, dh);
+      g.restore();
+      if (d.isVideo) {
+        const cx = pad + inner / 2, cy = y + picH / 2;
+        g.fillStyle = "rgba(0,0,0,.55)"; g.beginPath(); g.arc(cx, cy, 64, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "#fff"; g.beginPath(); g.moveTo(cx - 20, cy - 32); g.lineTo(cx + 34, cy); g.lineTo(cx - 20, cy + 32); g.closePath(); g.fill();
+      }
+      y += picH;
+    }
+    if (d.date) {
+      y += 34 + 36;
+      g.fillStyle = "#71767b"; g.font = font(400, 32);
+      g.fillText(d.date, pad, y - 6);
+    }
+    return c;
+  }
+
+  const canvasPng = (c) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("no PNG"))), "image/png"));
+
+  async function copyPostImage(root) {
+    const d = postData(root);
+    if (!d) { showDynamicIslandMessage(T("postFailed")); return; }
+    // handed over as a promise, like photos: the click still counts while the card is drawn
+    const png = drawPostCard(d, { withPhoto: true }).then(canvasPng);
+    png.catch(() => {});
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      showDynamicIslandMessage(T("postCopied", { key: PASTE_KEY }), { info: true, icon: ICONS.check });
+      stat("post_image", "web");
+    } catch (e) {
+      console.warn("[KLIPS] post copy failed:", e);
+      showDynamicIslandMessage(T("postFailed"));
+    }
+  }
+
+  /** The video Klip button of a post (not a photo button). */
+  function postVideoButton(root) {
+    for (const r of [root, root && root.shadowRoot].filter(Boolean)) {
+      const b = Array.from(r.querySelectorAll(".clip-x-action-wrapper, .clip-inline-action, .clip-generic-wrapper")).find((w) => !w.classList.contains("clip-photo"));
+      if (b) return b;
+    }
+    return null;
+  }
+
+  async function copyVideoWithPost(root, wrapper) {
+    wrapper = wrapper || postVideoButton(root);
+    if (!wrapper) { showDynamicIslandMessage(T("postNoVideo")); return; }
+    if (wrapper.getAttribute("data-loading") === "true") return;
+    let health = null;
+    try { health = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" }); } catch (_) {}
+    if (!health) { showDynamicIslandMessage(T("postNeedsApp")); return; }
+    if (!health.busy && !health.post_card) { showDynamicIslandMessage(T("postUpdateApp")); return; }
+    const d = postData(root);
+    if (!d) { showDynamicIslandMessage(T("postFailed")); return; }
+    let res = null;
+    try {
+      const c = await drawPostCard(d, { withPhoto: false });
+      res = await chrome.runtime.sendMessage({ action: "POST_CARD", base64: c.toDataURL("image/png").split(",")[1] });
+    } catch (_) {}
+    if (!res || !res.success) { showDynamicIslandMessage(T("postFailed")); return; }
+    wrapper.__klipsCard = { id: res.card, at: Date.now() };
+    wrapper.click();   // the button's own handler finds the video; triggerCapture adds the card
+  }
+
+  try {
+    chrome.runtime.onMessage.addListener((message) => {
+      if (!message || message.action !== "POST_MENU" || klipsOff) return;
+      const root = postRoot(lastContextTarget);
+      if (!root) { showDynamicIslandMessage(T("postNotFound")); return; }
+      if (message.what === "image") copyPostImage(root);
+      else copyVideoWithPost(root, null);
+    });
+  } catch (_) {}
+
   function scanAll() {
     if (!isExtensionAlive()) { teardown(); return; }
     if (klipsOff) return;   // turned off from the KLIPS menu or the popup

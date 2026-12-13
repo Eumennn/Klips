@@ -37,7 +37,8 @@
     "activeTab",
     "downloads",
     "webRequest",
-    "scripting"
+    "scripting",
+    "contextMenus"
   ],
   "host_permissions": [
     "*://*.tiktok.com/*",

@@ -280,5 +280,21 @@ class ResultTest(unittest.TestCase):
         self.assertEqual(ask("abcdef1234", "wrong"), 403)
 
 
+class PostCardTest(unittest.TestCase):
+    """The post card above a video: kept once, only as a PNG, and a failed FFmpeg run keeps the plain clip."""
+
+    def test_card(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ch, "KLIPS_DIR", d), mock.patch.object(ch, "POST_CARDS", {}):
+            self.assertIsNone(ch.save_post_card(b"GIF89a not a png"))
+            card = ch.save_post_card(b"\x89PNG\r\n\x1a\n" + b"\0" * 64)
+            self.assertRegex(card, r"^[a-f0-9]{24}$")
+            clip = os.path.join(d, "clip.mp4")
+            open(clip, "wb").close()
+            with mock.patch.object(ch, "FFMPEG_PATH", "ffmpeg"), mock.patch.object(ch, "run_ffmpeg", side_effect=RuntimeError("bad")):
+                self.assertEqual(ch.add_post_card(clip, card), clip)
+            self.assertFalse([n for n in os.listdir(d) if n.startswith("card_")])
+            self.assertEqual(ch.add_post_card(clip, card), clip)   # used once
+
+
 if __name__ == "__main__":
     unittest.main()
