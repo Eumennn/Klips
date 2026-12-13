@@ -1074,6 +1074,9 @@
         return parentA.href;
       }
     }
+    // 1b. The newer site: the date link has an id ending in "-time"
+    const timeLink = tweetEl.querySelector("a[id$='-time'][href*='/status/']");
+    if (timeLink && /\/status\/\d+/.test(timeLink.href)) return timeLink.href;
 
     // 2. Query all links inside the tweet that point to a status
     const anchors = Array.from(tweetEl.querySelectorAll("a[href*='/status/']"));
@@ -1147,10 +1150,14 @@
     handleXMediaViewer();
   }
 
+  // reply/like/repost in X's action bar: data-testid in the older site, data-engagement-action in the newer one
+  const X_BAR_ITEM = "[data-testid='reply'], [data-testid='like'], [data-testid='unlike'], [data-testid='retweet'], " +
+    "[data-engagement-action='reply'], [data-engagement-action='like'], [data-engagement-action='retweet']";
+
   /** The action bar (reply, repost, like…) among the groups in root that pass keep. */
   function xBar(root, keep) {
     const groups = Array.from(root.querySelectorAll("div[role='group']")).filter(keep);
-    return groups.find((g) => g.querySelector("[data-testid='reply'], [data-testid='like'], [data-testid='unlike'], [data-testid='retweet']")) || groups[0] || null;
+    return groups.find((g) => g.querySelector(X_BAR_ITEM)) || groups[0] || null;
   }
 
   /**
@@ -1256,14 +1263,15 @@
       return;
     }
     // only a real action bar: a bare role=group can be the video player's own controls
-    const group = xBar(tweet, (g) => g.closest("article") === tweet && !!g.querySelector("[data-testid='reply'], [data-testid='like'], [data-testid='unlike'], [data-testid='retweet']"));
+    const group = xBar(tweet, (g) => g.closest("article") === tweet && !!g.querySelector(X_BAR_ITEM));
     if (group) placeInXBar(group, btnWrapper);
   }
 
   /** Puts the button into an X action bar, before Bookmark/Share. */
   function placeInXBar(group, btnWrapper) {
     const shareOrBookmark = group.querySelector(
-      "[data-testid='bookmark'], [data-testid='removeBookmark'], [aria-label*='Share' i], [aria-label*='Paylaş' i], [data-testid='share']"
+      "[data-testid='bookmark'], [data-testid='removeBookmark'], [data-engagement-action='bookmark'], [data-engagement-action='share'], " +
+      "[aria-label*='Share' i], [aria-label*='Paylaş' i], [data-testid='share']"
     );
     if (shareOrBookmark) {
       // Walk up to the toolbar's direct child so the pill becomes its own toolbar item
@@ -4759,16 +4767,25 @@
     if (site === "x") {
       const quoted = (el) => { const q = el.closest("div[role='link']"); return !!q && root.contains(q); };
       const user = root.querySelector("[data-testid='User-Name']");
-      const bits = user ? Array.from(user.querySelectorAll("span")).map((s) => s.textContent.trim()).filter(Boolean) : [];
-      d.name = bits[0] || "";
-      d.handle = bits.find((b) => /^@\w+$/.test(b)) || "";
-      d.verified = !!(user && user.querySelector("svg[data-testid='icon-verified']"));
-      const av = root.querySelector("[data-testid='Tweet-User-Avatar'] img");
+      // the newer site has no data-testid: the post's parts have ids "<post>-author", "<post>-text", "<post>-time"
+      const author = !user && root.querySelector("[id$='-author']");
+      const part = (name) => author ? root.querySelector(`[id='${CSS.escape(author.id.slice(0, -7) + name)}']`) : null;
+      const bits = Array.from((user || author || root).querySelectorAll(user ? "span" : "a"), (s) => s.textContent.trim()).filter(Boolean);
+      d.name = (user || author) ? bits.find((b) => !/^@\w+$/.test(b)) || "" : "";
+      d.handle = Array.from((user || author || root).querySelectorAll("span"), (s) => s.textContent.trim()).find((b) => /^@\w+$/.test(b)) || "";
+      d.verified = !!(user ? user.querySelector("svg[data-testid='icon-verified']") : author && author.querySelector("[aria-haspopup='dialog'] svg"));
+      const av = root.querySelector("[data-testid='Tweet-User-Avatar'] img") || (author ? root.querySelector("img[src*='/profile_images/']") : null);
       d.avatar = av ? av.src.replace(/_(normal|bigger|mini)(\.\w+)$/, "_200x200$2") : null;
-      const textEl = Array.from(root.querySelectorAll("[data-testid='tweetText']")).find((t) => !quoted(t));
+      const textEl = author ? part("-text") : Array.from(root.querySelectorAll("[data-testid='tweetText']")).find((t) => !quoted(t));
       d.text = readableText(textEl);
       const time = Array.from(root.querySelectorAll("time")).find((t) => !quoted(t));
-      d.date = time ? postDate(time.getAttribute("datetime")) : "";
+      if (time) d.date = postDate(time.getAttribute("datetime"));
+      else {
+        // no <time>: a post's id carries the moment it was sent (ms since 2010-11-04 01:42:54.657 UTC, shifted 22 bits)
+        const link = part("-time");
+        const id = ((link && link.getAttribute("href")) || findTwitterTweetUrl(root) || "").match(/\/status\/(\d{15,22})/);
+        if (id) d.date = postDate(new Date(Number(BigInt(id[1]) >> 22n) + 1288834974657).toISOString());
+      }
       const video = Array.from(root.querySelectorAll("video")).find((v) => !quoted(v));
       const photo = photosIn(root)[0];
       if (photo) d.photo = photoUrl(photo);
