@@ -216,28 +216,24 @@
 }
 
 .clip-x-action-circle {
-  height: 30px !important;
-  padding: 0 12px 0 9px !important;
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
   border-radius: 999px !important;
-  background: rgba(208, 123, 181, 0.13) !important;
+  background: transparent !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 6px !important;
-  color: #e3a2d2 !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  box-shadow: inset 0 0 0 1px rgba(208, 123, 181, 0.28) !important;
-  transition: background 0.15s ease, color 0.15s ease !important;
+  color: #d07bb5 !important;
   border: none !important;
+  box-shadow: none !important;
   line-height: 1 !important;
-  white-space: nowrap !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
 }
 
 .clip-x-action-wrapper:hover .clip-x-action-circle {
-  background: rgba(208, 123, 181, 0.24) !important;
-  color: #f6c9ea !important;
+  background: rgba(208, 123, 181, 0.14) !important;
+  color: #f0b4df !important;
 }
 
 .clip-x-icon {
@@ -247,13 +243,19 @@
 
 .clip-x-icon svg,
 .clip-x-action-circle .clip-ext-spinner {
-  width: 16px !important;
-  height: 16px !important;
+  width: 18.75px !important;
+  height: 18.75px !important;
 }
 
 /* the media viewer's own bar is wider apart: a little air on both sides */
 .clip-x-modal { margin: 0 8px !important; }
 
+/* photos on X: the same icon in X's own grey, no black disc */
+.clip-photo .clip-x-action-circle,
+.clip-photo:hover .clip-x-action-circle {
+  background: transparent !important; box-shadow: none !important; color: #e7e9ea !important;
+}
+.clip-photo:hover .clip-x-action-circle { background: rgba(231, 233, 234, 0.1) !important; }
 .clip-ext-icon-bolt {
   display: inline-flex !important;
   align-items: center !important;
@@ -1018,16 +1020,13 @@ button.clip-yt-watch-btn {
 
 /* Photo: the same button in black */
 .clip-photo .clip-action-circle,
-.clip-photo .clip-x-action-circle,
 .clip-photo .clip-dm-action-circle,
 .clip-photo:hover .clip-action-circle,
-.clip-photo:hover .clip-x-action-circle,
 .clip-photo:hover .clip-dm-action-circle {
   background: #111 !important; color: #fff !important; opacity: 1 !important; filter: none !important;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 2px 8px rgba(0, 0, 0, 0.35) !important;
 }
 .clip-photo:hover .clip-action-circle,
-.clip-photo:hover .clip-x-action-circle,
 .clip-photo:hover .clip-dm-action-circle { background: #2a2a2e !important; }
 /* Several photos side by side: which one? */
 .clip-photo-picker { max-width: none; }

@@ -1174,7 +1174,7 @@
     btnWrapper.title = isCompanionActive ? ACTIVE_HINT() : PAUSED_HINT();
     btnWrapper.setAttribute("role", "button");
     btnWrapper.setAttribute("aria-label", T("copyAria"));
-    btnWrapper.innerHTML = `<div class="clip-x-action-circle"><span class="clip-x-icon">${ICONS.scissors}</span><span>Klip</span></div>`;
+    btnWrapper.innerHTML = `<div class="clip-x-action-circle"><span class="clip-x-icon">${ICONS.scissors}</span></div>`;
     btnWrapper.addEventListener("pointerdown", (e) => e.stopPropagation());
     btnWrapper.addEventListener("mousedown", (e) => e.stopPropagation());
     btnWrapper.addEventListener("click", (e) => {
@@ -1211,7 +1211,7 @@
     btnWrapper.setAttribute("aria-label", T("copyAria"));
     btnWrapper.innerHTML = `
       <div class="clip-x-action-circle">
-        <span class="clip-x-icon">${ICONS.scissors}</span><span>Klip</span>
+        <span class="clip-x-icon">${ICONS.scissors}</span>
       </div>
     `;
 
@@ -1243,19 +1243,21 @@
       setPhotoLook(btnWrapper, true);
     }
 
-    // In the action bar next to reply, repost and like; the header (next to Grok) only when a post has no bar
-    const group = xBar(tweet, (g) => g.closest("article") === tweet);
-    if (!group) {
-      const grokEl = findGrokElement(tweet);
-      if (!grokEl) return;
+    // An icon in the post's header, left of Grok ("Explain this post"); the action bar when the post has no Grok
+    const grokEl = findGrokElement(tweet);
+    const grokBar = grokEl && grokEl.closest("div[role='group']");
+    if (grokEl && !grokBar) {
       let targetUnit = grokEl.closest("button, [role='button']") || grokEl;
       if (targetUnit.parentElement && targetUnit.parentElement.childElementCount === 1 && targetUnit.parentElement !== tweet) {
         targetUnit = targetUnit.parentElement;
       }
+      btnWrapper.classList.add("clip-x-head");
       targetUnit.insertAdjacentElement("beforebegin", btnWrapper);
       return;
     }
-    placeInXBar(group, btnWrapper);
+    // only a real action bar: a bare role=group can be the video player's own controls
+    const group = xBar(tweet, (g) => g.closest("article") === tweet && !!g.querySelector("[data-testid='reply'], [data-testid='like'], [data-testid='unlike'], [data-testid='retweet']"));
+    if (group) placeInXBar(group, btnWrapper);
   }
 
   /** Puts the button into an X action bar, before Bookmark/Share. */
