@@ -2894,6 +2894,7 @@
   const QUALITY_TARGETS = ".clip-tiktok-bar-btn, .clip-tiktok-action-wrapper, .clip-reels-action-wrapper, .clip-x-action-wrapper, " +
     ".clip-shorts-action-wrapper, .clip-inline-action, .clip-dm-video-wrapper, .clip-generic-wrapper";
   const QUALITY_CHOICES = [0, 1080, 720, 480, 360];
+  const SPEED_CHOICES = [0.5, 0.75, 1.25, 1.5, 2];   // the app (FFmpeg atempo) takes 0.5-2
   const TRIM_MAX = 600;
   let qualityMenuEl = null;
   let trimEl = null;
@@ -2924,7 +2925,6 @@
     lang: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 3 4 6 4 9.5s-1 6.500-4 9.500c-3-3-4-6-4-9.500s1-6.500 4-9.500z"/></svg>',
     off: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>',
     postImage: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8.5" r="2"/><line x1="12.5" y1="8.5" x2="17" y2="8.5"/><line x1="6" y1="13.5" x2="18" y2="13.5"/><line x1="6" y1="17" x2="14" y2="17"/></svg>',
-    speed: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M3 6.5v11l8-5.5zM12 6.5v11l8-5.5z"/></svg>',
     postVideo: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="6" y1="7.5" x2="18" y2="7.5"/><line x1="3" y1="11" x2="21" y2="11"/><path d="M10.5 13.8v4.4l3.8-2.2z" fill="currentColor"/></svg>',
   };
 
@@ -2962,7 +2962,23 @@
       sep();
     }
     if (!isPhoto) {
-      for (const s of [1.5, 2]) addItem(menuIcon.speed, T("mSpeed", { s }), "clip-qp-item", () => copyAtSpeed(wrapper, s));
+      // one row of speeds: a click copies the video at that speed (not a setting)
+      const head = document.createElement("div");
+      head.className = "clip-qp-title";
+      head.textContent = T("mSpeedTitle");
+      const speeds = document.createElement("div");
+      speeds.className = "clip-qp-chips";
+      speeds.setAttribute("role", "group");
+      for (const s of SPEED_CHOICES) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "clip-qp-chip";
+        chip.setAttribute("role", "menuitem");
+        chip.textContent = `${s}x`;
+        chip.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); closeQualityMenu(); copyAtSpeed(wrapper, s); });
+        speeds.appendChild(chip);
+      }
+      menu.append(head, speeds);
       sep();
     }
     const post = postRoot(wrapper);

@@ -388,8 +388,8 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   if ([360, 480, 720, 1080].includes(maxHeight)) clipOptions += `&max_height=${maxHeight}`;
   // "Copy video with post": the card the page sent to the app first (POST_CARD)
   if (typeof card === "string" && /^[a-f0-9]{24}$/.test(card)) clipOptions += `&card=${card}`;
-  // copy at 1.5x / 2x: the app speeds picture and sound up with FFmpeg
-  if (speed === 1.5 || speed === 2) clipOptions += `&speed=${speed}`;
+  // copy at another speed (0.5x-2x): the app changes picture and sound with FFmpeg
+  if ([0.5, 0.75, 1.25, 1.5, 2].includes(speed)) clipOptions += `&speed=${speed}`;
 
   // 1. Primary Engine: Local KLIPS Helper Companion (port 48123)
   let helperOnline = false;

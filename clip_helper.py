@@ -1029,16 +1029,20 @@ def post_card_width(probe, card_path):
     return max(2, int(w) // 2 * 2)
 
 
+SPEEDS = (0.5, 0.75, 1.25, 1.5, 2.0)    # what the menu offers; atempo takes 0.5-2
+
+
 def change_speed(file_path, speed):
-    """Copy at 1.5x / 2x: picture and sound sped up (sound keeps its pitch). Without FFmpeg or on
+    """Copy at another speed (SPEEDS): picture and sound faster or slower (sound keeps its pitch). Without FFmpeg or on
     any error the clip stays as it is. Returns the path to use."""
     try:
-        if speed not in (1.5, 2.0) or not FFMPEG_PATH or not file_path.lower().endswith(".mp4") or not os.path.exists(file_path):
+        if speed not in SPEEDS or not FFMPEG_PATH or not file_path.lower().endswith(".mp4") or not os.path.exists(file_path):
             return file_path
         probe = subprocess.run([FFMPEG_PATH, "-i", file_path], capture_output=True, text=True, errors="ignore", **_SUBPROCESS_FLAGS).stderr or ""
         out = os.path.join(os.path.dirname(file_path), f"x{speed:g}_{os.path.basename(file_path)}")
         fps_m = re.search(r"(\d+(?:\.\d+)?) fps", probe)
-        fps = min(30.0, float(fps_m.group(1)) * speed) if fps_m and float(fps_m.group(1)) > 0 else 30.0
+        # slower: the frames are repeated, not spread thin (0.5x of 30 fps stays 30 fps, not 15)
+        fps = min(30.0, float(fps_m.group(1)) * max(1.0, speed)) if fps_m and float(fps_m.group(1)) > 0 else 30.0
         cmd = [FFMPEG_PATH, "-y", "-i", file_path, "-map", "0:v:0", "-vf", f"setpts=PTS/{speed:g},fps={fps:g}"]
         if " Audio:" in probe:
             cmd += ["-map", "0:a:0", "-af", f"atempo={speed:g}", "-c:a", "aac", "-b:a", "128k"]
@@ -2946,7 +2950,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 "post_card": bool(FFMPEG_PATH),    # POST /post_card + /clip?card= (video with the post above it)
-                "speed": bool(FFMPEG_PATH),        # /clip?speed=1.5|2 (sped up picture and sound)
+                "speed": bool(FFMPEG_PATH),        # /clip?speed=0.5|0.75|1.25|1.5|2 (faster or slower picture and sound)
                 # which yt-dlp clips use: an installed update's version, or "bundled"
                 "yt_dlp": (_ytdlp_update_state().get("version") if YTDLP_ACTIVE_ZIP else None) or "bundled",
                 # (no clip folder path here: /health is readable by any web page, and the path
@@ -3145,7 +3149,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     if max_height and not live_seconds:
                         saved_path = limit_resolution(saved_path, max_height)
                     speed = query.get("speed", [""])[0]
-                    if speed in ("1.5", "2") and media_format != "mp3":
+                    if speed in ("0.5", "0.75", "1.25", "1.5", "2") and media_format != "mp3":
                         saved_path = change_speed(saved_path, float(speed))
                     card_id = query.get("card", [""])[0]
                     if re.fullmatch(r"[a-f0-9]{24}", card_id) and media_format != "mp3":
