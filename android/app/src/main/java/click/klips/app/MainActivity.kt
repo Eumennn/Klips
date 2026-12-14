@@ -55,6 +55,8 @@ class MainActivity : AppCompatActivity() {
     private var lastUrl: String? = null
     private var job: Job? = null
     private var player: MediaPlayer? = null
+    private var realProgress = false
+    private var creep: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +85,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.copy).setOnClickListener { copy() }
         findViewById<View>(R.id.save).setOnClickListener { save() }
         findViewById<View>(R.id.delete).setOnClickListener { delete() }
+        findViewById<View>(R.id.cancel).setOnClickListener { cancel() }
         retry.setOnClickListener { lastUrl?.let { start(it, forceUpdate = true) } }
 
         Engine.deleteOld(this)
@@ -155,12 +158,8 @@ class MainActivity : AppCompatActivity() {
         return withContext(Dispatchers.IO) {
             Engine.download(this@MainActivity, target, referer) { p ->
                 runOnUiThread {
-                    if (ring.isIndeterminate) {
-                        ring.visibility = View.INVISIBLE   // switching modes is only allowed while hidden
-                        ring.isIndeterminate = false
-                        ring.visibility = View.VISIBLE
-                    }
-                    ring.setProgressCompat(p, true)
+                    realProgress = true
+                    ring.setProgressCompat(maxOf(p, ring.progress), true)
                     pct.text = getString(R.string.pct, p)
                     loadingStatus.text = getString(R.string.downloading, p)
                 }
@@ -274,6 +273,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Stops getting the video and closes, back to the app the link came from. */
+    private fun cancel() {
+        job?.cancel()
+        Engine.cancel()
+        Engine.deleteAll(this)
+        clip = null
+        finish()
+    }
+
     private fun delete() {
         stopPreview()
         clip?.parentFile?.deleteRecursively()
@@ -292,12 +300,19 @@ class MainActivity : AppCompatActivity() {
         actions.visibility = if (state == State.READY) View.VISIBLE else View.GONE
         retry.visibility = if (state == State.ERROR && lastUrl != null) View.VISIBLE else View.GONE
         site.visibility = if (state != State.IDLE && lastUrl != null) View.VISIBLE else View.GONE
+        creep?.cancel()
         if (state == State.LOADING) {
-            ring.visibility = View.INVISIBLE
-            ring.isIndeterminate = true
-            ring.visibility = View.VISIBLE
+            // until the download reports, the ring creeps on by itself, slower and slower
+            realProgress = false
+            ring.setProgressCompat(0, false)
             pct.text = ""
             loadingStatus.text = message
+            creep = lifecycleScope.launch {
+                while (!realProgress) {
+                    delay(300)
+                    if (!realProgress) ring.setProgressCompat(ring.progress + maxOf(0, (14 - ring.progress) / 5), true)
+                }
+            }
         }
         if (state == State.ERROR) errorMsg.text = message
         if (state != State.READY) stopPreview()

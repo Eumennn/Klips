@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="idle_title">Bir videoyu KLIPS\'e paylaş</string>
-    <string name="idle_hint">TikTok, Instagram, X ya da Reddit\'te Paylaş\'a, sonra KLIPS\'e dokun. Video birkaç saniyede göndermeye hazır olur.</string>
+    <string name="idle_hint">Sohbetlerine bağlantı değil, gerçek video gönder.</string>
     <string name="loading_title">Video alınıyor…</string>
     <string name="preparing">Hazırlanıyor…</string>
     <string name="downloading">İndiriliyor… %%%1$d</string>
@@ -27,4 +27,6 @@
     <string name="copied_short">Kopyalandı</string>
     <string name="saved_short">Kaydedildi</string>
     <string name="from_site">%1$s</string>
+    <string name="privacy_note">Videolar galerine girmez, 10 dakika sonra kendiliğinden silinir.</string>
+    <string name="cancel">Vazgeç</string>
 </resources>

@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">KLIPS</string>
     <string name="idle_title">Share a video to KLIPS</string>
-    <string name="idle_hint">In TikTok, Instagram, X or Reddit tap Share, then KLIPS. The video is ready to send in a few seconds.</string>
+    <string name="idle_hint">Send real videos to your chats, not links.</string>
     <string name="loading_title">Getting the video…</string>
     <string name="preparing">Preparing…</string>
     <string name="downloading">Downloading… %1$d%%</string>
@@ -27,5 +27,7 @@
     <string name="pct">%1$d%%</string>
     <string name="copied_short">Copied</string>
     <string name="saved_short">Saved</string>
-    <string name="from_site">from %1$s</string>
+    <string name="from_site">%1$s</string>
+    <string name="privacy_note">Clips stay out of your gallery and delete themselves after 10 minutes.</string>
+    <string name="cancel">Cancel</string>
 </resources>

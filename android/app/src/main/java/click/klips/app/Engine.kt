@@ -12,6 +12,13 @@ object Engine {
     private const val UPDATE_EVERY_MS = 24 * 60 * 60 * 1000L
 
     @Volatile private var ready = false
+    @Volatile private var running: String? = null
+
+    /** Stops the download in progress (Cancel). */
+    fun cancel() {
+        running?.let { runCatching { YoutubeDL.getInstance().destroyProcessById(it) } }
+        running = null
+    }
 
     @Synchronized
     fun ensureReady(context: Context) {
@@ -60,8 +67,14 @@ object Engine {
             addOption("--max-filesize", "300M")
             addOption("-o", File(dir, "%(id).60s.%(ext)s").absolutePath)
         }
-        YoutubeDL.getInstance().execute(request, "klips-${dir.name}") { progress, _, _ ->
-            if (progress >= 0) onProgress(progress.toInt().coerceIn(0, 100))
+        val id = "klips-${dir.name}"
+        running = id
+        try {
+            YoutubeDL.getInstance().execute(request, id) { progress, _, _ ->
+                if (progress >= 0) onProgress(progress.toInt().coerceIn(0, 100))
+            }
+        } finally {
+            if (running == id) running = null
         }
         return dir.listFiles()
             ?.filter { it.isFile && it.length() > 0 && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
