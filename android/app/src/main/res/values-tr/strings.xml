@@ -19,4 +19,12 @@
     <string name="saved">Filmler/KLIPS klasörüne kaydedildi</string>
     <string name="save_failed">Kaydedilemedi</string>
     <string name="deleted">Silindi</string>
+    <string name="step1">TikTok, Instagram, X ya da Reddit\'te bir video aç</string>
+    <string name="step2">Paylaş\'a, sonra KLIPS\'e dokun</string>
+    <string name="step3">Gerçek video olarak istediğin sohbete gönder</string>
+    <string name="finding">Video aranıyor…</string>
+    <string name="pct">%%%1$d</string>
+    <string name="copied_short">Kopyalandı</string>
+    <string name="saved_short">Kaydedildi</string>
+    <string name="from_site">%1$s</string>
 </resources>

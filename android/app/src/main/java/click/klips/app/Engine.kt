@@ -49,11 +49,12 @@ object Engine {
      * Downloads the video behind [url] into a fresh folder and returns the file.
      * Prefers H.264 + AAC in MP4: the one format every chat app plays.
      */
-    fun download(context: Context, url: String, onProgress: (Int) -> Unit): File {
+    fun download(context: Context, url: String, referer: String? = null, onProgress: (Int) -> Unit): File {
         ensureReady(context)
         val dir = File(clipsDir(context), System.currentTimeMillis().toString()).apply { mkdirs() }
         val request = YoutubeDLRequest(url).apply {
             addOption("--no-playlist")
+            if (referer != null) addOption("--referer", referer)
             addOption("-f", "bv*[vcodec^=avc][height<=1080]+ba[acodec^=mp4a]/b[vcodec^=avc][ext=mp4]/bv*[height<=1080]+ba/b")
             addOption("--merge-output-format", "mp4")
             addOption("--max-filesize", "300M")

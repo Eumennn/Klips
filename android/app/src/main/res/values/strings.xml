@@ -20,4 +20,12 @@
     <string name="saved">Saved to Movies/KLIPS</string>
     <string name="save_failed">Couldn\'t save</string>
     <string name="deleted">Deleted</string>
+    <string name="step1">Open a video in TikTok, Instagram, X or Reddit</string>
+    <string name="step2">Tap Share, then KLIPS</string>
+    <string name="step3">Send it to any chat, as a real video</string>
+    <string name="finding">Finding the video…</string>
+    <string name="pct">%1$d%%</string>
+    <string name="copied_short">Copied</string>
+    <string name="saved_short">Saved</string>
+    <string name="from_site">from %1$s</string>
 </resources>

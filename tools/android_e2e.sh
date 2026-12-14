@@ -41,6 +41,7 @@ while read -r name url <&3; do
   # what TikTok & co. put in a share: some text and the link
   adb shell am start -a android.intent.action.SEND -t text/plain \
     --es android.intent.extra.TEXT "\"Check this out $url\"" -n $PKG/.MainActivity >/dev/null
+  [ "$name" = tiktok ] && { sleep 4; shot loading; }
   result="timeout"
   for _ in $(seq 1 60); do
     sleep 5

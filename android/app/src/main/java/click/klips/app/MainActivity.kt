@@ -4,53 +4,85 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
+import android.view.Gravity
+import android.view.Surface
+import android.view.TextureView
 import android.view.View
-import android.widget.Button
-import android.widget.ProgressBar
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
-import android.widget.VideoView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.progressindicator.CircularProgressIndicator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var title: TextView
-    private lateinit var status: TextView
-    private lateinit var progress: ProgressBar
-    private lateinit var preview: VideoView
+    private lateinit var site: TextView
+    private lateinit var idle: View
+    private lateinit var loading: View
+    private lateinit var ready: View
+    private lateinit var error: View
+    private lateinit var ring: CircularProgressIndicator
+    private lateinit var pct: TextView
+    private lateinit var loadingStatus: TextView
+    private lateinit var meta: TextView
+    private lateinit var errorMsg: TextView
+    private lateinit var previewBox: FrameLayout
+    private lateinit var previewCard: FrameLayout
+    private lateinit var preview: TextureView
     private lateinit var actions: View
-    private lateinit var retry: Button
+    private lateinit var retry: View
 
     private var clip: File? = null
     private var lastUrl: String? = null
     private var job: Job? = null
+    private var player: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        title = findViewById(R.id.title)
-        status = findViewById(R.id.status)
-        progress = findViewById(R.id.progress)
+        site = findViewById(R.id.site)
+        idle = findViewById(R.id.idle)
+        loading = findViewById(R.id.loading)
+        ready = findViewById(R.id.ready)
+        error = findViewById(R.id.error)
+        ring = findViewById(R.id.ring)
+        pct = findViewById(R.id.pct)
+        loadingStatus = findViewById(R.id.loading_status)
+        meta = findViewById(R.id.meta)
+        errorMsg = findViewById(R.id.error_msg)
+        previewBox = findViewById(R.id.preview_box)
+        previewCard = findViewById(R.id.preview_card)
         preview = findViewById(R.id.preview)
         actions = findViewById(R.id.actions)
         retry = findViewById(R.id.retry)
 
-        findViewById<Button>(R.id.send).setOnClickListener { send() }
-        findViewById<Button>(R.id.copy).setOnClickListener { copy() }
-        findViewById<Button>(R.id.save).setOnClickListener { save() }
-        findViewById<Button>(R.id.delete).setOnClickListener { delete() }
+        // rounded corners for the video too (a TextureView follows the card's outline)
+        previewCard.outlineProvider = ViewOutlineProvider.BACKGROUND
+        previewCard.clipToOutline = true
+
+        findViewById<View>(R.id.send).setOnClickListener { send() }
+        findViewById<View>(R.id.copy).setOnClickListener { copy() }
+        findViewById<View>(R.id.save).setOnClickListener { save() }
+        findViewById<View>(R.id.delete).setOnClickListener { delete() }
         retry.setOnClickListener { lastUrl?.let { start(it, forceUpdate = true) } }
 
         Engine.deleteOld(this)
@@ -60,6 +92,21 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        player?.pause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        player?.start()
+    }
+
+    override fun onDestroy() {
+        stopPreview()
+        super.onDestroy()
     }
 
     private fun handle(intent: Intent?) {
@@ -74,37 +121,96 @@ class MainActivity : AppCompatActivity() {
 
     private fun start(url: String, forceUpdate: Boolean = false) {
         job?.cancel()
+        stopPreview()
         clip?.parentFile?.deleteRecursively()
         clip = null
         lastUrl = url
+        site.text = getString(R.string.from_site, siteName(url))
         show(State.LOADING, getString(R.string.preparing))
         job = lifecycleScope.launch {
-            val file = withContext(Dispatchers.IO) {
-                if (forceUpdate) Engine.updateIfStale(this@MainActivity, force = true)
-                runCatching { fetch(url) }.recoverCatching {
-                    // the usual cause is a site change: get the newest yt-dlp and try once more
-                    if (forceUpdate) throw it
-                    Engine.updateIfStale(this@MainActivity, force = true)
-                    fetch(url)
-                }.getOrNull()
-            }
+            if (forceUpdate) withContext(Dispatchers.IO) { Engine.updateIfStale(this@MainActivity, force = true) }
+            val file = runCatching { fetch(url) }.recoverCatching {
+                // the usual cause is a site change: get the newest yt-dlp and try once more
+                if (forceUpdate || it is CancellationException) throw it
+                Log.w(TAG, "first try failed on ${siteName(url)}, updating yt-dlp", it)
+                withContext(Dispatchers.IO) { Engine.updateIfStale(this@MainActivity, force = true) }
+                fetch(url)
+            }.onFailure {
+                if (it is CancellationException) throw it
+                Log.w(TAG, "could not get the video from ${siteName(url)}", it)
+            }.getOrNull()
             if (file == null) show(State.ERROR, getString(R.string.failed)) else ready(file)
         }
     }
 
-    private fun fetch(url: String): File = Engine.download(this, url) { pct ->
-        runOnUiThread {
-            progress.isIndeterminate = false
-            progress.progress = pct
-            status.text = getString(R.string.downloading, pct)
+    /** Reddit: the post page names the file (see Reddit.kt); everything else goes to yt-dlp as it is. */
+    private suspend fun fetch(url: String): File {
+        var target = url
+        var referer: String? = null
+        if (Reddit.matches(url)) {
+            loadingStatus.setText(R.string.finding)
+            Reddit.findVideo(this, url)?.let { target = it; referer = "https://www.reddit.com/" }
+            Log.i(TAG, "reddit: " + if (target == url) "no player found, trying yt-dlp" else "player found")
+        }
+        return withContext(Dispatchers.IO) {
+            Engine.download(this@MainActivity, target, referer) { p ->
+                runOnUiThread {
+                    if (ring.isIndeterminate) {
+                        ring.visibility = View.INVISIBLE   // switching modes is only allowed while hidden
+                        ring.isIndeterminate = false
+                        ring.visibility = View.VISIBLE
+                    }
+                    ring.setProgressCompat(p, true)
+                    pct.text = getString(R.string.pct, p)
+                    loadingStatus.text = getString(R.string.downloading, p)
+                }
+            }
         }
     }
 
     private fun ready(file: File) {
         clip = file
-        show(State.READY, getString(R.string.ready_hint, file.length() / (1024 * 1024.0)))
-        preview.setVideoPath(file.absolutePath)
-        preview.setOnPreparedListener { mp -> mp.isLooping = true; mp.setVolume(0f, 0f); preview.start() }
+        show(State.READY)
+        meta.text = getString(R.string.ready_hint, file.length() / (1024 * 1024.0))
+        play(file)
+    }
+
+    /** Silent, looping preview in the rounded card, sized to the video. */
+    private fun play(file: File) {
+        stopPreview()
+        val begin = { st: SurfaceTexture ->
+            runCatching {
+                player = MediaPlayer().apply {
+                    setDataSource(file.absolutePath)
+                    setSurface(Surface(st))
+                    isLooping = true
+                    setVolume(0f, 0f)
+                    setOnVideoSizeChangedListener { _, w, h -> fit(w, h) }
+                    setOnPreparedListener { it.start() }
+                    prepareAsync()
+                }
+            }.onFailure { Log.w(TAG, "preview failed", it) }
+        }
+        if (preview.isAvailable) begin(preview.surfaceTexture!!)
+        else preview.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { begin(st) }
+            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
+            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { stopPreview(); return true }
+            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+        }
+    }
+
+    private fun fit(w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
+        previewBox.post {
+            val s = minOf(previewBox.width / w.toFloat(), previewBox.height / h.toFloat())
+            previewCard.layoutParams = FrameLayout.LayoutParams((w * s).toInt(), (h * s).toInt(), Gravity.CENTER)
+        }
+    }
+
+    private fun stopPreview() {
+        player?.let { runCatching { it.stop() }; runCatching { it.release() } }
+        player = null
     }
 
     private fun uri(file: File): Uri = FileProvider.getUriForFile(this, "$packageName.files", file)
@@ -129,6 +235,7 @@ class MainActivity : AppCompatActivity() {
         cm.setPrimaryClip(ClipData.newUri(contentResolver, "KLIPS", uri(file)))
         // Android 13+ shows its own "copied" bubble
         if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show()
+        flash(R.id.copy_icon, R.id.copy_label, R.drawable.ic_copy, R.string.copy, R.string.copied_short)
     }
 
     private fun save() {
@@ -150,11 +257,25 @@ class MainActivity : AppCompatActivity() {
                 }.isSuccess
             }
             Toast.makeText(this@MainActivity, if (ok) R.string.saved else R.string.save_failed, Toast.LENGTH_SHORT).show()
+            if (ok) flash(R.id.save_icon, R.id.save_label, R.drawable.ic_download, R.string.save, R.string.saved_short)
+        }
+    }
+
+    /** A tick on the tile for two seconds. */
+    private fun flash(iconId: Int, labelId: Int, icon: Int, label: Int, done: Int) {
+        val i = findViewById<ImageView>(iconId)
+        val t = findViewById<TextView>(labelId)
+        i.setImageResource(R.drawable.ic_check)
+        t.setText(done)
+        lifecycleScope.launch {
+            delay(2000)
+            i.setImageResource(icon)
+            t.setText(label)
         }
     }
 
     private fun delete() {
-        preview.stopPlayback()
+        stopPreview()
         clip?.parentFile?.deleteRecursively()
         clip = null
         Toast.makeText(this, R.string.deleted, Toast.LENGTH_SHORT).show()
@@ -164,24 +285,39 @@ class MainActivity : AppCompatActivity() {
     private enum class State { IDLE, LOADING, READY, ERROR }
 
     private fun show(state: State, message: String? = null) {
-        title.setText(
-            when (state) {
-                State.IDLE -> R.string.idle_title
-                State.LOADING -> R.string.loading_title
-                State.READY -> R.string.ready_title
-                State.ERROR -> R.string.error_title
-            }
-        )
-        status.text = message ?: getString(R.string.idle_hint)
-        progress.visibility = if (state == State.LOADING) View.VISIBLE else View.GONE
-        if (state == State.LOADING) progress.isIndeterminate = true
-        preview.visibility = if (state == State.READY) View.VISIBLE else View.GONE
+        idle.visibility = if (state == State.IDLE) View.VISIBLE else View.GONE
+        loading.visibility = if (state == State.LOADING) View.VISIBLE else View.GONE
+        ready.visibility = if (state == State.READY) View.VISIBLE else View.GONE
+        error.visibility = if (state == State.ERROR) View.VISIBLE else View.GONE
         actions.visibility = if (state == State.READY) View.VISIBLE else View.GONE
         retry.visibility = if (state == State.ERROR && lastUrl != null) View.VISIBLE else View.GONE
-        if (state != State.READY) preview.stopPlayback()
+        site.visibility = if (state != State.IDLE && lastUrl != null) View.VISIBLE else View.GONE
+        if (state == State.LOADING) {
+            ring.visibility = View.INVISIBLE
+            ring.isIndeterminate = true
+            ring.visibility = View.VISIBLE
+            pct.text = ""
+            loadingStatus.text = message
+        }
+        if (state == State.ERROR) errorMsg.text = message
+        if (state != State.READY) stopPreview()
     }
 
     companion object {
+        private const val TAG = "KLIPS"
         private val LINK = Regex("""https?://[^\s<>"]+""")
+
+        fun siteName(url: String): String {
+            val host = runCatching { Uri.parse(url).host.orEmpty().lowercase() }.getOrDefault("").removePrefix("www.").removePrefix("m.")
+            return when {
+                host.endsWith("tiktok.com") -> "TikTok"
+                host.endsWith("instagram.com") -> "Instagram"
+                host == "x.com" || host.endsWith("twitter.com") -> "X"
+                host.endsWith("reddit.com") || host.endsWith("redd.it") -> "Reddit"
+                host.endsWith("youtube.com") || host == "youtu.be" -> "YouTube"
+                host.endsWith("facebook.com") || host == "fb.watch" -> "Facebook"
+                else -> host.ifEmpty { "?" }
+            }
+        }
     }
 }
