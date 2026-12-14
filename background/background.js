@@ -521,7 +521,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   // A) TikTok: TikWM API
   if (platform === "tiktok" && cleanUrl.includes("/video/")) {
     try {
-      const res = await fetch(`https://www.tikwm.com/api/?url=${encodeURIComponent(cleanUrl)}`);
+      const res = await fetch(`https://www.tikwm.com/api/?url=${encodeURIComponent(cleanUrl)}`, { signal: AbortSignal.timeout(15000) });
       const data = await res.json();
       if (data && data.data && data.data.play) {
         return await ensureClipboardCopied({
@@ -835,6 +835,27 @@ function statSite(url) {
     return name === "twitter" ? "x" : STAT_SITES.includes(name) ? name : "other";
   } catch (_) { return "other"; }
 }
+/** A short name for an error the app or a site wrote out as a sentence. Only the name is sent, never the text. */
+function statResult(result) {
+  const s = String(result || "error");
+  if (/^[a-z0-9_-]{1,40}$/i.test(s)) return s;
+  const http = s.match(/\bHTTP(?: Error)?\s*(\d{3})\b/i);
+  if (http) return `http-${http[1]}`;
+  const kinds = [
+    ["bot-check", /not a bot|captcha|unusual traffic/i],   // before login: YouTube says "Sign in to confirm you're not a bot"
+    ["login", /sign in|log ?in|cookies?|confirm (you|your age)|age[- ]restrict|members[- ]only|private video|giriş yap/i],
+    ["rate-limit", /too many requests|rate[- ]?limit|429/i],
+    ["unavailable", /unavailable|removed|deleted|no longer|does not exist|not found|kaldırıl/i],
+    ["format", /requested format|no video formats|format is not available|drm/i],
+    ["ffmpeg", /ffmpeg/i],
+    ["timeout", /timed? ?out|too long|zaman aşımı|çok uzun/i],
+    ["network", /network|connection|resolve host|unreachable|ssl|bağlantı/i],
+    ["clipboard", /clipboard|pano/i],
+  ];
+  for (const [name, re] of kinds) if (re.test(s)) return name;
+  return "other";
+}
+
 async function sendStat(result, mode, url) {
   if (IS_FIREFOX) return;
   try {
@@ -852,7 +873,7 @@ async function sendStat(result, mode, url) {
         distinct_id: id,
         properties: {
           site: statSite(url),
-          result: /^[a-z0-9_-]{1,40}$/i.test(String(result)) ? String(result) : "other",
+          result: statResult(result),
           mode: mode === "web" ? "web" : "app",
           version: chrome.runtime.getManifest().version,
           store: !!KLIPS_HELPER.isStore,
@@ -995,27 +1016,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       try {
         const r = await resolveVideo(message.url, tabId, message.domSrc, null, null, null, "mp4", null, null, null, null, true);
+        // each way this fails has its own short name, so the anonymous count shows which one it was
+        const fail = (code) => Object.assign(new Error(code), { liteCode: code });
         const src = r && r.success && r.videoUrl;
-        if (!src || !/^https:/i.test(src) || /\.(m3u8|mpd|m4s)(\?|$)/i.test(src)) throw new Error("no-plain-file");
+        if (!src) throw fail("lite-no-source");
+        if (!/^https:/i.test(src) || /\.(m3u8|mpd|m4s)(\?|$)/i.test(src)) throw fail("lite-stream");
         const ctrl = new AbortController();
-        const res = await fetch(src, { credentials: "include", signal: ctrl.signal });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        // a stalled download must not leave the button "preparing" for ever
+        let timedOut = false;
+        const stall = setTimeout(() => { timedOut = true; ctrl.abort(); }, 90000);
+        let res;
+        try { res = await fetch(src, { credentials: "include", signal: ctrl.signal }); }
+        catch (_) { clearTimeout(stall); throw fail(timedOut ? "lite-timeout" : "lite-fetch-failed"); }
+        if (!res.ok) throw fail(`lite-http-${res.status}`);
         const type = res.headers.get("Content-Type") || "";
-        if (/^(text|application\/json)/i.test(type)) throw new Error("no-plain-file");
+        if (/^(text|application\/json)/i.test(type)) throw fail("lite-not-video");
         if (Number(res.headers.get("Content-Length") || 0) > LITE_MAX) { ctrl.abort(); throw new Error("too-big"); }
         // no (honest) length: count while reading and stop past the limit, never load a huge video
         const parts = [];
         let got = 0;
         const reader = res.body.getReader();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          got += value.length;
-          if (got > LITE_MAX) { ctrl.abort(); throw new Error("too-big"); }
-          parts.push(value);
-        }
+        try {
+          for (;;) {
+            let chunk;
+            try { chunk = await reader.read(); }
+            catch (_) { throw fail(timedOut ? "lite-timeout" : "lite-fetch-failed"); }
+            if (chunk.done) break;
+            got += chunk.value.length;
+            if (got > LITE_MAX) { ctrl.abort(); throw new Error("too-big"); }
+            parts.push(chunk.value);
+          }
+        } finally { clearTimeout(stall); }
         const blob = new Blob(parts, { type: "video/mp4" });
-        if (blob.size < 20000) throw new Error("no-plain-file");
+        if (blob.size < 20000) throw fail("lite-too-small");
         const cache = await caches.open("klips-lite");
         await cache.put(LITE_KEY, new Response(blob, { headers: { "Content-Type": "video/mp4" } }));
         const name = `KLIPS_${r.platform || "video"}_${Date.now()}.mp4`;
@@ -1023,7 +1056,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ success: true, size: blob.size });
       } catch (err) {
         console.warn("[KLIPS] lite clip failed:", err && err.message);
-        sendResponse({ success: false, error: err && err.message === "too-big" ? "too-big" : "no-plain-file" });
+        sendResponse({ success: false, error: err && err.message === "too-big" ? "too-big" : (err && err.liteCode) || "no-plain-file" });
       }
     })();
     return true;

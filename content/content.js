@@ -20,6 +20,7 @@
   if (window.__KLIPS_OBSERVER__) window.__KLIPS_OBSERVER__.disconnect();
   if (window.__KLIPS_HEALTH_INTERVAL__) clearInterval(window.__KLIPS_HEALTH_INTERVAL__);
 
+  const IS_STORE = false;   // tools/build_store.mjs turns this on
   const KLIPS_LISTENERS = [];
   function on(target, type, fn, opts) {
     target.addEventListener(type, fn, opts);
@@ -3569,6 +3570,15 @@
     const link = exactUrl && /^https?:/i.test(exactUrl) && !isCdn(exactUrl) ? exactUrl : location.href;
     let domSrc = videoEl ? (videoEl.currentSrc || videoEl.src || null) : null;
     if (!domSrc && isCdn(exactUrl)) domSrc = exactUrl;
+    // TikTok plays from blob: and the store copy has no look-up service: without the app there is
+    // no file to get (only messages and stories show their stream). Say so now instead of
+    // "preparing…", and leave the clipboard alone.
+    if (IS_STORE && /(^|\.)tiktok\.com$/.test(location.hostname) && (!domSrc || domSrc.startsWith("blob:")) &&
+        !/\/(messages|story|stories)\b/.test(location.pathname)) {
+      stat("lite-unsupported", "web");
+      showDynamicIslandMessage(T("liteNeedsAppTikTok"));
+      return;
+    }
     const dupKey = "lite|" + link;
     if (alreadyCopied(dupKey)) return;
     let copied = false;

@@ -20,6 +20,7 @@ for (const file of ["background/background.js", "content/content.js", "content/h
   fs.writeFileSync(p, code);
 }
 assert.match(fs.readFileSync(path.join(out, "content/helper-auth.js"), "utf8"), /IS_STORE = true/);
+assert.match(fs.readFileSync(path.join(out, "content/content.js"), "utf8"), /IS_STORE = true/);
 
 const m = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
 const youtube = (u) => /youtube|googlevideo/.test(u);
