@@ -283,6 +283,18 @@ class ResultTest(unittest.TestCase):
 class PostCardTest(unittest.TestCase):
     """The post card above a video: kept once, only as a PNG, and a failed FFmpeg run keeps the plain clip."""
 
+    def test_width(self):
+        """At most 1080 wide, at most 1920 tall together, no blowing up of a small video."""
+        with tempfile.TemporaryDirectory() as d:
+            png = os.path.join(d, "c.png")
+            with open(png, "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (1080).to_bytes(4, "big") + (540).to_bytes(4, "big"))
+            probe = lambda size: f"Stream #0:0: Video: h264, yuv420p, {size}, 30 fps"
+            self.assertEqual(ch.post_card_width(probe("1280x720"), png), 1080)       # 540 + 608 tall
+            self.assertEqual(ch.post_card_width(probe("720x1280"), png), 720)        # 360 + 1280 tall
+            self.assertEqual(ch.post_card_width(probe("1080x1920"), png), 842)       # held to 1920 tall
+            self.assertEqual(ch.post_card_width("no video here", png), 1080)
+
     def test_card(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(ch, "KLIPS_DIR", d), mock.patch.object(ch, "POST_CARDS", {}):
             self.assertIsNone(ch.save_post_card(b"GIF89a not a png"))

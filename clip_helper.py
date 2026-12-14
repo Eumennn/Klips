@@ -1003,9 +1003,35 @@ def save_post_card(png):
     return card_id
 
 
+POST_MAX_HEIGHT = 1920             # card + video together at most this tall: chat apps and phones play it, and it encodes fast
+POST_PRESET = "superfast"           # x264 speed for the card + video encode
+POST_MIN_WIDTH = 540              # narrower and the card's text gets hard to read
+
+
+def post_card_width(probe, card_path):
+    """The output width (even): POST_CARD_WIDTH, less when card + video would be taller than
+    POST_MAX_HEIGHT, and no wider than a small video already is (no blowing it up)."""
+    w = POST_CARD_WIDTH
+    try:
+        with open(card_path, "rb") as f:
+            head = f.read(24)
+        cw, ch = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+        m = re.search(r"Video:.*?(\d{2,5})x(\d{2,5})", probe)
+        if not m or not cw or not ch:
+            return w
+        vw, vh = int(m.group(1)), int(m.group(2))
+        if re.search(r"rotation of -?90", probe):
+            vw, vh = vh, vw
+        tall = ch / cw + vh / vw                      # output height per pixel of width
+        w = min(w, POST_MAX_HEIGHT / tall, max(POST_MIN_WIDTH, vw))
+    except (OSError, ValueError, ZeroDivisionError):
+        pass
+    return max(2, int(w) // 2 * 2)
+
+
 def add_post_card(file_path, card_id):
     """'Copy video with post': the post's card (name, text, date) above the video, one MP4 that is
-    POST_CARD_WIDTH wide. Without FFmpeg or on any error the plain clip is used. Returns the path."""
+    up to POST_CARD_WIDTH wide (see post_card_width). Without FFmpeg or on any error the plain clip is used. Returns the path."""
     kept = POST_CARDS.pop(card_id, None) if card_id else None
     if not kept:
         return file_path
@@ -1015,18 +1041,31 @@ def add_post_card(file_path, card_id):
             return file_path
         probe = subprocess.run([FFMPEG_PATH, "-i", file_path], capture_output=True, text=True, errors="ignore", **_SUBPROCESS_FLAGS).stderr or ""
         has_audio = " Audio:" in probe
-        w = POST_CARD_WIDTH
+        duration = _probe_duration(probe)
+        w = post_card_width(probe, card)
+        fps_m = re.search(r"(\d+(?:\.\d+)?) fps", probe)
+        fps = min(30.0, float(fps_m.group(1))) if fps_m and float(fps_m.group(1)) > 0 else 30.0
         out = os.path.join(os.path.dirname(file_path), f"post_{os.path.basename(file_path)}")
         # the video at the card's width, under the card; the card is a still picture looped for the
         # video's length (overlay follows the video's frames and ends with it)
-        graph = (f"[1:v]scale={w}:-2,setsar=1,format=yuv420p[c];"
-                 f"[0:v]fps=30,scale={w}:-2:flags=lanczos,setsar=1,format=yuv420p[v];"
+        graph = (f"[1:v]scale={w}:-2:flags=lanczos,setsar=1,format=yuv420p[c];"
+                 f"[0:v]fps={fps:g},scale={w}:-2:flags=lanczos,setsar=1,format=yuv420p[v];"
                  f"[c][v]vstack=inputs=2:shortest=1,pad=ceil(iw/2)*2:ceil(ih/2)*2[o]")
-        cmd = [FFMPEG_PATH, "-y", "-i", file_path, "-loop", "1", "-framerate", "30", "-i", card, "-filter_complex", graph, "-map", "[o]"]
+        cmd = [FFMPEG_PATH, "-y", "-i", file_path, "-loop", "1", "-framerate", f"{fps:g}", "-i", card, "-filter_complex", graph, "-map", "[o]"]
+        audio_kbps = 128
         if has_audio:
-            cmd += ["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k"]
-        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-r", "30", "-shortest", "-movflags", "+faststart", out]
-        run_ffmpeg(cmd, timeout=900, duration=_probe_duration(probe), span=(80, 90))
+            cmd += ["-map", "0:a:0", "-c:a", "aac", "-b:a", f"{audio_kbps}k"]
+        cmd += ["-c:v", "libx264", "-preset", POST_PRESET, "-pix_fmt", "yuv420p"]
+        if 0 < duration <= CHAT_FIT_MAX_SECONDS:
+            # one encode that already fits chat apps: fit_for_chat then leaves it as it is (a second,
+            # fast pass made the card's text blocky and took as long again)
+            total_kbps = (CHAT_LIMIT_MB * 8192) / duration * 0.92
+            video_kbps = int(max(400, min(6000, total_kbps - (audio_kbps if has_audio else 0))))
+            cmd += ["-crf", "21", "-maxrate", f"{video_kbps}k", "-bufsize", f"{video_kbps * 2}k"]
+        else:
+            cmd += ["-crf", "21"]
+        cmd += ["-r", f"{fps:g}", "-shortest", "-movflags", "+faststart", out]
+        run_ffmpeg(cmd, timeout=900, duration=duration, span=(80, 95))
         if os.path.exists(out) and os.path.getsize(out) > 15000:
             print("⚡ [KLIPS] Post card added above the video")
             try:
