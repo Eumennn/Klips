@@ -1029,6 +1029,34 @@ def post_card_width(probe, card_path):
     return max(2, int(w) // 2 * 2)
 
 
+def change_speed(file_path, speed):
+    """Copy at 1.5x / 2x: picture and sound sped up (sound keeps its pitch). Without FFmpeg or on
+    any error the clip stays as it is. Returns the path to use."""
+    try:
+        if speed not in (1.5, 2.0) or not FFMPEG_PATH or not file_path.lower().endswith(".mp4") or not os.path.exists(file_path):
+            return file_path
+        probe = subprocess.run([FFMPEG_PATH, "-i", file_path], capture_output=True, text=True, errors="ignore", **_SUBPROCESS_FLAGS).stderr or ""
+        out = os.path.join(os.path.dirname(file_path), f"x{speed:g}_{os.path.basename(file_path)}")
+        fps_m = re.search(r"(\d+(?:\.\d+)?) fps", probe)
+        fps = min(30.0, float(fps_m.group(1)) * speed) if fps_m and float(fps_m.group(1)) > 0 else 30.0
+        cmd = [FFMPEG_PATH, "-y", "-i", file_path, "-map", "0:v:0", "-vf", f"setpts=PTS/{speed:g},fps={fps:g}"]
+        if " Audio:" in probe:
+            cmd += ["-map", "0:a:0", "-af", f"atempo={speed:g}", "-c:a", "aac", "-b:a", "128k"]
+        cmd += ["-c:v", "libx264", "-preset", POST_PRESET, "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]
+        run_ffmpeg(cmd, timeout=900, duration=_probe_duration(probe) / speed, span=(80, 88))
+        if os.path.exists(out) and os.path.getsize(out) > 15000:
+            print(f"⚡ [KLIPS] Sped up {speed:g}x")
+            try:
+                os.remove(file_path)
+            except OSError:
+                pass
+            return out
+    except ClipCancelled:
+        raise
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Could not change the speed: {e}")
+    return file_path
+
 def add_post_card(file_path, card_id):
     """'Copy video with post': the post's card (name, text, date) above the video, one MP4 that is
     up to POST_CARD_WIDTH wide (see post_card_width). Without FFmpeg or on any error the plain clip is used. Returns the path."""
@@ -2918,6 +2946,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 "post_card": bool(FFMPEG_PATH),    # POST /post_card + /clip?card= (video with the post above it)
+                "speed": bool(FFMPEG_PATH),        # /clip?speed=1.5|2 (sped up picture and sound)
                 # which yt-dlp clips use: an installed update's version, or "bundled"
                 "yt_dlp": (_ytdlp_update_state().get("version") if YTDLP_ACTIVE_ZIP else None) or "bundled",
                 # (no clip folder path here: /health is readable by any web page, and the path
@@ -3115,6 +3144,9 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     saved_path = res["path"]
                     if max_height and not live_seconds:
                         saved_path = limit_resolution(saved_path, max_height)
+                    speed = query.get("speed", [""])[0]
+                    if speed in ("1.5", "2") and media_format != "mp3":
+                        saved_path = change_speed(saved_path, float(speed))
                     card_id = query.get("card", [""])[0]
                     if re.fullmatch(r"[a-f0-9]{24}", card_id) and media_format != "mp3":
                         saved_path = add_post_card(saved_path, card_id)

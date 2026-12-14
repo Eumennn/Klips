@@ -332,7 +332,7 @@ const LITE_MAX = 40 * 1024 * 1024;   // base64 must stay well below Chrome's 64 
 /**
  * Universal Video & Audio Resolution
  */
-async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null, jobId = null, liveSeconds = null, maxHeight = null, lite = false, card = null) {
+async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null, jobId = null, liveSeconds = null, maxHeight = null, lite = false, card = null, speed = null) {
   const cleanUrl = (url || "").trim();
   const platform = detectPlatform(cleanUrl);
   const isMp3 = (String(format).toLowerCase() === "mp3");
@@ -388,6 +388,8 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   if ([360, 480, 720, 1080].includes(maxHeight)) clipOptions += `&max_height=${maxHeight}`;
   // "Copy video with post": the card the page sent to the app first (POST_CARD)
   if (typeof card === "string" && /^[a-f0-9]{24}$/.test(card)) clipOptions += `&card=${card}`;
+  // copy at 1.5x / 2x: the app speeds picture and sound up with FFmpeg
+  if (speed === 1.5 || speed === 2) clipOptions += `&speed=${speed}`;
 
   // 1. Primary Engine: Local KLIPS Helper Companion (port 48123)
   let helperOnline = false;
@@ -926,7 +928,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender.tab ? sender.tab.id : null;
     clipsRunning++;
     chosenMaxHeight(message)
-      .then((maxHeight) => resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, maxHeight, false, message.card))
+      .then((maxHeight) => resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, maxHeight, false, message.card, message.speed))
       .then(async (result) => {
         if (message.jobId && cancelledJobs.has(String(message.jobId))) {
           sendResponse({ success: false, cancelled: true, error: T("cancelled") });

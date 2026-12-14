@@ -2924,6 +2924,7 @@
     lang: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 3 4 6 4 9.5s-1 6.500-4 9.500c-3-3-4-6-4-9.500s1-6.500 4-9.500z"/></svg>',
     off: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>',
     postImage: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8.5" r="2"/><line x1="12.5" y1="8.5" x2="17" y2="8.5"/><line x1="6" y1="13.5" x2="18" y2="13.5"/><line x1="6" y1="17" x2="14" y2="17"/></svg>',
+    speed: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M3 6.5v11l8-5.5zM12 6.5v11l8-5.5z"/></svg>',
     postVideo: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="6" y1="7.5" x2="18" y2="7.5"/><line x1="3" y1="11" x2="21" y2="11"/><path d="M10.5 13.8v4.4l3.8-2.2z" fill="currentColor"/></svg>',
   };
 
@@ -2958,6 +2959,10 @@
     }
     if (trimmable(video)) {
       addItem(menuIcon.trim, T("mTrim"), "clip-qp-item", () => openTrimWindow(wrapper, video));
+      sep();
+    }
+    if (!isPhoto) {
+      for (const s of [1.5, 2]) addItem(menuIcon.speed, T("mSpeed", { s }), "clip-qp-item", () => copyAtSpeed(wrapper, s));
       sep();
     }
     const post = postRoot(wrapper);
@@ -3641,6 +3646,14 @@
       cardHolder.__klipsCard = null;
       if (Date.now() - c.at < 5000 && String(mediaFormat).toLowerCase() !== "mp3") card = c.id;
     }
+    // "Copy at 1.5x / 2x" from the menu, the same way
+    let speed = null;
+    const speedHolder = [targetWrapper, targetWrapper.closest && targetWrapper.closest(QUALITY_TARGETS)].find(w => w && w.__klipsSpeed);
+    if (speedHolder) {
+      const sp = speedHolder.__klipsSpeed;
+      speedHolder.__klipsSpeed = null;
+      if (Date.now() - sp.at < 5000 && String(mediaFormat).toLowerCase() !== "mp3") speed = sp.s;
+    }
     console.log("⚡ [KLIPS] Capturing video...", platform, exactUrl, startTime, endTime, mediaFormat);
 
     const hasTimeRange = startTime !== undefined && startTime !== null && endTime !== undefined && endTime !== null;
@@ -3651,7 +3664,7 @@
       return;
     }
     // live streams change every second: always a new clip
-    const dupKey = liveSeconds ? null : [exactUrl || location.href, String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? "", card ?? ""].join("|");
+    const dupKey = liveSeconds ? null : [exactUrl || location.href, String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? "", card ?? "", speed ?? ""].join("|");
     if (alreadyCopied(dupKey)) return;
     targetWrapper.setAttribute("data-loading", "true");
     offerUpdate();   // a new version? says so in the corner, the clip goes on as usual
@@ -3756,6 +3769,7 @@
           liveSeconds: liveSeconds,
           maxHeight: maxHeight,
           card: card,
+          speed: speed,
           title: title,
           startTime: startTime,
           endTime: endTime,
@@ -5008,6 +5022,17 @@
       if (b) return b;
     }
     return null;
+  }
+
+  /** Copy at 1.5x / 2x: needs the app (FFmpeg); the button's own click does the rest. */
+  async function copyAtSpeed(wrapper, s) {
+    if (wrapper.getAttribute("data-loading") === "true") return;
+    let health = null;
+    try { health = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" }); } catch (_) {}
+    if (!health) { showDynamicIslandMessage(T("liteNeedsApp")); return; }
+    if (!health.busy && !health.speed) { showDynamicIslandMessage(T("postUpdateApp")); return; }
+    wrapper.__klipsSpeed = { s, at: Date.now() };
+    wrapper.click();
   }
 
   async function copyVideoWithPost(root, wrapper) {

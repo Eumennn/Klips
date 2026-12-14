@@ -283,6 +283,18 @@ class ResultTest(unittest.TestCase):
 class PostCardTest(unittest.TestCase):
     """The post card above a video: kept once, only as a PNG, and a failed FFmpeg run keeps the plain clip."""
 
+    def test_speed_needs_ffmpeg(self):
+        """1.5x / 2x only, only MP4, and without FFmpeg the clip stays as it is."""
+        with tempfile.TemporaryDirectory() as d:
+            clip = os.path.join(d, "clip.mp4")
+            open(clip, "wb").close()
+            with mock.patch.object(ch, "FFMPEG_PATH", None):
+                self.assertEqual(ch.change_speed(clip, 2.0), clip)
+            with mock.patch.object(ch, "FFMPEG_PATH", "ffmpeg"), mock.patch.object(ch.subprocess, "run") as run:
+                self.assertEqual(ch.change_speed(clip, 3.0), clip)
+                self.assertEqual(ch.change_speed(os.path.join(d, "a.mp3"), 2.0), os.path.join(d, "a.mp3"))
+                run.assert_not_called()
+
     def test_width(self):
         """At most 1080 wide, at most 1920 tall together, no blowing up of a small video."""
         with tempfile.TemporaryDirectory() as d:
