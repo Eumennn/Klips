@@ -17,6 +17,9 @@
         <item name="android:navigationBarColor">@color/bg</item>
     </style>
 
+    <!-- parent of the Klips.* styles below (a dotted name inherits from it) -->
+    <style name="Klips" />
+
     <!-- the big gradient button (Send video, Try again) -->
     <style name="Klips.Primary">
         <item name="android:layout_width">match_parent</item>
