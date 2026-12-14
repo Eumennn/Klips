@@ -13,6 +13,7 @@
 
     <!-- logo, name, and the site the link came from -->
     <LinearLayout
+        android:id="@+id/header"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:gravity="center_vertical"
@@ -159,12 +160,13 @@
 
                 <com.google.android.material.progressindicator.CircularProgressIndicator
                     android:id="@+id/ring"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
                     android:indeterminate="false"
                     android:max="100"
                     app:indicatorColor="@color/brand_light"
-                    app:indicatorSize="148dp"
+                    app:indicatorSize="136dp"
                     app:trackColor="#2A2131"
                     app:trackCornerRadius="4dp"
                     app:trackThickness="8dp" />

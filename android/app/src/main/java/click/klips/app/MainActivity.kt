@@ -294,6 +294,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun show(state: State, message: String? = null) {
         idle.visibility = if (state == State.IDLE) View.VISIBLE else View.GONE
+        // the start screen has its own big icon
+        findViewById<View>(R.id.header).visibility = if (state == State.IDLE) View.INVISIBLE else View.VISIBLE
         loading.visibility = if (state == State.LOADING) View.VISIBLE else View.GONE
         ready.visibility = if (state == State.READY) View.VISIBLE else View.GONE
         error.visibility = if (state == State.ERROR) View.VISIBLE else View.GONE
