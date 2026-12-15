@@ -30,4 +30,6 @@
     <string name="from_site">%1$s</string>
     <string name="privacy_note">Clips stay out of your gallery and delete themselves after 10 minutes.</string>
     <string name="cancel">Cancel</string>
+    <string name="expired_title">This clip is gone</string>
+    <string name="expired">Clips delete themselves after 10 minutes. Tap Try again to get it back.</string>
 </resources>

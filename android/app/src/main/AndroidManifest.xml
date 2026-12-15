@@ -29,6 +29,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Deletes clips after 10 minutes, also when KLIPS is closed -->
+        <service
+            android:name=".CleanupJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Gives the clip to other apps (Send, Copy) without any storage permission -->
         <provider
             android:name="androidx.core.content.FileProvider"

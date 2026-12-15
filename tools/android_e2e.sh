@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs on GitHub inside the Android emulator: installs the APK, shares real links to KLIPS
 # the way a phone's Share menu does, and records what happened (screenshots + a table).
-APK=android/app/build/outputs/apk/debug/app-debug.apk
+APK=android/app/build/outputs/apk/debug/app-x86_64-debug.apk
 PKG=click.klips.app
 OUT=android-e2e
 mkdir -p "$OUT"
@@ -67,6 +67,15 @@ while read -r name url <&3; do
         sleep 3
         if [ -z "$(clips)" ]; then echo "| delete | ✅ file removed | | |" >> "$SUMMARY"; else echo "| delete | ❌ file still there | | |" >> "$SUMMARY"; fi
       fi
+    fi
+    if [ "$name" = instagram ]; then
+      # the 10-minute delete: make the clip look old, run the cleanup job now
+      adb shell dumpsys jobscheduler $PKG | grep -q "$PKG/.CleanupJob" && job="scheduled" || job="NOT scheduled"
+      adb shell "run-as $PKG sh -c 'touch -t 202601010000 cache/clips/*'"
+      adb shell cmd jobscheduler run -f $PKG 1
+      sleep 5
+      if [ -z "$(clips)" ]; then echo "| auto-delete | ✅ old clip removed, job $job | | |" >> "$SUMMARY"; else echo "| auto-delete | ❌ clip still there, job $job | | |" >> "$SUMMARY"; fi
+      tap_id send; sleep 2; shot expired
     fi
   else
     echo "| $name | ❌ $result | ${took} s | |" >> "$SUMMARY"

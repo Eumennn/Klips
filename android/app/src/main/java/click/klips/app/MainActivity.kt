@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var loadingStatus: TextView
     private lateinit var meta: TextView
     private lateinit var errorMsg: TextView
+    private lateinit var errorTitle: TextView
     private lateinit var previewBox: FrameLayout
     private lateinit var previewCard: FrameLayout
     private lateinit var preview: TextureView
@@ -71,6 +72,7 @@ class MainActivity : AppCompatActivity() {
         loadingStatus = findViewById(R.id.loading_status)
         meta = findViewById(R.id.meta)
         errorMsg = findViewById(R.id.error_msg)
+        errorTitle = findViewById(R.id.error_title)
         previewBox = findViewById(R.id.preview_box)
         previewCard = findViewById(R.id.preview_card)
         preview = findViewById(R.id.preview)
@@ -99,12 +101,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        player?.pause()
+        runCatching { player?.pause() }   // throws while the player is still preparing
     }
 
     override fun onResume() {
         super.onResume()
-        player?.start()
+        if (clip != null && current() == null) return   // deleted while KLIPS was in the background
+        runCatching { player?.start() }
     }
 
     override fun onDestroy() {
@@ -124,6 +127,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun start(url: String, forceUpdate: Boolean = false) {
         job?.cancel()
+        Engine.cancel()   // a new share while the last one is still downloading
         stopPreview()
         clip?.parentFile?.deleteRecursively()
         clip = null
@@ -212,11 +216,20 @@ class MainActivity : AppCompatActivity() {
         player = null
     }
 
+    /** The clip, or null (and a word about it) when its 10 minutes are over. */
+    private fun current(): File? {
+        val file = clip ?: return null
+        if (file.exists()) return file
+        clip = null
+        show(State.ERROR, getString(R.string.expired))
+        return null
+    }
+
     private fun uri(file: File): Uri = FileProvider.getUriForFile(this, "$packageName.files", file)
 
     /** Main action: hand the video FILE to the share sheet — works in every chat app. */
     private fun send() {
-        val file = clip ?: return
+        val file = current() ?: return
         val u = uri(file)
         val share = Intent(Intent.ACTION_SEND).apply {
             type = "video/mp4"
@@ -229,7 +242,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Puts the video on the clipboard. Some chat apps accept pasting it, some don't. */
     private fun copy() {
-        val file = clip ?: return
+        val file = current() ?: return
         val cm = getSystemService(ClipboardManager::class.java)
         cm.setPrimaryClip(ClipData.newUri(contentResolver, "KLIPS", uri(file)))
         // Android 13+ shows its own "copied" bubble
@@ -238,7 +251,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun save() {
-        val file = clip ?: return
+        val file = current() ?: return
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
@@ -298,6 +311,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.header).visibility = if (state == State.IDLE) View.INVISIBLE else View.VISIBLE
         loading.visibility = if (state == State.LOADING) View.VISIBLE else View.GONE
         ready.visibility = if (state == State.READY) View.VISIBLE else View.GONE
+        errorTitle.setText(if (message == getString(R.string.expired)) R.string.expired_title else R.string.error_title)
         error.visibility = if (state == State.ERROR) View.VISIBLE else View.GONE
         actions.visibility = if (state == State.READY) View.VISIBLE else View.GONE
         retry.visibility = if (state == State.ERROR && lastUrl != null) View.VISIBLE else View.GONE

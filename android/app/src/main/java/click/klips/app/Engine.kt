@@ -8,7 +8,7 @@ import java.io.File
 
 /** yt-dlp (+ Python + FFmpeg) running on the phone, and the private folder the clips live in. */
 object Engine {
-    private const val MAX_AGE_MS = 10 * 60 * 1000L        // clips delete themselves after 10 minutes
+    const val MAX_AGE_MS = 10 * 60 * 1000L        // clips delete themselves after 10 minutes
     private const val UPDATE_EVERY_MS = 24 * 60 * 60 * 1000L
 
     @Volatile private var ready = false
@@ -45,8 +45,13 @@ object Engine {
 
     fun deleteOld(context: Context) {
         val now = System.currentTimeMillis()
-        clipsDir(context).listFiles()?.forEach { if (now - it.lastModified() > MAX_AGE_MS) it.delete() }
+        // each clip has its own folder; the one being downloaded right now stays
+        clipsDir(context).listFiles()?.forEach {
+            if (now - it.lastModified() > MAX_AGE_MS && running != "klips-${it.name}") it.deleteRecursively()
+        }
     }
+
+    fun hasClips(context: Context) = !clipsDir(context).listFiles().isNullOrEmpty()
 
     fun deleteAll(context: Context) {
         clipsDir(context).listFiles()?.forEach { it.deleteRecursively() }
@@ -69,6 +74,7 @@ object Engine {
         }
         val id = "klips-${dir.name}"
         running = id
+        CleanupJob.schedule(context)   // also covers a download that is cut off
         try {
             YoutubeDL.getInstance().execute(request, id) { progress, _, _ ->
                 if (progress >= 0) onProgress(progress.toInt().coerceIn(0, 100))
@@ -76,6 +82,7 @@ object Engine {
         } finally {
             if (running == id) running = null
         }
+        CleanupJob.schedule(context)   // 10 minutes from now
         return dir.listFiles()
             ?.filter { it.isFile && it.length() > 0 && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
             ?.maxByOrNull { it.length() }

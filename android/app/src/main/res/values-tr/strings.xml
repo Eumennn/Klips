@@ -29,4 +29,6 @@
     <string name="from_site">%1$s</string>
     <string name="privacy_note">Videolar galerine girmez, 10 dakika sonra kendiliğinden silinir.</string>
     <string name="cancel">Vazgeç</string>
+    <string name="expired_title">Bu video silindi</string>
+    <string name="expired">Videolar 10 dakika sonra kendiliğinden silinir. Yeniden almak için Tekrar dene\'ye dokun.</string>
 </resources>
