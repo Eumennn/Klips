@@ -734,7 +734,16 @@ async function updateInfo() {
       const res = await fetch(`${HELPER_URL}/health`, { signal: AbortSignal.timeout(2000) });
       health = res.ok ? await res.json() : null;
     } catch (_) {}
-    const app = health && /^\d+\.\d+\.\d+$/.test(String(health.version || "")) ? health.version : null;
+    let app = health && /^\d+\.\d+\.\d+$/.test(String(health.version || "")) ? health.version : null;
+    if (app && newerVersion(current, app)) {
+      // Apps up to 2.1.73 can name an older version than the one installed (the release reuses the
+      // exe when its code did not change): the files on disk have the last word.
+      try {
+        const res = await fetch(`${HELPER_URL}/update_status`, { signal: AbortSignal.timeout(2000) });
+        const { installed } = res.ok ? await res.json() : {};
+        if (/^\d+\.\d+\.\d+$/.test(String(installed || "")) && newerVersion(installed, app)) app = installed;
+      } catch (_) {}
+    }
     return app && newerVersion(current, app) ? { latest: current, current: app, app: true } : null;
   }
   let { klipsLatest } = await chrome.storage.local.get("klipsLatest");

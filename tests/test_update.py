@@ -121,6 +121,13 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual((self.tested, self.restarts), ([], []))
         self.assertEqual(ch._manifest_version(self.ext), "1.1.0")
 
+    def test_version_is_the_installed_one_also_with_a_reused_helper(self):
+        self.package(helper="old helper")
+        ch.install_update()
+        self.assertEqual(ch._installed_version(), {"version": "1.1.0"})
+        with mock.patch.object(ch, "IS_FROZEN", False):
+            self.assertEqual(ch._installed_version(), {})      # a source checkout: the built-in number
+
     def test_bad_packages_change_nothing(self):
         cases = {
             "checksum": dict(sha="0" * 64),
@@ -209,6 +216,7 @@ class UpdateTest(unittest.TestCase):
             # another Firefox add-on passes the general check, but has no token
             self.assertFalse(get("/update", **{"X-KLIPS-Client": "1", "Origin": "moz-extension://x"})["success"])
             self.assertEqual(get("/update_status")["stage"], "idle")
+            self.assertEqual(get("/health")["version"], "1.0.0")
             self.assertTrue(get("/update", **{"X-KLIPS-Client": "1", "X-KLIPS-Token": "t"})["success"])
             for t in threading.enumerate():
                 if t.name.endswith("(_update_thread)"):

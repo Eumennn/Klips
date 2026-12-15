@@ -26,7 +26,8 @@
     <string name="pct">%%%1$d</string>
     <string name="copied_short">Kopyalandı</string>
     <string name="saved_short">Kaydedildi</string>
-    <string name="from_site">%1$s</string>
+    <!-- the hard spaces keep the last letter off the edge, where it was cut -->
+    <string name="from_site">\u00A0%1$s\u00A0</string>
     <string name="privacy_note">Videolar galerine girmez, 10 dakika sonra kendiliğinden silinir.</string>
     <string name="cancel">Vazgeç</string>
     <string name="expired_title">Bu video silindi</string>

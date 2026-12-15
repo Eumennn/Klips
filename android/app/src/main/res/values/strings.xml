@@ -27,7 +27,8 @@
     <string name="pct">%1$d%%</string>
     <string name="copied_short">Copied</string>
     <string name="saved_short">Saved</string>
-    <string name="from_site">%1$s</string>
+    <!-- the hard spaces keep the last letter off the edge, where it was cut -->
+    <string name="from_site">\u00A0%1$s\u00A0</string>
     <string name="privacy_note">Clips stay out of your gallery and delete themselves after 10 minutes.</string>
     <string name="cancel">Cancel</string>
     <string name="expired_title">This clip is gone</string>

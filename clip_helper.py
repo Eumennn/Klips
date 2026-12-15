@@ -1630,6 +1630,14 @@ def can_self_update():
                 and os.path.isfile(os.path.join(current_dir, "extension", "manifest.json")))
 
 
+def _installed_version():
+    """{"version": ...} of the installed package. The release reuses an older KLIPSHelper.exe when its
+    code did not change (tools/helper_hash.py), so the number built into it can be behind, and the
+    store extension would offer the same update again and again."""
+    version = _manifest_version(os.path.join(current_dir, "extension")) if can_self_update() else ""
+    return {"version": version} if _version_tuple(version) else {}
+
+
 def _update_package_name():
     if IS_WINDOWS:
         return "KLIPS-Windows-x64.zip"
@@ -2957,6 +2965,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 #  contains the Windows/macOS user name)
                 "extension_connected": EXTENSION_LAST_SEEN is not None,
                 "extension_version": EXTENSION_VERSION,
+                **_installed_version(),
             }).encode())
             return
 

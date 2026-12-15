@@ -81,6 +81,13 @@ test("a store-updated extension next to an older app offers to update the app, n
   for (const app of ["2.0.0", "2.0.3"]) assert.equal(await worker({ scheme: "moz-extension", app }).ask("UPDATE_INFO"), null);
 });
 
+test("no offer when the installed app is current but its reused exe names an older version", async () => {
+  const opts = { scheme: "moz-extension", app: "1.9.5" };
+  assert.equal(await worker({ ...opts, statuses: [{ stage: "idle", installed: "2.0.0" }] }).ask("UPDATE_INFO"), null);
+  const old = await worker({ ...opts, statuses: [{ stage: "idle", installed: "1.9.6" }] }).ask("UPDATE_INFO");
+  assert.equal(old.current, "1.9.6");
+});
+
 test("updating the app from a store copy finishes without reloading the extension", async () => {
   const w = worker({ scheme: "moz-extension", app: "1.9.5", statuses: [
     { stage: "downloading", pct: 50, installed: "1.9.5" },
