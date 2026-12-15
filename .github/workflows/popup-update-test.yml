@@ -1,0 +1,57 @@
+name: Popup update test
+
+# An older KLIPS release updates itself to the newest one from the popup's button, in a real Chrome.
+# Run it by hand after a release. Publishes nothing.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  popup:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: folder, app: 2.1.72, ext: 2.1.72 }
+          - { kind: store, app: 2.1.72, ext: 2.1.72 }     # the store is behind the newest release
+          - { kind: store, app: 2.1.72, ext: 2.1.73 }     # ...and ahead of the app
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22"
+      - name: Old release, real Chrome, Update button
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v${{ matrix.app }} --pattern KLIPS-Windows-x64.zip
+          Expand-Archive KLIPS-Windows-x64.zip -DestinationPath old
+          npm i --no-save --no-audit --no-fund puppeteer@24
+          $extra = @()
+          if ("${{ matrix.kind }}" -eq "store") {
+            node tools/build_store.mjs store
+            # the public key gives this copy the store's id, the only one the app hands its token to
+            node -e "const fs=require('fs'),p='store/manifest.json',m=JSON.parse(fs.readFileSync(p));m.key=process.argv[1];m.version='${{ matrix.ext }}';fs.writeFileSync(p,JSON.stringify(m))" "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmg57ZInPqM7R4MzgnT9ayWljXjM6UTkqERLv3Ht7u88sJXjdd4j2xsF0ZbAiA2C3qS7tBuPwjnNz6yQ+JReiVEcPQO8M6XFSAl1wa2GkqPFKtaF+YRxB7tYC6JUb3oC4t+hzuM5Q029MzJI9Ykr5HM6RturlP5MIM+MPLnruQYcbqX4W67+uHs/fYTsMHdLuCX3BDZyY/eqcDSLvF+FKHvTRKgZC2NnQrhGgTmd0+HLkKOa7YtqpR4+ke/RkrF7UefAlBy4CYEkrntc0T/fFi8KxHZzHPGoaN/Vdm6Ci4J0hHKIVRwW15Mr+uARvG+C80W40sd0xRAk15oNX4mUugQIDAQAB"
+            $extra = @("store")
+          } else {
+            # this commit's extension, under the old version number
+            Remove-Item old/KLIPS/extension -Recurse
+            New-Item -ItemType Directory old/KLIPS/extension | Out-Null
+            foreach ($d in "background", "content", "popup", "icons") { Copy-Item $d old/KLIPS/extension/$d -Recurse }
+            node -e "const fs=require('fs'),m=JSON.parse(fs.readFileSync('manifest.json'));m.version='${{ matrix.ext }}';fs.writeFileSync('old/KLIPS/extension/manifest.json',JSON.stringify(m))"
+          }
+          node tools/popup_update_e2e.mjs old/KLIPS @extra
+          exit $LASTEXITCODE
+      - if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: popup-${{ matrix.kind }}-${{ matrix.app }}
+          path: popup-shots

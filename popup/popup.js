@@ -71,7 +71,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       const info = await chrome.runtime.sendMessage({ action: "UPDATE_INFO" });
       const { klipsUpdDismissed, klipsUpdate } = await chrome.storage.local.get(["klipsUpdDismissed", "klipsUpdate"]);
       const isRunning = (u) => !!u && u.stage !== "error" && Date.now() - u.t < 15000;
-      if (!info || (klipsUpdDismissed === info.latest && !isRunning(klipsUpdate))) return;
+      // closed: quiet for a day, not for good (this is the only place with the button)
+      const closed = klipsUpdDismissed && klipsUpdDismissed.v === (info && info.latest) && Date.now() - klipsUpdDismissed.t < 24 * 3600 * 1000;
+      if (!info || (closed && !isRunning(klipsUpdate))) return;
       const banner = document.getElementById("update-banner");
       const sub = document.getElementById("upd-sub");
       const btn = document.getElementById("upd-btn");
@@ -107,7 +109,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
       x.addEventListener("click", async () => {
         banner.hidden = true;
-        await chrome.storage.local.set({ klipsUpdDismissed: info.latest });
+        await chrome.storage.local.set({ klipsUpdDismissed: { v: info.latest, t: Date.now() } });
       });
     } catch (_) {}
   })();

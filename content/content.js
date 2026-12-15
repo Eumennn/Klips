@@ -366,18 +366,28 @@
     document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-arrow-nav-btn").forEach(el => el.remove());
 
     bars.forEach(bar => {
-      if (bar.querySelector(":scope > .clip-tiktok-bar-btn")) return;
+      const there = bar.querySelector(":scope > .clip-tiktok-bar-btn");
+      if (there && !canSwapForBusy(there)) return;
 
       // The item holding the like icon is a direct child of the bar
       let likeUnit = bar.querySelector("[data-e2e='like-icon'], [data-e2e='browse-like-icon']");
       while (likeUnit && likeUnit.parentElement !== bar) likeUnit = likeUnit.parentElement;
 
       const ownCard = bar.closest("article, [data-e2e='recommend-list-item-container']");
-      const btn = createTikTokBarButton((wrapper) => {
+      const cardOnScreen = () => ownCard || closestToViewportCenter(
+        document.querySelectorAll("article[data-e2e='recommend-list-item-container'], article")
+      );
+      // TikTok builds the bar anew on every swipe: back at a video that is still being copied, its
+      // working button returns
+      const busy = busyIsLost() ? (() => {
+        annotateFromPageWorld();
+        const url = findTikTokVideoUrl(cardOnScreen() || getActiveTikTokVideoElement());
+        return /\/(video|photo)\/\d+/.test(url || "") ? lostBusyButton("clip-tiktok-bar-btn", url) : null;
+      })() : null;
+      if (there) { if (busy) there.replaceWith(busy); return; }
+      const btn = busy || createTikTokBarButton((wrapper) => {
         // Shared (anchoring) bar → resolve the card that is currently centered in the viewport
-        const card = ownCard || closestToViewportCenter(
-          document.querySelectorAll("article[data-e2e='recommend-list-item-container'], article")
-        );
+        const card = cardOnScreen();
         annotateFromPageWorld();
         const video = (card && card.querySelector("video")) || getActiveTikTokVideoElement();
         const exactUrl = findTikTokVideoUrl(card || video);
@@ -1211,6 +1221,10 @@
 
   /** videoEl: the post's video; null = the button for its photos */
   function addTweetButton(tweet, videoEl) {
+    // X drops posts that are far off the screen and builds them anew on the way back
+    const status = videoEl && busyIsLost() ? (String(findTwitterTweetUrl(tweet) || "").match(/\/status\/(\d+)/) || [])[1] : null;
+    const busy = status && lostBusyButton("clip-x-action-wrapper", (u) => (u.match(/\/status\/(\d+)/) || [])[1] === status);
+    if (busy && !busy.classList.contains("clip-x-modal")) { placeTweetButton(tweet, busy); return; }
     const btnWrapper = document.createElement("div");
     btnWrapper.className = "clip-x-action-wrapper";
     if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
@@ -1250,7 +1264,10 @@
       btnWrapper.__klipsPhotos = () => shownPhotos(tweet);
       setPhotoLook(btnWrapper, true);
     }
+    placeTweetButton(tweet, btnWrapper);
+  }
 
+  function placeTweetButton(tweet, btnWrapper) {
     // An icon in the post's header, left of Grok ("Explain this post"); the action bar when the post has no Grok
     const grokEl = findGrokElement(tweet);
     const grokBar = grokEl && grokEl.closest("div[role='group']");
@@ -1439,10 +1456,13 @@
       // The player itself also contains a like-button-view-model (overlay); never attach there
       if (likeBtn.closest("#movie_player, .html5-video-player")) return;
       const parent = likeBtn.parentElement;
-      if (!parent || parent.querySelector(".clip-shorts-action-wrapper")) return;
+      const there = parent && parent.querySelector(".clip-shorts-action-wrapper");
+      if (!parent || (there && !canSwapForBusy(there))) return;
 
       const reel = likeBtn.closest("ytd-reel-video-renderer, ytd-shorts") || document;
       const busy = lostBusyButton("clip-shorts-action-wrapper", findYouTubeShortsUrl(reel));
+      // the row came a moment before the address changed, and got a fresh button
+      if (there) { if (busy) there.replaceWith(busy); return; }
       if (busy) { likeBtn.insertAdjacentElement("beforebegin", busy); return; }
       const videoEl = reel.querySelector ? reel.querySelector("video") : document.querySelector("video");
 
@@ -3538,10 +3558,13 @@
    *  button was replaced by a fresh one: it looked stuck, and pressing again started the same clip
    *  twice. The scan puts the working button back instead. */
   const busyButtons = new Map();   // button -> link of the video it is copying
+  const busyIsLost = () => Array.from(busyButtons.keys()).some((b) => !b.isConnected && b.getAttribute("data-loading") === "true");
+  const canSwapForBusy = (btn) => btn.getAttribute("data-loading") !== "true" && !btn.__klipsFill && busyIsLost();
   function lostBusyButton(cls, url) {
+    const same = typeof url === "function" ? url : (its) => its === url;
     for (const [btn, its] of busyButtons) {
       if (btn.getAttribute("data-loading") !== "true") busyButtons.delete(btn);
-      else if (!btn.isConnected && its === url && btn.classList.contains(cls)) return btn;
+      else if (!btn.isConnected && same(its) && btn.classList.contains(cls)) { btn.__klipsMoved = true; return btn; }
     }
     return null;
   }
@@ -3947,6 +3970,8 @@
 
   function resetButtonState(targetWrapper) {
     if (!targetWrapper || targetWrapper.getAttribute("data-loading") === "true") return;   // pressed again: the new clip owns the button
+    // put back into a rebuilt row (lostBusyButton): it still knows the old row, so a fresh one takes over
+    if (targetWrapper.__klipsMoved) { targetWrapper.remove(); scanAll(true); return; }
     if (targetWrapper.__klipsFill) { targetWrapper.__klipsFill.remove(); targetWrapper.__klipsFill = null; }
     const circle = targetWrapper.querySelector(".clip-shorts-action-circle, .clip-tiktok-action-circle, .clip-action-circle, .clip-x-action-circle, .clip-dm-action-circle, .clip-inline-icon");
     const boltIcon = targetWrapper.querySelector(".clip-ext-icon-bolt");
@@ -4214,6 +4239,15 @@
         scanAll();
       }
     }, delay);
+  }
+
+  /** Feeds with one video per screen: every swipe brings a new row of buttons, and someone who swipes
+   *  on and on would not see KLIPS at all if it waited for the end of the scrolling. */
+  const isSwipeFeed = () => /(^|\.)tiktok\.com$/.test(location.hostname) || /^\/(shorts|reels?)(\/|$)/.test(location.pathname);
+  let swipeScanTimer = null;
+  function scanWhileSwiping() {
+    if (swipeScanTimer || !isSwipeFeed()) return;
+    swipeScanTimer = setTimeout(() => { swipeScanTimer = null; scanAll(true); }, 150);
   }
 
   // SPA navigation detection. (Patching history.pushState from a content script does nothing:
@@ -5081,11 +5115,11 @@
     });
   } catch (_) {}
 
-  function scanAll() {
+  function scanAll(whileScrolling = false) {
     if (!isExtensionAlive()) { teardown(); return; }
     if (klipsOff) return;   // turned off from the KLIPS menu or the popup
     handleUrlChange();
-    if (isUserScrolling || document.hidden) return;
+    if ((isUserScrolling && !whileScrolling) || document.hidden) return;
 
     // TikTok: route mutually exclusively based on modal vs feed
     if (window.location.hostname.includes("tiktok.com")) {
@@ -5159,6 +5193,7 @@
 
   // Debounced MutationObserver: NEVER fires synchronously during scroll!
   window.__KLIPS_OBSERVER__ = new MutationObserver(() => {
+    if (isUserScrolling) { scanWhileSwiping(); return; }
     scheduleScan(250);
   });
   window.__KLIPS_OBSERVER__.observe(document.body || document.documentElement, { childList: true, subtree: true });
@@ -5184,6 +5219,7 @@
     if (window.__KLIPS_OBSERVER__) window.__KLIPS_OBSERVER__.disconnect();
     if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
     if (scrollDebounceTimer) clearTimeout(scrollDebounceTimer);
+    if (swipeScanTimer) clearTimeout(swipeScanTimer);
     KLIPS_LISTENERS.splice(0).forEach(([t, type, fn, opts]) => {
       try { t.removeEventListener(type, fn, opts); } catch (_) {}
     });

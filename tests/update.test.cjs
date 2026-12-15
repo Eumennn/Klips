@@ -7,7 +7,7 @@ const vm = require("node:vm");
 
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 
-function worker({ latest = "2.0.1", update = { success: true }, statuses = [], store = {}, scheme = "chrome-extension", app = null } = {}) {
+function worker({ limited = false, latest = "2.0.1", update = { success: true }, statuses = [], store = {}, scheme = "chrome-extension", app = null } = {}) {
   const seen = { reloads: 0, stages: [], github: 0, polls: 0, stats: [] };
   const event = { addListener() {} };
   let onMessage = null;
@@ -21,7 +21,8 @@ function worker({ latest = "2.0.1", update = { success: true }, statuses = [], s
     fetch: async (url, opts) => {
       const u = new URL(url);
       if (u.hostname === "eu.i.posthog.com") { seen.stats.push(JSON.parse(opts.body)); return json({ status: 1 }); }
-      if (u.hostname === "api.github.com") { seen.github++; return json({ tag_name: "v" + latest }); }
+      if (u.hostname === "api.github.com") { seen.github++; return limited ? { ok: false, status: 403 } : json({ tag_name: "v" + latest }); }
+      if (u.hostname === "github.com") return { ok: true, status: 200, url: "https://github.com/Eumennn/Klips/releases/tag/v" + latest }
       if (u.pathname === "/health" && app) return json({ service: "KLIPS Helper", active: true, version: app });
       if (u.pathname === "/update") return update ? json(update) : { ok: false, status: 404 };
       if (u.pathname === "/update_status") {
@@ -78,11 +79,28 @@ test("a store-updated extension next to an older app offers to update the app, n
   const info = await ff.ask("UPDATE_INFO");
   assert.deepEqual({ ...info }, { latest: "2.0.0", current: "1.9.5", app: true });
   assert.equal(ff.seen.github, 0);   // the store's version is the target, no GitHub call
-  for (const app of ["2.0.0", "2.0.3"]) assert.equal(await worker({ scheme: "moz-extension", app }).ask("UPDATE_INFO"), null);
+  for (const app of ["2.0.1", "2.0.3"]) assert.equal(await worker({ scheme: "moz-extension", app }).ask("UPDATE_INFO"), null);
+});
+
+test("a store copy offers the app's new release before the store has the new extension", async () => {
+  const w = worker({ scheme: "moz-extension", app: "2.0.0", statuses: [{ stage: "downloading", pct: 5, installed: "2.0.0" }, { stage: "idle", pct: 0, installed: "2.0.1" }] });
+  assert.deepEqual({ ...await w.ask("UPDATE_INFO") }, { latest: "2.0.1", current: "2.0.0", app: true });
+  await w.run();
+  assert.equal(w.seen.stages.at(-1), "done");
+  // rolled back: the app is still at the extension's version, which is not what was asked for
+  const back = worker({ scheme: "moz-extension", app: "2.0.0", statuses: [{ stage: "idle", pct: 0, installed: "2.0.0" }] });
+  await back.run();
+  assert.equal(back.seen.stages.at(-1), "failed");
+});
+
+test("GitHub's hourly limit does not hide a new version, and an old answer is better than none", async () => {
+  assert.equal((await worker({ limited: true }).ask("UPDATE_INFO")).latest, "2.0.1");
+  const w = worker({ limited: true, latest: "x", store: { klipsLatest: { v: "2.0.1", t: 1 } } });
+  assert.equal((await w.ask("UPDATE_INFO")).latest, "2.0.1");
 });
 
 test("no offer when the installed app is current but its reused exe names an older version", async () => {
-  const opts = { scheme: "moz-extension", app: "1.9.5" };
+  const opts = { scheme: "moz-extension", app: "1.9.5", latest: "2.0.0" };
   assert.equal(await worker({ ...opts, statuses: [{ stage: "idle", installed: "2.0.0" }] }).ask("UPDATE_INFO"), null);
   const old = await worker({ ...opts, statuses: [{ stage: "idle", installed: "1.9.6" }] }).ask("UPDATE_INFO");
   assert.equal(old.current, "1.9.6");

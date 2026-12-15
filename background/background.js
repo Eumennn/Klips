@@ -720,8 +720,28 @@ function newerVersion(a, b) {
   return false;
 }
 
-/** { latest, current } when GitHub has a newer release (asked at most every 6 hours), else null. */
-async function updateInfo() {
+/** Newest release on GitHub, asked again when the last answer is older than maxAge. GitHub answers
+ *  only 60 API calls an hour per address, and whole providers share one: then the release page's own
+ *  redirect says it (not in the store copy, which has no access to github.com), else the last answer. */
+async function latestRelease(maxAge) {
+  const { klipsLatest } = await chrome.storage.local.get("klipsLatest");
+  if (klipsLatest && Date.now() - (klipsLatest.t || 0) < maxAge) return klipsLatest.v;
+  const ask = async (url, read) => {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      const m = res.ok && /(?:^|\/)v?(\d+\.\d+\.\d+)$/.exec(String(await read(res)));
+      return m ? m[1] : null;
+    } catch (_) { return null; }
+  };
+  const v = await ask("https://api.github.com/repos/Eumennn/Klips/releases/latest", async (r) => (await r.json()).tag_name)
+    || await ask("https://github.com/Eumennn/Klips/releases/latest", (r) => r.url);
+  if (!v) return klipsLatest ? klipsLatest.v : null;
+  await chrome.storage.local.set({ klipsLatest: { v, t: Date.now() } });
+  return v;
+}
+
+/** { latest, current } when there is something newer to install, else null. */
+async function updateInfo(maxAge = 10 * 60 * 1000) {
   const current = chrome.runtime.getManifest().version;
   if (IS_FIREFOX || KLIPS_HELPER.isStore) {
     // Both stores update the extension themselves, but not the desktop app next to it: when the
@@ -744,23 +764,19 @@ async function updateInfo() {
         if (/^\d+\.\d+\.\d+$/.test(String(installed || "")) && newerVersion(installed, app)) app = installed;
       } catch (_) {}
     }
-    return app && newerVersion(current, app) ? { latest: current, current: app, app: true } : null;
+    if (!app) return null;
+    if (newerVersion(current, app)) return { latest: current, current: app, app: true };
+    // The store takes days to bring a new extension; the app does not have to wait for it
+    const latest = await latestRelease(maxAge);
+    return latest && newerVersion(latest, app) ? { latest, current: app, app: true } : null;
   }
-  let { klipsLatest } = await chrome.storage.local.get("klipsLatest");
-  if (!klipsLatest || Date.now() - (klipsLatest.t || 0) > 6 * 3600 * 1000) {
-    const res = await fetch("https://api.github.com/repos/Eumennn/Klips/releases/latest", { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return null;
-    const tag = String((await res.json()).tag_name || "").replace(/^v/, "");
-    if (!/^\d+\.\d+\.\d+$/.test(tag)) return null;
-    klipsLatest = { v: tag, t: Date.now() };
-    await chrome.storage.local.set({ klipsLatest });
-  }
-  return newerVersion(klipsLatest.v, current) ? { latest: klipsLatest.v, current } : null;
+  const latest = await latestRelease(maxAge);
+  return latest && newerVersion(latest, current) ? { latest, current } : null;
 }
 
 /** The note on the page: once a day, and never again for a version the user closed it for. */
 async function updateOfferForPage() {
-  const info = await updateInfo();
+  const info = await updateInfo(3600 * 1000);
   if (!info) return null;
   const { klipsUpdPageOff, klipsUpdShown } = await chrome.storage.local.get(["klipsUpdPageOff", "klipsUpdShown"]);
   if (klipsUpdPageOff === info.latest || Date.now() - (klipsUpdShown || 0) < 24 * 3600 * 1000) return null;
@@ -781,11 +797,13 @@ function reportUpdate(stage, pct, error = null) {
 
 async function runUpdate() {
   const current = chrome.runtime.getManifest().version;
-  // Store / Firefox copy: only the app is updated, up to this extension's version, and this
+  // Store / Firefox copy: only the app is updated, to the newest release, and this
   // extension stays as it is (no reload). A folder copy is replaced with a newer one and reloads.
   const appOnly = IS_FIREFOX || KLIPS_HELPER.isStore;
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   await reportUpdate("downloading", 0);
+  const info = appOnly ? await updateInfo().catch(() => null) : null;
+  const target = info ? info.latest : current;      // what the app has to be at afterwards
   let started = null;
   try {
     const res = await helperFetch(`${HELPER_URL}/update`, { signal: AbortSignal.timeout(5000) });
@@ -807,7 +825,7 @@ async function runUpdate() {
     if (s.stage === "error") return reportUpdate("error", 0, s.error || "failed");
     if (s.stage === "idle" || s.stage === "done") {
       // "idle" = a freshly started helper: the version on disk says whether the update went in
-      const went = appOnly ? !!s.installed && !newerVersion(current, s.installed) : newerVersion(s.installed, current);
+      const went = appOnly ? !!s.installed && !newerVersion(target, s.installed) : newerVersion(s.installed, current);
       if (!went) return reportUpdate("error", 0, "failed");
       if (appOnly) { helperAuth = { ok: true, at: 0 }; return reportUpdate("done", 100); }   // new app, new token
       for (let i = 0; i < 180 && clipsRunning > 0; i++) await pause(1000);   // don't cut off a clip

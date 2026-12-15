@@ -210,6 +210,15 @@ async function testPhotos(browser) {
   await shown(page, ".klips-fill", false);
   assert.deepEqual(await look(), before);
   await closeMessage(page);
+  // scrolled away and back: X built the post anew, the working button is in it again
+  await page.click("#clip .clip-x-action-wrapper");
+  await shown(page, "#clip .klips-fill");
+  await page.$eval("#clip", (n) => { n.querySelectorAll(".clip-x-action-wrapper").forEach((b) => b.remove()); n.outerHTML = n.outerHTML; });
+  await shown(page, "#clip .klips-fill");
+  await shown(page, ".klips-fill", false);
+  await shown(page, "#clip .clip-x-action-wrapper");
+  assert.deepEqual(await look(), before);
+  await closeMessage(page);
   await page.click("#mix .clip-x-action-wrapper:not(.clip-photo)");
   await sleep(1200);
   assert.ok(asked.some((u) => u.startsWith("/clip") && u.includes("/status/3234567890123456789/video/2")), `second item: ${asked.filter((u) => u.startsWith("/clip"))}`);
@@ -371,6 +380,21 @@ async function testTikTok(browser) {
   let clips = await clip();
   await page.screenshot({ path: path.join(shots, "tiktok.png") });
   assert.ok(loaded > 0 && clips.length === 1 && clips[0].includes("/video/7685766760280165640") && !clips[0].includes("the-ad"), `the video on screen: ${clips}`);
+  // TikTok builds the bar anew on every swipe: the working button comes back, a fresh one follows it
+  const BAR = ".clip-tiktok-bar-btn";
+  slowAll = 6000;
+  await page.click(BAR);
+  await shown(page, `${BAR} .klips-fill`);
+  await page.$eval(".SectionActionBarContainer", (n) => { n.outerHTML = '<section class="SectionActionBarContainer"><div><div data-e2e="like-icon" style="width:48px;height:48px">like</div></div></section>'; });
+  await shown(page, `${BAR} .klips-fill`);
+  await shown(page, `${BAR} .klips-fill[data-done]`);
+  await shown(page, ".klips-fill", false);
+  assert.equal(await page.$$eval(BAR, (n) => n.length), 1, "one button afterwards");
+  slowAll = 0;
+  // someone who swipes on and on: the button is there before the scrolling ends
+  await page.evaluate(() => { window.scrolling = setInterval(() => dispatchEvent(new Event("scroll")), 50); document.querySelector(".clip-tiktok-bar-btn").remove(); });
+  await shown(page, BAR);
+  await page.evaluate(() => clearInterval(window.scrolling));
   // a card that does not say which video it is: no clip rather than another video
   await page.evaluate(() => scrollTo(0, 680));
   await sleep(1000);
