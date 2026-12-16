@@ -10,6 +10,7 @@
     <string name="ready_hint">%1$.1f MB · deletes itself in 10 minutes</string>
     <string name="error_title">Couldn\'t get this video</string>
     <string name="failed">It may be private, removed, or not a video. Try again in a moment.</string>
+    <string name="reddit_blocked">Reddit is not letting this connection in. Try again later.</string>
     <string name="no_link">There was no link in what you shared.</string>
     <string name="retry">Try again</string>
     <string name="send">Send video</string>

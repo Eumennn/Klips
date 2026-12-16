@@ -15,8 +15,10 @@ tap_id() {   # taps the view with this id, from the screen's layout dump
   local x1 y1 x2 y2
   read -r x1 y1 x2 y2 <<< "$(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g')"
   [ -z "${y2:-}" ] && return 1
-  adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+  at="$(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))"   # remembered: finding a view takes seconds
+  adb shell input tap $at
 }
+saved() { adb shell "ls -l /sdcard/Movies/KLIPS/*.mp4" 2>/dev/null | tr -d '\r' | awk 'NF>5 {print $5; exit}'; }
 clips() { adb shell run-as $PKG find cache/clips -type f 2>/dev/null | tr -d '\r'; }
 
 echo "Installing $(du -h "$APK" | cut -f1) APK"
@@ -31,6 +33,26 @@ shot 0-start
 echo "| Site | Result | Time | File |" > "$SUMMARY"
 echo "|---|---|---|---|" >> "$SUMMARY"
 pass=0
+bad=0
+
+in_front() { adb shell dumpsys activity activities | grep -i 'ResumedActivity' | head -1 | grep -q "$PKG"; }
+# Cancel: once the download runs, then (the place of the button is known now) right at the start
+for when in running start; do
+  adb shell am force-stop $PKG
+  sleep 1
+  adb shell am start -W -a android.intent.action.SEND -t text/plain \
+    --es android.intent.extra.TEXT "\"https://x.com/captainamerica/status/719944021058060289\"" -n $PKG/.MainActivity >/dev/null
+  began=$(date +%s%N)
+  if [ $when = running ]; then shot cancel-before; for _ in 1 2 3; do tap_id cancel && break; done
+  else adb shell input tap $at; fi
+  took=$(( ($(date +%s%N) - began) / 100000000 )); took="${took%?}.${took: -1}"
+  sleep 2; shot "cancel-$when-after"
+  in_front && front=yes || front=no
+  sleep 20   # longer than this video takes
+  left="$(clips)$(adb shell ps -A | grep -i libpython)"
+  if [ $front = no ] && [ -z "$left" ]; then echo "| cancel ($when, ${took} s) | ✅ stopped, nothing left, KLIPS closed | | |" >> "$SUMMARY"
+  else bad=1; echo "| cancel ($when, ${took} s) | ❌ KLIPS in front: $front, left: $left | | |" >> "$SUMMARY"; fi
+done
 tested_buttons=0
 
 while read -r name url <&3; do
@@ -60,12 +82,17 @@ while read -r name url <&3; do
       tested_buttons=1
       # Send: the share sheet opens with the video file
       if tap_id send; then sleep 4; shot "$name-send"; adb shell input keyevent KEYCODE_BACK; sleep 2; fi
-      # Copy
+      # Save: the same video in Movies/KLIPS
+      size=$(adb shell "run-as $PKG sh -c 'ls -l cache/clips/*/*.mp4'" 2>/dev/null | tr -d '\r' | awk 'NF>5 {print $5; exit}')
+      if tap_id save; then sleep 1; shot "$name-save"; sleep 3; fi
+      if [ -n "$size" ] && [ "$(saved)" = "$size" ]; then echo "| save | ✅ in Movies/KLIPS, $size bytes | | |" >> "$SUMMARY"; else bad=1; echo "| save | ❌ clip $size bytes, saved '$(saved)' | | |" >> "$SUMMARY"; fi
+      # Copy (last: Android's own "copied" bubble lies over the Save tile for a while)
       if tap_id copy; then sleep 2; shot "$name-copy"; fi
-      # Delete: the file is gone
+      sleep 8
+      # Delete: the file is gone, the saved one is not
       if tap_id delete; then
         sleep 3
-        if [ -z "$(clips)" ]; then echo "| delete | ✅ file removed | | |" >> "$SUMMARY"; else echo "| delete | ❌ file still there | | |" >> "$SUMMARY"; fi
+        if [ -z "$(clips)" ] && [ -n "$(saved)" ]; then echo "| delete | ✅ file removed, saved copy stays | | |" >> "$SUMMARY"; else bad=1; echo "| delete | ❌ left: $(clips), saved: $(saved) | | |" >> "$SUMMARY"; fi
       fi
     fi
     if [ "$name" = instagram ]; then
@@ -88,4 +115,4 @@ if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
   cat "$SUMMARY"; exit 1
 fi
 cat "$SUMMARY"
-[ $pass -gt 0 ] || exit 1
+[ $pass -gt 0 ] && [ $bad = 0 ] || exit 1

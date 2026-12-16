@@ -2,6 +2,7 @@ package click.klips.app
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.util.Log
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,9 @@ import kotlin.coroutines.resume
  * extension reads it from the page.
  */
 object Reddit {
+    /** Reddit turned this connection away: asking again right now would not help. */
+    class Blocked : Exception("Reddit blocked this connection")
+
     private val HOST = Regex("""^https?://([a-z0-9-]+\.)*(reddit\.com|redd\.it)(/|$)""", RegexOption.IGNORE_CASE)
 
     fun matches(url: String) = HOST.containsMatchIn(url)
@@ -39,7 +43,19 @@ object Reddit {
       return best || p.getAttribute('src') || '';
     })()"""
 
-    /** The video's address, or null when the page shows none within [timeoutMs]. */
+    // Reddit's own "blocked" page, which has no post on it
+    private const val REFUSED = """(function(){
+      if (document.querySelector('shreddit-app, shreddit-post, shreddit-player-2, shreddit-player')) return '';
+      var t = document.body ? document.body.innerText : '';
+      return /blocked by network security|whoa there, pardner/i.test(t) ? 'yes' : '';
+    })()"""
+
+    private suspend fun ask(web: WebView, js: String): String {
+        val raw = suspendCancellableCoroutine<String?> { c -> web.evaluateJavascript(js) { c.resume(it) } }
+        return raw?.let { runCatching { JSONArray("[$it]").optString(0) }.getOrNull() }.orEmpty()
+    }
+
+    /** The video's address, or null when the page shows none within [timeoutMs]. Throws [Blocked]. */
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun findVideo(context: Context, url: String, timeoutMs: Long = 25_000): String? = withContext(Dispatchers.Main) {
         val web = WebView(context)
@@ -49,16 +65,17 @@ object Reddit {
             web.settings.mediaPlaybackRequiresUserGesture = true
             web.webViewClient = WebViewClient()   // follows share links (/s/…) and redirects inside
             web.loadUrl(url)
-            withTimeoutOrNull(timeoutMs) {
+            val video = withTimeoutOrNull(timeoutMs) {
                 var found: String? = null
                 while (found == null) {
                     delay(1000)
-                    val raw = suspendCancellableCoroutine<String?> { c -> web.evaluateJavascript(FIND) { c.resume(it) } }
-                    found = raw?.let { runCatching { JSONArray("[$it]").optString(0) }.getOrNull() }
-                        ?.takeIf { it.startsWith("https://") }
+                    found = ask(web, FIND).takeIf { it.startsWith("https://") }
+                    if (found == null && ask(web, REFUSED) == "yes") throw Blocked()
                 }
                 found
             }
+            if (video == null) Log.i("KLIPS", "reddit page without a player: \"${web.title}\"")
+            video
         } finally {
             web.stopLoading()
             web.destroy()

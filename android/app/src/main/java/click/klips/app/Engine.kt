@@ -4,6 +4,7 @@ import android.content.Context
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 /** yt-dlp (+ Python + FFmpeg) running on the phone, and the private folder the clips live in. */
@@ -60,9 +61,11 @@ object Engine {
     /**
      * Downloads the video behind [url] into a fresh folder and returns the file.
      * Prefers H.264 + AAC in MP4: the one format every chat app plays.
+     * [stopped]: Cancel may come before there is a download for [cancel] to stop.
      */
-    fun download(context: Context, url: String, referer: String? = null, onProgress: (Int) -> Unit): File {
+    fun download(context: Context, url: String, referer: String? = null, stopped: () -> Boolean, onProgress: (Int) -> Unit): File {
         ensureReady(context)
+        if (stopped()) throw CancellationException("cancelled")
         val dir = File(clipsDir(context), System.currentTimeMillis().toString()).apply { mkdirs() }
         val request = YoutubeDLRequest(url).apply {
             addOption("--no-playlist")
@@ -77,10 +80,12 @@ object Engine {
         CleanupJob.schedule(context)   // also covers a download that is cut off
         try {
             YoutubeDL.getInstance().execute(request, id) { progress, _, _ ->
-                if (progress >= 0) onProgress(progress.toInt().coerceIn(0, 100))
+                if (stopped()) runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
+                else if (progress >= 0) onProgress(progress.toInt().coerceIn(0, 100))
             }
         } finally {
             if (running == id) running = null
+            if (stopped()) dir.deleteRecursively()
         }
         CleanupJob.schedule(context)   // 10 minutes from now
         return dir.listFiles()

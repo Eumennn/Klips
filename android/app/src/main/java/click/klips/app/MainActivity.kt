@@ -29,6 +29,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -136,17 +137,19 @@ class MainActivity : AppCompatActivity() {
         show(State.LOADING, getString(R.string.preparing))
         job = lifecycleScope.launch {
             if (forceUpdate) withContext(Dispatchers.IO) { Engine.updateIfStale(this@MainActivity, force = true) }
-            val file = runCatching { fetch(url) }.recoverCatching {
+            val result = runCatching { fetch(url) }.recoverCatching {
                 // the usual cause is a site change: get the newest yt-dlp and try once more
-                if (forceUpdate || it is CancellationException) throw it
+                if (forceUpdate || it is CancellationException || it is Reddit.Blocked) throw it
                 Log.w(TAG, "first try failed on ${siteName(url)}, updating yt-dlp", it)
                 withContext(Dispatchers.IO) { Engine.updateIfStale(this@MainActivity, force = true) }
                 fetch(url)
             }.onFailure {
                 if (it is CancellationException) throw it
                 Log.w(TAG, "could not get the video from ${siteName(url)}", it)
-            }.getOrNull()
-            if (file == null) show(State.ERROR, getString(R.string.failed)) else ready(file)
+            }
+            val file = result.getOrNull()
+            if (file != null) ready(file)
+            else show(State.ERROR, getString(if (result.exceptionOrNull() is Reddit.Blocked) R.string.reddit_blocked else R.string.failed))
         }
     }
 
@@ -160,7 +163,7 @@ class MainActivity : AppCompatActivity() {
             Log.i(TAG, "reddit: " + if (target == url) "no player found, trying yt-dlp" else "player found")
         }
         return withContext(Dispatchers.IO) {
-            Engine.download(this@MainActivity, target, referer) { p ->
+            Engine.download(this@MainActivity, target, referer, stopped = { !isActive }) { p ->
                 runOnUiThread {
                     realProgress = true
                     ring.setProgressCompat(maxOf(p, ring.progress), true)

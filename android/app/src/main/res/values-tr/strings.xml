@@ -9,6 +9,7 @@
     <string name="ready_hint">%1$.1f MB · 10 dakika sonra kendiliğinden silinir</string>
     <string name="error_title">Bu video alınamadı</string>
     <string name="failed">Gizli, kaldırılmış ya da video olmayabilir. Biraz sonra tekrar dene.</string>
+    <string name="reddit_blocked">Reddit bu bağlantıya izin vermiyor. Daha sonra tekrar dene.</string>
     <string name="no_link">Paylaştığın şeyde bağlantı yoktu.</string>
     <string name="retry">Tekrar dene</string>
     <string name="send">Videoyu gönder</string>
