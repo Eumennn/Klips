@@ -105,7 +105,28 @@ class MainActivity : AppCompatActivity() {
         retry.setOnClickListener { lastUrl?.let { start(it, forceUpdate = true) } }
 
         Engine.deleteOld(this)
-        handle(intent)
+        val url = savedInstanceState?.getString("url")
+        when {
+            url != null -> comeBack(url, savedInstanceState.getString("clip"))
+            // reopened from the recent apps after Delete or Cancel: that link is done with
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> show(State.IDLE)
+            else -> handle(intent)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("url", lastUrl)
+        outState.putString("clip", clip?.path)
+    }
+
+    /** The phone closed KLIPS in the background (it needed the memory): the same video is still there. */
+    private fun comeBack(url: String, path: String?) {
+        if (path == null) return start(url)
+        lastUrl = url
+        site.text = getString(R.string.from_site, siteName(url))
+        val file = File(path)
+        if (file.exists()) ready(file) else show(State.ERROR, getString(R.string.expired))
     }
 
     override fun onNewIntent(intent: Intent) {

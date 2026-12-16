@@ -1,16 +1,29 @@
 package click.klips.app
 
 import android.content.Context
+import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CancellationException
 import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 /** yt-dlp (+ Python + FFmpeg) running on the phone, and the private folder the clips live in. */
 object Engine {
     const val MAX_AGE_MS = 10 * 60 * 1000L        // clips delete themselves after 10 minutes
     private const val UPDATE_EVERY_MS = 24 * 60 * 60 * 1000L
+
+    private const val YTDLP = "https://github.com/yt-dlp/yt-dlp/releases"
+
+    /** Downloads read yt-dlp, an update replaces it: never while a download runs. */
+    private val ytdlpInUse = ReentrantReadWriteLock()
 
     @Volatile private var ready = false
     @Volatile private var running: String? = null
@@ -31,14 +44,57 @@ object Engine {
     }
 
     /** Sites change often; yt-dlp keeps up. Fetch the newest yt-dlp at most once a day. */
+    @Synchronized
     fun updateIfStale(context: Context, force: Boolean = false) {
         val prefs = context.getSharedPreferences("engine", Context.MODE_PRIVATE)
         val last = prefs.getLong("updatedAt", 0L)
         if (!force && System.currentTimeMillis() - last < UPDATE_EVERY_MS) return
         runCatching {
-            YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+            ensureReady(context)
+            val newest = newestYtdlp()
+            if (newest != prefs.getString("ytdlp", null)) {
+                installYtdlp(context, newest)
+                prefs.edit().putString("ytdlp", newest).apply()
+                Log.i("KLIPS", "yt-dlp is now $newest")
+            }
             prefs.edit().putLong("updatedAt", System.currentTimeMillis()).apply()
-        }
+        }.onFailure { Log.w("KLIPS", "could not update yt-dlp", it) }
+    }
+
+    /*
+     * The library has an update of its own, but it asks api.github.com (60 questions an hour for everyone
+     * behind one address, and phones share addresses) and deletes yt-dlp even while a download uses it.
+     */
+
+    private fun open(url: String, follow: Boolean = true) = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10_000
+        readTimeout = 20_000
+        instanceFollowRedirects = follow
+    }
+
+    /** "…/releases/latest" leads to "…/releases/tag/2026.12.12". */
+    private fun newestYtdlp(): String {
+        val page = open("$YTDLP/latest", follow = false)
+        try {
+            val tag = page.getHeaderField("Location").orEmpty().substringAfter("/releases/tag/", "")
+            if (!tag.matches(Regex("[0-9.]+"))) throw IOException("no version, HTTP ${page.responseCode}")
+            return tag
+        } finally { page.disconnect() }
+    }
+
+    private fun installYtdlp(context: Context, tag: String) {
+        val sums = open("$YTDLP/download/$tag/SHA2-256SUMS").inputStream.use { it.readBytes().decodeToString() }
+        val expected = sums.lines().map { it.trim().split(Regex("\\s+")) }.first { it.size == 2 && it[1] == "yt-dlp" }[0]
+        val folder = File(File(context.noBackupFilesDir, YoutubeDL.baseName), YoutubeDL.ytdlpDirName)
+        val fresh = File(folder, "yt-dlp.new")
+        try {
+            open("$YTDLP/download/$tag/yt-dlp").inputStream.use { from -> fresh.outputStream().use { from.copyTo(it) } }
+            val sum = MessageDigest.getInstance("SHA-256").digest(fresh.readBytes()).joinToString("") { "%02x".format(it) }
+            if (!sum.equals(expected, ignoreCase = true)) throw IOException("yt-dlp $tag arrived damaged")
+            ytdlpInUse.write {
+                if (!fresh.renameTo(File(folder, YoutubeDL.ytdlpBin))) throw IOException("could not replace yt-dlp")
+            }
+        } finally { fresh.delete() }
     }
 
     /** cache/clips: not in the gallery, not backed up, and Android may clear it when space runs low. */
@@ -79,9 +135,11 @@ object Engine {
         running = id
         CleanupJob.schedule(context)   // also covers a download that is cut off
         try {
-            YoutubeDL.getInstance().execute(request, id) { progress, _, _ ->
-                if (stopped()) runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
-                else if (progress >= 0) onProgress(progress.toInt().coerceIn(0, 100))
+            ytdlpInUse.read {
+                YoutubeDL.getInstance().execute(request, id) { progress, _, _ ->
+                    if (stopped()) runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
+                    else if (progress >= 0) onProgress(progress.toInt().coerceIn(0, 100))
+                }
             }
         } finally {
             if (running == id) running = null

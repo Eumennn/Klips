@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs on GitHub inside the Android emulator: installs the APK, shares real links to KLIPS
 # the way a phone's Share menu does, and records what happened (screenshots + a table).
-APK=android/app/build/outputs/apk/debug/app-x86_64-debug.apk
+APK=apks/klips.apk
 PKG=click.klips.app
 OUT=android-e2e
 mkdir -p "$OUT"
@@ -129,10 +129,10 @@ if tap_id paste; then sleep 2; shot tr-paste; ui | grep -q "$PKG" && echo "| pas
 # The signed app: version 2 installs over version 1 (nothing is removed first), then gets a video
 installed() { adb shell dumpsys package $PKG | tr -d '\r' | grep -o "$1=[^ ]*\( [0-9:]*\)\?" | head -1; }
 adb uninstall $PKG >/dev/null
-adb install "$RUNNER_TEMP/klips-1.apk"
+adb install "apks/klips-1.apk"
 first="$(installed firstInstallTime)"; before="$(installed versionCode)"
 adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 5
-said=$(adb install -r "$RUNNER_TEMP/klips-2.apk" 2>&1 | tail -1)
+said=$(adb install -r "apks/klips-2.apk" 2>&1 | tail -1)
 after="$(installed versionCode)"
 if [[ "$before" = versionCode=1* && "$after" = versionCode=2* && -n "$first" && "$first" = "$(installed firstInstallTime)" ]]; then
   echo "| update over the old one | ✅ $before → $after, same install | | |" >> "$SUMMARY"

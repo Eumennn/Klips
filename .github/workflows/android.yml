@@ -3,7 +3,7 @@ name: Android build
 on:
   push:
     branches: [main]
-    paths: ["android/**", ".github/workflows/android.yml", "tools/android_e2e*"]
+    paths: ["android/**", ".github/workflows/android.yml", "tools/android_*"]
   workflow_dispatch:
 
 permissions:
@@ -46,10 +46,9 @@ jobs:
           path: android/app/build/outputs/apk/release/*.apk
           retention-days: 14
 
-  # The same app in an Android emulator: real links shared to it, screenshots of each step
-  emulator:
+  # Built once for all the emulators below (several builds at a time: Maven says "too many requests")
+  test-apks:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -61,7 +60,11 @@ jobs:
           gradle-version: "8.11.1"
       - name: Build debug APK with x86_64
         working-directory: android
-        run: gradle --no-daemon assembleDebug -PwithX86
+        run: |
+          gradle --no-daemon assembleDebug -PwithX86
+          mkdir -p ../apks
+          cp app/build/outputs/apk/debug/app-x86_64-debug.apk ../apks/klips.apk
+          cp buddy/build/outputs/apk/debug/buddy-debug.apk ../apks/buddy.apk
       - name: Build two signed versions, to update one to the other
         working-directory: android
         env:
@@ -72,9 +75,26 @@ jobs:
           trap 'rm -f "$KLIPS_KEY_FILE"' EXIT
           printf %s "$KEY_P12" | base64 -d > "$KLIPS_KEY_FILE"
           for v in 1 2; do
-            gradle --no-daemon assembleRelease -PwithX86 -PversionCode=$v
-            cp app/build/outputs/apk/release/app-x86_64-release.apk "$RUNNER_TEMP/klips-$v.apk"
+            gradle --no-daemon :app:assembleRelease -PwithX86 -PversionCode=$v
+            cp app/build/outputs/apk/release/app-x86_64-release.apk "../apks/klips-$v.apk"
           done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-apks
+          path: apks/
+          retention-days: 1
+
+  # The same app in an Android emulator: real links shared to it, screenshots of each step
+  emulator:
+    needs: test-apks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apks
+          path: apks
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -99,4 +119,45 @@ jobs:
         with:
           name: android-e2e-screens
           path: android-e2e/
+          retention-days: 14
+
+  # KLIPS used by hand next to another app, on the oldest Android it supports and newer ones
+  by-hand:
+    needs: test-apks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 34, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apks
+          path: apks
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Use KLIPS
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash tools/android_flow.sh
+      - name: Summary
+        if: always()
+        run: cat android-flow/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-flow-${{ matrix.api }}
+          path: android-flow/
           retention-days: 14

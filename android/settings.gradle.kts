@@ -14,3 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "KLIPS"
 include(":app")
+// stands in for TikTok and WhatsApp in the emulator test
+if (providers.gradleProperty("withX86").isPresent) include(":buddy")
