@@ -33,4 +33,6 @@
     <string name="paste_none">Panoda bağlantı yok. Önce bir bağlantı kopyala.</string>
     <string name="sound_on">Sesi aç</string>
     <string name="sound_off">Sesi kapat</string>
+    <string name="update">Yeni sürüm</string>
+    <string name="no_browser">Tarayıcı bulunamadı.</string>
 </resources>

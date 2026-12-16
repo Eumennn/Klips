@@ -42,6 +42,10 @@ adb install -r -g apks/buddy.apk || exit 1
 adb shell wm size 886x1920; adb shell wm density 345; sleep 5
 read -r W H <<< "$(adb exec-out screencap -p | python3 -c 'import sys, struct; print(*struct.unpack(">II", sys.stdin.buffer.read()[16:24]))')"   # an old emulator may stay smaller
 echo "screen $W x $H"
+# what klips.click/android.json will say: there is a version 2 (this one is 1)
+mkdir -p site; news() { echo "{\"versionCode\": $1, \"apk\": {\"x86_64\": \"https://github.com/Eumennn/Klips/releases/latest\"}}" > site/android.json; }
+news 2; python3 -m http.server 8123 --directory site >/dev/null 2>&1 & server=$!
+sleep 1
 adb logcat -c
 echo "| Android $(adb shell getprop ro.build.version.release | tr -d '\r') | |" > "$SUMMARY"; echo "|---|---|" >> "$SUMMARY"
 adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 30; shot 1-start   # first start unpacks Python
@@ -82,6 +86,17 @@ buddy copy "$X"
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 2
 button paste; ready && ok "Paste a link" "video ready" || no "Paste a link" "not ready"
 shot 11-pasted
+
+# the new-version button: opens the APK's address in the browser; gone when this is the newest
+adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 2
+if button update; then sleep 6; shot 12-update-opens
+  adb logcat -d | grep "START u0" | grep "android.intent.action.VIEW" | grep -q "github.com" && ok "New version: button" "opens the download" || no "New version: button" "nothing opened"
+else no "New version: button" "not there"; fi
+adb shell cmd locale set-app-locales $PKG --locales tr >/dev/null 2>&1
+adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 2; shot 13-update-tr
+news 1; adb shell pm clear $PKG >/dev/null; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 8; shot 14-newest
+[[ -n "$(find_at resource-id $PKG:id/paste)" && -z "$(find_at resource-id $PKG:id/update)" ]] && ok "newest version: no button" "start screen only" || no "newest version: no button" "see 14-newest"
+kill $server
 
 adb shell input keyevent KEYCODE_HOME
 adb logcat -d > "$OUT/logcat.txt"

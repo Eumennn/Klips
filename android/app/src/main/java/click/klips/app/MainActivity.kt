@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var preview: TextureView
     private lateinit var actions: View
     private lateinit var retry: View
+    private lateinit var update: View
 
     private var clip: File? = null
     private var lastUrl: String? = null
@@ -90,6 +91,7 @@ class MainActivity : AppCompatActivity() {
         preview = findViewById(R.id.preview)
         actions = findViewById(R.id.actions)
         retry = findViewById(R.id.retry)
+        update = findViewById(R.id.update)
 
         // rounded corners for the video too (a TextureView follows the card's outline)
         card.outlineProvider = ViewOutlineProvider.BACKGROUND
@@ -102,8 +104,13 @@ class MainActivity : AppCompatActivity() {
         cancel.setOnClickListener { cancel() }
         paste.setOnClickListener { paste() }
         sound.setOnClickListener { listen(!loud) }
+        update.setOnClickListener { update() }
         retry.setOnClickListener { lastUrl?.let { start(it, forceUpdate = true) } }
 
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { Update.check(this@MainActivity) }
+            offerUpdate()
+        }
         Engine.deleteOld(this)
         val url = savedInstanceState?.getString("url")
         when {
@@ -376,6 +383,16 @@ class MainActivity : AppCompatActivity() {
         finish()
     }
 
+    private fun offerUpdate() {
+        update.visibility = if (loading.visibility != View.VISIBLE && Update.link(this) != null) View.VISIBLE else View.GONE
+    }
+
+    private fun update() {
+        val link = Update.link(this) ?: return
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+            .onFailure { Toast.makeText(this, R.string.no_browser, Toast.LENGTH_SHORT).show() }
+    }
+
     private enum class State { IDLE, LOADING, READY, ERROR }
 
     private fun show(state: State, message: String? = null) {
@@ -385,6 +402,7 @@ class MainActivity : AppCompatActivity() {
         idle.on(state == State.IDLE)
         card.on(showsCard)
         loading.on(state == State.LOADING)
+        offerUpdate()
         over.on(state == State.READY)
         error.on(state == State.ERROR)
         errorTitle.setText(if (message == getString(R.string.expired)) R.string.expired_title else R.string.error_title)

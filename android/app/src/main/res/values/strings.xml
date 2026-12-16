@@ -34,4 +34,6 @@
     <string name="paste_none">No link on the clipboard. Copy one first.</string>
     <string name="sound_on">Turn sound on</string>
     <string name="sound_off">Turn sound off</string>
+    <string name="update">New version</string>
+    <string name="no_browser">No browser found.</string>
 </resources>

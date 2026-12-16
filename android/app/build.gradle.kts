@@ -44,8 +44,11 @@ android {
         }
     }
 
+    buildFeatures { buildConfig = true }
     buildTypes {
+        debug { buildConfigField("String", "UPDATE_URL", "\"http://10.0.2.2:8123/android.json\"") }   // the emulator test's
         release {
+            buildConfigField("String", "UPDATE_URL", "\"https://klips.click/android.json\"")
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("klips")
         }

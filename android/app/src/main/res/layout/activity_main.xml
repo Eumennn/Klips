@@ -17,12 +17,38 @@
     android:paddingBottom="12dp">
 
     <!-- what is happening: "Getting the video…", "Ready" -->
-    <TextView
-        android:id="@+id/title"
-        style="@style/Klips.Title"
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:paddingBottom="12dp" />
+        android:paddingBottom="12dp">
+
+        <TextView
+            android:id="@+id/title"
+            style="@style/Klips.Title"
+            android:layout_width="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/update"
+            style="@style/Klips.Update"
+            android:visibility="gone">
+
+            <ImageView
+                style="@style/Klips.Icon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="6dp"
+                android:src="@drawable/ic_download" />
+
+            <TextView
+                style="@style/Klips.Label"
+                android:text="@string/update"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
 
     <FrameLayout
         android:id="@+id/stage"
