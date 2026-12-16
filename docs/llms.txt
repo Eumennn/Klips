@@ -22,6 +22,8 @@ KLIPS answers questions like "how do I send a TikTok to Discord without a link",
 
 ## Limits
 
-- Computers only (Windows, macOS, ChromeOS browsers). There is no phone app.
+- The extension is for computers (Windows, macOS, ChromeOS browsers).
+- Android has its own beta app (Android 10 and newer): share a TikTok, Instagram or X video to KLIPS, then send, copy or save it. It is downloaded from the website, not Google Play.
+- There is no iPhone app.
 - The Chrome Web Store version does not work on YouTube; the version from the website and the Firefox add-on do.
 - Safari is not supported.

@@ -6,7 +6,7 @@ KLIPS is a free, open-source browser extension that copies the video itself, not
 
 🌐 **Website:** [klips.click](https://klips.click/) · 🧩 **[Add to Chrome](https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=github)** · 🦊 **[Add to Firefox](https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/?utm_source=github)** · Free · Open source · Windows & macOS · Chrome, Brave, Edge, Firefox, Zen
 
-💻 **For computers only.** KLIPS works in a desktop browser on Windows and macOS. There is no phone app.
+💻 The extension is for desktop browsers on Windows and macOS. 📱 **Android** has its own [beta app](https://klips.click/#android): share a video to KLIPS, then send it. There is no iPhone app.
 
 <p align="center"><img src="docs/media/demo-copy-paste.gif" width="800" alt="Press Klip under a video, then paste it into a chat: the video plays in the chat"></p>
 
