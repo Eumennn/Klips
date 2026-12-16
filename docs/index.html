@@ -23,7 +23,7 @@
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-  "sameAs": ["https://github.com/Eumennn/Klips", "https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid"]
+  "sameAs": ["https://github.com/Eumennn/Klips", "https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid", "https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/"]
 }
 </script>
 <meta name="theme-color" content="#000000">
@@ -127,6 +127,11 @@
   .badge b { color: #000; background: #fff; font-size: 11px; padding: 2px 7px; border-radius: 999px; font-weight: 700; flex-shrink: 0; }
   .hero .lede { max-width: 600px; }
   .hero-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 13px; color: var(--ink-3); }
+  .hero-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .hero .btn-lg.hero-second { background: rgba(255,255,255,.08); border-color: var(--line-2); box-shadow: none; }
+  .hero .btn-lg.hero-second:hover { background: rgba(255,255,255,.14); }
+  .hero-second[hidden], .js-ff-store[hidden] { display: none; }
+  .step-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .hero-proof { margin-top: 8px; color: var(--ink-2); }
   .hero-proof[hidden] { display: none; }
   .hero-proof a { color: inherit; text-decoration: none; }
@@ -771,7 +776,7 @@
    "name": "How do I add the browser extension?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "Chrome, Edge, Brave, Vivaldi, Arc: open KLIPS in the Chrome Web Store (the install command opens it too). Click Add to Chrome (in Edge, first Allow extensions from other stores). It updates itself. Refresh open video tabs. Opera, or the full version with YouTube: the install command opens your extensions page and a File Explorer / Finder window with the extension folder selected. Turn on Developer mode (top right) and drag the folder onto the page. Already added? Click Reload on the KLIPS card instead. Firefox / Zen: the add-on is signed by Mozilla — open the link the installer shows and click Add. The desktop service is needed there too. If the browser says the add-on is corrupt, save the file and drag it onto the browser window."
+    "text": "Chrome, Edge, Brave, Vivaldi, Arc: open KLIPS in the Chrome Web Store (the install command opens it too). Click Add to Chrome (in Edge, first Allow extensions from other stores). It updates itself. Refresh open video tabs. Opera, or the full version with YouTube: the install command opens your extensions page and a File Explorer / Finder window with the extension folder selected. Turn on Developer mode (top right) and drag the folder onto the page. Already added? Click Reload on the KLIPS card instead. Firefox, Zen, LibreWolf: open KLIPS on Firefox Add-ons and click Add to Firefox. It updates itself and works on YouTube too."
    }
   },
   {
@@ -867,7 +872,7 @@
    "name": "Can I copy just part of a Short, Reel or TikTok?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "Yes. Right-click (or long-press) the Klip button and choose Trim clip. The video opens in the middle of the page with a bar under it: drag the two handles to the part you want, then press Copy clip. To hide the buttons on every site, use the switch in the extension popup. On Firefox, Zen and LibreWolf this menu arrives once Mozilla approves the new version of the add-on."
+    "text": "Yes. Right-click (or long-press) the Klip button and choose Trim clip. The video opens in the middle of the page with a bar under it: drag the two handles to the part you want, then press Copy clip. To hide the buttons on every site, use the switch in the extension popup."
    }
   },
   {
@@ -935,7 +940,10 @@
     <span class="badge"><b>NEW</b><span>v<span class="js-version">2.1.6</span><span class="long"> · Works in web chats, no install</span></span></span>
     <h1 class="h1">Copy videos.<br><em>Not links.</em></h1>
     <p class="lede">One click on TikTok, Instagram, X or YouTube puts the real video on your clipboard. Paste it anywhere with <span class="k js-paste">Ctrl+V</span>.</p>
-    <a href="#pricing" class="btn btn-white btn-lg js-hero-dl"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z"/></svg><span class="js-hero-label">Download KLIPS — free</span></a>
+    <div class="hero-cta">
+      <a href="#pricing" class="btn btn-white btn-lg js-hero-dl"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z"/></svg><span class="js-hero-label">Download KLIPS — free</span></a>
+      <a href="https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/?utm_source=site-hero" class="btn btn-lg hero-second" id="dl-firefox-hero" rel="noopener"><svg class="ic-ff" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8.824 7.287c.008 0 .004 0 0 0zm-2.8-1.4c.006 0 .003 0 0 0zm16.754 2.161c-.505-1.215-1.53-2.528-2.333-2.943.654 1.283 1.033 2.57 1.177 3.53l.002.02c-1.314-3.278-3.544-4.6-5.366-7.477-.091-.147-.184-.292-.273-.446a3.545 3.545 0 01-.13-.24 2.118 2.118 0 01-.172-.46.03.03 0 00-.027-.03.038.038 0 00-.021 0l-.006.001a.037.037 0 00-.01.005L15.624 0c-2.585 1.515-3.657 4.168-3.932 5.856a6.197 6.197 0 00-2.305.587.297.297 0 00-.147.37c.057.162.24.24.396.17a5.622 5.622 0 012.008-.523l.067-.005a5.847 5.847 0 011.957.222l.095.03a5.816 5.816 0 01.616.228c.08.036.16.073.238.112l.107.055a5.835 5.835 0 01.368.211 5.953 5.953 0 012.034 2.104c-.62-.437-1.733-.868-2.803-.681 4.183 2.09 3.06 9.292-2.737 9.02a5.164 5.164 0 01-1.513-.292 4.42 4.42 0 01-.538-.232c-1.42-.735-2.593-2.121-2.74-3.806 0 0 .537-2 3.845-2 .357 0 1.38-.998 1.398-1.287-.005-.095-2.029-.9-2.817-1.677-.422-.416-.622-.616-.8-.767a3.47 3.47 0 00-.301-.227 5.388 5.388 0 01-.032-2.842c-1.195.544-2.124 1.403-2.8 2.163h-.006c-.46-.584-.428-2.51-.402-2.913-.006-.025-.343.176-.389.206-.406.29-.787.616-1.136.974-.397.403-.76.839-1.085 1.303a9.816 9.816 0 00-1.562 3.52c-.003.013-.11.487-.19 1.073-.013.09-.026.181-.037.272a7.8 7.8 0 00-.069.667l-.002.034-.023.387-.001.06C.386 18.795 5.593 24 12.016 24c5.752 0 10.527-4.176 11.463-9.661.02-.149.035-.298.052-.448.232-1.994-.025-4.09-.753-5.844z"/></svg><span>Add to Firefox</span></a>
+    </div>
     <div class="hero-meta"><span>Windows &amp; macOS</span><span class="hide-sm">·</span><span>Chrome, Brave, Edge, Firefox, Zen</span><span class="hide-sm">·</span><span class="hide-sm">Open source</span></div>
     <div class="hero-meta hero-proof js-proof" hidden></div>
   </div>
@@ -1279,12 +1287,12 @@
         <button type="button" data-os="mac" aria-pressed="false">macOS</button>
       </div>
       <ol class="steps" data-for="win">
-        <li><b>Add KLIPS to your browser</b><span class="js-step3">One click in the Chrome Web Store, same for Edge, Brave and Vivaldi. Then press Klip on a video and <span class="k">Ctrl+V</span> in WhatsApp Web, Discord or Telegram Web.</span><a class="btn btn-white btn-sm js-store" id="dl-store-win" href="https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=site" rel="noopener" style="align-self:flex-start; margin-top:8px;">Add to Chrome</a></li>
+        <li><b>Add KLIPS to your browser</b><span class="js-step3">One click in the store. Edge, Brave and Vivaldi use the Chrome one; Zen and LibreWolf the Firefox one. Then press Klip on a video and <span class="k">Ctrl+V</span> in WhatsApp Web, Discord or Telegram Web.</span><div class="step-btns"><a class="btn btn-white btn-sm js-store" id="dl-store-win" href="https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=site" rel="noopener">Add to Chrome</a><a class="btn btn-dark btn-sm js-ff-store" id="dl-firefox-win" href="https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/?utm_source=site" rel="noopener">Add to Firefox</a></div></li>
         <li><b>Optional: the desktop app</b><span>To paste into the WhatsApp and Discord apps too, and for every site, MP3 and trimming. Press Start, type “Terminal”, paste this and press Enter:</span>
           <div class="cmd-box"><code id="win-cmd-text">powershell -c "irm https://klips.click/install.ps1 | iex"</code><button type="button" class="btn btn-white btn-sm" data-copy="#win-cmd-text">Copy</button></div></li>
       </ol>
       <ol class="steps" data-for="mac" hidden>
-        <li><b>Add KLIPS to your browser</b><span class="js-step3">One click in the Chrome Web Store, same for Edge, Brave and Vivaldi. Then press Klip on a video and <span class="k">⌘V</span> in WhatsApp Web, Discord or Telegram Web.</span><a class="btn btn-white btn-sm js-store" id="dl-store-mac" href="https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=site" rel="noopener" style="align-self:flex-start; margin-top:8px;">Add to Chrome</a></li>
+        <li><b>Add KLIPS to your browser</b><span class="js-step3">One click in the store. Edge, Brave and Vivaldi use the Chrome one; Zen and LibreWolf the Firefox one. Then press Klip on a video and <span class="k">⌘V</span> in WhatsApp Web, Discord or Telegram Web.</span><div class="step-btns"><a class="btn btn-white btn-sm js-store" id="dl-store-mac" href="https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=site" rel="noopener">Add to Chrome</a><a class="btn btn-dark btn-sm js-ff-store" id="dl-firefox-mac" href="https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/?utm_source=site" rel="noopener">Add to Firefox</a></div></li>
         <li><b>Optional: the desktop app</b><span>To paste into the WhatsApp and Discord apps too, and for every site, MP3 and trimming. Press ⌘ Space, type “Terminal”, paste this and press Return:</span>
           <div class="cmd-box"><code id="mac-cmd-text">curl -fsSL https://klips.click/install.sh | bash</code><button type="button" class="btn btn-white btn-sm" data-copy="#mac-cmd-text">Copy</button></div></li>
       </ol>
@@ -1301,7 +1309,7 @@
         </ul>
         <ul>
           <li><a href="#faq-youtube">Full version with YouTube</a><span>Developer mode</span></li>
-          <li id="dl-firefox-row" hidden><a id="dl-firefox" href="#">Firefox add-on</a><span>Firefox, Zen, LibreWolf</span></li>
+          <li><a id="dl-firefox" href="https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/?utm_source=site" rel="noopener">Firefox add-on</a><span>Firefox, Zen, LibreWolf</span></li>
           <li data-for="win"><a href="#faq-sac">Blocked by Smart App Control?</a></li>
           <li data-for="win"><a href="https://github.com/Eumennn/Klips/blob/main/docs/install.ps1" rel="noopener">Read the install script</a></li>
           <li data-for="mac" hidden><a href="https://github.com/Eumennn/Klips/blob/main/docs/install.sh" rel="noopener">Read the install script</a></li>
@@ -1328,7 +1336,7 @@
       <details><summary>Is KLIPS really free?</summary><div class="ans"><p>Yes. No clip limits, no watermarks, no subscription and no account. The extension and the desktop service are open source on <a href="https://github.com/Eumennn/Klips" rel="noopener">GitHub</a>.</p></div></details>
       <details><summary>Which sites and browsers are supported?</summary><div class="ans"><p><b>Sites:</b> YouTube (Shorts and regular videos), TikTok, Instagram (Reels, posts and Stories) and X — plus Reddit, Facebook, Threads, Bluesky, Tumblr, Pinterest, Twitch, Kick, Vimeo, Dailymotion, Streamable, 9GAG and LinkedIn (a KLIPS button appears on the video). Sites that only show video to logged-in users work when you are logged in there.</p><p><b>Browsers:</b> Chrome, Brave, Edge, Opera, Vivaldi and Arc, plus Firefox, Zen, LibreWolf and Waterfox (one-click signed add-on). Safari isn’t supported yet.</p></div></details>
       <details id="faq-app"><summary>Do I need the desktop app?</summary><div class="ans"><p>Not to start. Without it, KLIPS puts the video’s link on your clipboard and keeps the video in the extension. Press <span class="k js-paste">Ctrl+V</span> in a web chat (WhatsApp Web, Discord, Telegram Web, Messenger, Slack and others) and KLIPS pastes the video instead of the link. Anywhere else, the link is pasted.</p><p>Browsers can’t put a real video <i>file</i> on your clipboard, so the WhatsApp and Discord <i>apps</i> need the small KLIPS desktop app. It also handles videos that arrive in pieces (most Instagram, Reddit and YouTube videos), MP3, trimming and live streams. It runs only on your own computer (127.0.0.1). Without it, KLIPS tells you when a video needs it.</p></div></details>
-      <details><summary>How do I add the browser extension?</summary><div class="ans"><p><b>Chrome, Edge, Brave, Vivaldi, Arc:</b> open <a href="https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=site-faq" rel="noopener">KLIPS in the Chrome Web Store</a> (the install command opens it too). Click <b>Add to Chrome</b> (in Edge, first <b>Allow extensions from other stores</b>). It updates itself. Refresh open video tabs.</p><p><b>Opera, or the <a href="#faq-youtube">full version with YouTube</a>:</b> the install command opens your extensions page and a File Explorer / Finder window with the <b>extension</b> folder selected. Turn on <b>Developer mode</b> (top right) and drag the folder onto the page. Already added? Click <b>Reload</b> on the KLIPS card instead.</p><p><b>Firefox / Zen:</b> the add-on is signed by Mozilla — open the link the installer shows and click <b>Add</b>. The desktop service is needed there too. If the browser says the add-on is corrupt, save the file and drag it onto the browser window.</p></div></details>
+      <details><summary>How do I add the browser extension?</summary><div class="ans"><p><b>Chrome, Edge, Brave, Vivaldi, Arc:</b> open <a href="https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=site-faq" rel="noopener">KLIPS in the Chrome Web Store</a> (the install command opens it too). Click <b>Add to Chrome</b> (in Edge, first <b>Allow extensions from other stores</b>). It updates itself. Refresh open video tabs.</p><p><b>Opera, or the <a href="#faq-youtube">full version with YouTube</a>:</b> the install command opens your extensions page and a File Explorer / Finder window with the <b>extension</b> folder selected. Turn on <b>Developer mode</b> (top right) and drag the folder onto the page. Already added? Click <b>Reload</b> on the KLIPS card instead.</p><p><b>Firefox, Zen, LibreWolf:</b> open <a href="https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/?utm_source=site-faq" rel="noopener">KLIPS on Firefox Add-ons</a> and click <b>Add to Firefox</b>. It updates itself and works on YouTube too.</p></div></details>
       <details id="faq-youtube"><summary>KLIPS doesn’t work on YouTube.</summary><div class="ans"><p>The Chrome Web Store doesn’t allow extensions that copy YouTube videos, so the store version leaves YouTube out. Everything else works the same.</p><p>For YouTube, use the full version. It is added in Developer mode and updates with one click from KLIPS itself. Remove the store version first, or you’ll see two buttons. Then run:</p><p><b>Windows:</b> <span class="k">powershell -c "$env:KLIPS_FULL = 1; irm https://klips.click/install.ps1 | iex"</span></p><p><b>macOS:</b> <span class="k">curl -fsSL https://klips.click/install.sh | KLIPS_FULL=1 bash</span></p><p>The Firefox / Zen add-on works on YouTube as it is.</p></div></details>
       <details id="faq-update"><summary>How do I update KLIPS?</summary><div class="ans"><p>When there is a new version, KLIPS tells you in the corner after you press Klip, and in the extension popup. Press <b>Update</b>: it downloads the new version and reloads itself. The Chrome Web Store version updates itself.</p><p>Is your version older than 2.1.53? Run the install command once more and click <b>Reload</b> on the KLIPS card. After that, updates take one click. The Firefox add-on updates itself; for the desktop service, run the install command again.</p></div></details>
       <details id="faq-sac"><summary>Windows says “Smart App Control blocked” KLIPS (WinError 4551).</summary><div class="ans"><p><b>Smart App Control</b> is a Windows 11 feature that blocks every app without a code-signing certificate. KLIPS isn’t code-signed yet. Signed builds are on the way and will fix this for everyone. There is no “run anyway” option, and KLIPS won’t try to get around it.</p><p>Until then, if you want to use KLIPS: <b>Windows Security → App &amp; browser control → Smart App Control settings → Off</b>, then run the install command again. On some Windows versions Smart App Control can’t be turned back on without resetting Windows, so decide for yourself. Most PCs have it off already.</p></div></details>
@@ -1340,7 +1348,7 @@
       <details><summary>Dragging into the Discord or WhatsApp app only drops a file name.</summary><div class="ans"><p>Browsers can only hand desktop apps the file <i>name</i> when you drag from a web page. The clip is already on your clipboard, so press <span class="k js-paste">Ctrl+V</span> in the app instead. Dragging works into web chats (WhatsApp Web, Discord and Telegram in a browser tab).</p></div></details>
       <details id="faq-portable"><summary>Is there a portable version?</summary><div class="ans"><p>Yes. Download <a href="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Portable-Windows-x64.zip" rel="noopener">the Windows portable .zip</a>, or the macOS one for <a href="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Portable-macOS-arm64.tar.gz" rel="noopener">Apple silicon</a> / <a href="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Portable-macOS-x86_64.tar.gz" rel="noopener">Intel</a>. Unpack it anywhere, even a USB stick, and run <code>KLIPSHelper</code> from the <code>KLIPS</code> folder. Then load the <code>extension</code> folder next to it in your browser (Developer mode → Load unpacked). <code>PORTABLE.txt</code> inside has the steps.</p><p>Nothing is registered: it doesn't start with your computer, and deleting the folder removes it. Smart App Control blocks the portable version too.</p></div></details>
       <details><summary>Can I pick the video quality?</summary><div class="ans"><p>Yes. Right-click (or long-press) the Klip button on any video to open the KLIPS menu and pick Original, 1080p, 720p, 480p or 360p. Every clip after that uses it, and you can also set it in the extension's Settings. The number is the short side, so 720p is 720x1280 on a vertical Short and 1280x720 on a wide video. Lower quality copies faster and fits chat limits more easily.</p></div></details>
-      <details><summary>Can I copy just part of a Short, Reel or TikTok?</summary><div class="ans"><p>Yes. Right-click (or long-press) the Klip button and choose <b>Trim clip</b>. The video opens in the middle of the page with a bar under it: drag the two handles to the part you want, then press Copy clip. To hide the buttons on every site, use the switch in the extension popup.</p><p>On Firefox, Zen and LibreWolf this menu arrives once Mozilla approves the new version of the add-on.</p></div></details>
+      <details><summary>Can I copy just part of a Short, Reel or TikTok?</summary><div class="ans"><p>Yes. Right-click (or long-press) the Klip button and choose <b>Trim clip</b>. The video opens in the middle of the page with a bar under it: drag the two handles to the part you want, then press Copy clip. To hide the buttons on every site, use the switch in the extension popup.</p></div></details>
       <details id="faq-data"><summary>What data does KLIPS collect?</summary><div class="ans"><p>Clips are processed on your computer and temporary files are deleted automatically. Videos, links and the pages you visit are never sent anywhere. The Chrome version sends an anonymous count each time you press Klip: the site name (like “tiktok”), whether it worked, and the version. You can turn this off in KLIPS settings under “Anonymous usage stats”; the Firefox version sends nothing. Details are in the <a href="privacy.html#usage-stats">privacy policy</a>.</p><p>This website (not the app) counts visits and download clicks with PostHog: no cookies, nothing stored in your browser, no session recording, no personal data.</p></div></details>
       <details><summary>How do I uninstall KLIPS?</summary><div class="ans"><p><b>Windows:</b> Settings → Apps → Installed apps → KLIPS → Uninstall. <b>macOS:</b> open <b>Uninstall KLIPS.command</b> in ~/Applications/KLIPS, or run <span class="k">curl -fsSL https://klips.click/install.sh | bash -s -- --uninstall</span>. Then remove the extension from your browser.</p></div></details>
       <details><summary>Is it legal to copy videos?</summary><div class="ans"><p>KLIPS is meant for personal use, like sharing a clip with friends. You’re responsible for respecting copyright and each platform’s terms.</p></div></details>
@@ -1470,7 +1478,7 @@
   }
   // Named events: install command copied, downloads, OS switch, hero button, support link
   document.addEventListener("click", function (e) {
-    var el = e.target && e.target.closest && e.target.closest("[data-copy], [data-os], .js-hero-dl, #dl-exe, #dl-mac-arm, #dl-mac-intel, #dl-firefox, [id^='dl-store'], [id^='dl-portable'], [data-donate-link]");
+    var el = e.target && e.target.closest && e.target.closest("[data-copy], [data-os], .js-hero-dl, #dl-exe, #dl-mac-arm, #dl-mac-intel, [id^='dl-firefox'], [id^='dl-store'], [id^='dl-portable'], [data-donate-link]");
     if (!el) return;
     if (el.hasAttribute("data-copy")) track("install_command_copied", { command: el.getAttribute("data-copy") });
     else if (el.hasAttribute("data-os")) track("os_selected", { os: el.getAttribute("data-os") });
@@ -1515,18 +1523,29 @@
   }); });
   $$("[data-os]").forEach(function (b) { b.addEventListener("click", function () { os = b.getAttribute("data-os"); renderOS(); }); });
   var isFirefox = /firefox/i.test(navigator.userAgent);
-  // Chrome, Edge, Brave…: the hero button goes straight to the store, one click away from working
-  // in web chats. Phones and Firefox scroll to the download section instead.
-  var heroBtn = $(".js-hero-dl");
-  if (!isMobile && !isFirefox) heroBtn.href = "https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=site-hero";
+  // The hero button goes straight to the visitor's own store, the other store is next to it.
+  // Phones scroll to the download section instead: the extension is for computers.
+  var CWS = "https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=", AMO = "https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/?utm_source=";
+  var heroBtn = $(".js-hero-dl"), second = $("#dl-firefox-hero"), ffIcon = second.querySelector("svg").innerHTML;
+  if (isMobile) second.hidden = true;
+  else if (isFirefox) {
+    second.querySelector("svg").innerHTML = heroBtn.querySelector("svg").innerHTML;
+    second.querySelector("span").textContent = "Add to Chrome";
+    second.href = CWS + "site-hero";
+    second.id = "dl-store-hero";
+    heroBtn.querySelector("svg").innerHTML = ffIcon;
+    heroBtn.href = AMO + "site-hero";
+  } else heroBtn.href = CWS + "site-hero";
   $$(".js-store-cta").forEach(function (a) {
-    if (!isMobile && !isFirefox) a.href = "https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=site-cta";
-    else { var l = a.querySelector(".js-store-label"); if (l) l.textContent = "Download"; }
+    var l = a.querySelector(".js-store-label"), ic = a.querySelector("svg");
+    if (isMobile) { if (l) l.textContent = "Download"; return; }
+    a.href = (isFirefox ? AMO : CWS) + "site-cta";
+    if (isFirefox) { if (l) l.textContent = "Add to Firefox"; if (ic) ic.innerHTML = ffIcon; }
   });
-  $(".js-hero-label").textContent = isMobile ? "Get KLIPS for your computer" : (isFirefox ? "Get KLIPS — free" : "Add to Chrome — free");
+  $(".js-hero-label").textContent = isMobile ? "Get KLIPS for your computer" : (isFirefox ? "Add to Firefox — free" : "Add to Chrome — free");
   renderOS();
-  // Firefox-based browsers get the signed add-on from the install command (it comes with the app)
-  if (isFirefox) { $$(".js-step3").forEach(function (el) { el.textContent = "Run the command in step 2: it adds the desktop app and opens the signed KLIPS add-on. Click Add when your browser asks."; }); $$(".js-store").forEach(function (el) { el.hidden = true; }); }
+  // In Firefox its own store comes first in the steps too
+  if (isFirefox) $$(".js-ff-store").forEach(function (el) { el.classList.replace("btn-dark", "btn-white"); el.previousElementSibling.classList.replace("btn-white", "btn-dark"); el.parentNode.prepend(el); });
   // Store users, rating and GitHub stars (docs/stats.json, refreshed daily by a workflow).
   // Each one shows only once it helps: a handful of users would read as "nobody uses this".
   fetch("stats.json", { cache: "no-cache" })
@@ -1556,8 +1575,6 @@
       assets.win = find([/windows.*\.exe$/i, /\.exe$/i]);
       assets.macArm = find([/macos-applesilicon.*\.dmg$/i, /macos(?!.*intel).*\.dmg$/i]);
       assets.macIntel = find([/macos-intel.*\.dmg$/i]);
-      var ff = find([/firefox.*\.xpi$/i]);
-      if (ff) { $("#dl-firefox").href = ff.browser_download_url; $("#dl-firefox-row").hidden = false; }
       renderOS();
       // The hero button always scrolls to the download section (#pricing): the one-line install
       // there is the recommended path, so it never starts the .exe download by itself.

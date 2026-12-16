@@ -4,7 +4,7 @@
 
 KLIPS is a free, open-source browser extension that copies the video itself, not the link, from TikTok, Instagram Reels, YouTube Shorts, X, Reddit and LinkedIn. One button under every video puts it on your clipboard as an **MP4** (or **MP3**). Paste it into WhatsApp, Discord, Telegram or Slack with `Ctrl+V` (`⌘V` on Mac) and it plays right there, instead of a link or a broken embed. No downloader sites, no ads, no files piling up in Downloads.
 
-🌐 **Website:** [klips.click](https://klips.click/) · 🧩 **[Add to Chrome](https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=github)** · Free · Open source · Windows & macOS · Chrome, Brave, Edge, Firefox, Zen
+🌐 **Website:** [klips.click](https://klips.click/) · 🧩 **[Add to Chrome](https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=github)** · 🦊 **[Add to Firefox](https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/?utm_source=github)** · Free · Open source · Windows & macOS · Chrome, Brave, Edge, Firefox, Zen
 
 💻 **For computers only.** KLIPS works in a desktop browser on Windows and macOS. There is no phone app.
 
@@ -66,7 +66,7 @@ Nothing is registered: KLIPS doesn't start with the computer and there's nothing
 
 Open `chrome://extensions` (or `brave://` / `edge://`), turn on **Developer mode**, click **Load unpacked** and choose the installed `extension` folder (on macOS: press ⌘⇧G and paste `~/Applications/KLIPS/extension`). Already added? Click **Reload** on the KLIPS card.
 
-Firefox, Zen or LibreWolf: use **Install the Firefox add-on** on the [website](https://klips.click/#pricing). It works in web chats right away; the desktop app above adds the WhatsApp and Discord apps, trimming and MP3.
+Firefox, Zen or LibreWolf: install KLIPS from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/?utm_source=github). It works in web chats right away; the desktop app above adds the WhatsApp and Discord apps, trimming and MP3.
 
 ### Updates
 
