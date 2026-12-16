@@ -126,6 +126,21 @@ adb shell wm size 886x1920; adb shell wm density 345
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 2; shot tr-start
 if tap_id paste; then sleep 2; shot tr-paste; ui | grep -q "$PKG" && echo "| paste without a link | ✅ stays open | | |" >> "$SUMMARY"; else bad=1; echo "| paste | ❌ no button | | |" >> "$SUMMARY"; fi
 
+# The signed app: version 2 installs over version 1 (nothing is removed first), then gets a video
+installed() { adb shell dumpsys package $PKG | tr -d '\r' | grep -o "$1=[^ ]*\( [0-9:]*\)\?" | head -1; }
+adb uninstall $PKG >/dev/null
+adb install "$RUNNER_TEMP/klips-1.apk"
+first="$(installed firstInstallTime)"; before="$(installed versionCode)"
+adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 5
+said=$(adb install -r "$RUNNER_TEMP/klips-2.apk" 2>&1 | tail -1)
+after="$(installed versionCode)"
+if [[ "$before" = versionCode=1* && "$after" = versionCode=2* && -n "$first" && "$first" = "$(installed firstInstallTime)" ]]; then
+  echo "| update over the old one | ✅ $before → $after, same install | | |" >> "$SUMMARY"
+else bad=1; echo "| update over the old one | ❌ $before → $after, $said | | |" >> "$SUMMARY"; fi
+share "https://www.tiktok.com/@scout2015/video/6718335390845095173"
+if wait_for "Ready"; then echo "| signed app, tiktok | ✅ ready | | |" >> "$SUMMARY"; else bad=1; echo "| signed app, tiktok | ❌ not ready | | |" >> "$SUMMARY"; fi
+shot signed-ready
+
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
   echo "| crash | ❌ the app crashed, see logcat.txt | | |" >> "$SUMMARY"

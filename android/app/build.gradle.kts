@@ -1,3 +1,5 @@
+import java.security.KeyStore
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,7 +13,7 @@ android {
         applicationId = "click.klips.app"
         minSdk = 29          // Android 10+: saving to the gallery needs no storage permission
         targetSdk = 35
-        versionCode = 1
+        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1   // GitHub passes its run number
         versionName = "0.1.0"
     }
 
@@ -26,8 +28,27 @@ android {
         }
     }
 
+    // The key that lets a new version install over the old one. Only on GitHub (secrets
+    // ANDROID_KEY_*); without it the release APK is simply not signed
+    val keyFile = System.getenv("KLIPS_KEY_FILE")
+    val keyPass = System.getenv("KLIPS_KEY_PASSWORD")
+    if (!keyFile.isNullOrEmpty() && !keyPass.isNullOrEmpty()) {
+        signingConfigs.create("klips") {
+            storeFile = file(keyFile)
+            storeType = "PKCS12"
+            storePassword = keyPass
+            keyPassword = keyPass
+            keyAlias = KeyStore.getInstance("PKCS12")
+                .apply { file(keyFile).inputStream().use { load(it, keyPass.toCharArray()) } }
+                .aliases().nextElement()
+        }
+    }
+
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("klips")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

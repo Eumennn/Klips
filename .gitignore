@@ -33,3 +33,5 @@ klips-token.json
 
 # Wrangler (Cloudflare CLI) local state
 .wrangler/
+*.p12
+*.jks
