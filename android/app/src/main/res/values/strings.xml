@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">KLIPS</string>
-    <string name="idle_title">Share a video to KLIPS</string>
-    <string name="idle_hint">Send real videos to your chats, not links.</string>
+    <string name="idle_title">Tap Share, pick KLIPS</string>
+    <string name="idle_hint">Do it on a video in TikTok, Instagram, X or Reddit. Your friends get the video itself, not a link.</string>
     <string name="loading_title">Getting the video…</string>
     <string name="preparing">Preparing…</string>
-    <string name="downloading">Downloading… %1$d%%</string>
+    <string name="downloading">Downloading</string>
     <string name="ready_title">Ready</string>
-    <string name="ready_hint">%1$.1f MB · deletes itself in 10 minutes</string>
     <string name="error_title">Couldn\'t get this video</string>
     <string name="failed">It may be private, removed, or not a video. Try again in a moment.</string>
     <string name="reddit_blocked">Reddit is not letting this connection in. Try again later.</string>
@@ -21,17 +20,18 @@
     <string name="saved">Saved to Movies/KLIPS</string>
     <string name="save_failed">Couldn\'t save</string>
     <string name="deleted">Deleted</string>
-    <string name="step1">Open a video in TikTok, Instagram, X or Reddit</string>
-    <string name="step2">Tap Share, then KLIPS</string>
-    <string name="step3">Send it to any chat, as a real video</string>
     <string name="finding">Finding the video…</string>
     <string name="pct">%1$d%%</string>
     <string name="copied_short">Copied</string>
     <string name="saved_short">Saved</string>
     <!-- the hard spaces keep the last letter off the edge, where it was cut -->
     <string name="from_site">\u00A0%1$s\u00A0</string>
-    <string name="privacy_note">Clips stay out of your gallery and delete themselves after 10 minutes.</string>
     <string name="cancel">Cancel</string>
     <string name="expired_title">This clip is gone</string>
     <string name="expired">Clips delete themselves after 10 minutes. Tap Try again to get it back.</string>
+    <string name="meta">Deletes in %1$d min</string>
+    <string name="paste">Paste a link</string>
+    <string name="paste_none">No link on the clipboard. Copy one first.</string>
+    <string name="sound_on">Turn sound on</string>
+    <string name="sound_off">Turn sound off</string>
 </resources>

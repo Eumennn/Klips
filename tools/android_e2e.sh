@@ -24,6 +24,7 @@ clips() { adb shell run-as $PKG find cache/clips -type f 2>/dev/null | tr -d '\r
 echo "Installing $(du -h "$APK" | cut -f1) APK"
 adb install -r -g "$APK" || { echo "install failed"; exit 1; }
 adb logcat -c
+adb shell wm size 886x1920; adb shell wm density 345   # 411 x 890 dp, like most phones (the emulator stops at 1920)
 
 # first start: Python + yt-dlp unpack in the background
 adb shell am start -n $PKG/.MainActivity >/dev/null
@@ -44,7 +45,7 @@ for when in running start; do
     --es android.intent.extra.TEXT "\"https://x.com/captainamerica/status/719944021058060289\"" -n $PKG/.MainActivity >/dev/null
   began=$(date +%s%N)
   if [ $when = running ]; then shot cancel-before; for _ in 1 2 3; do tap_id cancel && break; done
-  else adb shell input tap $at; fi
+  else for _ in 1 2 3; do adb shell input tap $at; sleep 0.4; in_front || break; done; fi   # a tap before the window is up is lost
   took=$(( ($(date +%s%N) - began) / 100000000 )); took="${took%?}.${took: -1}"
   sleep 2; shot "cancel-$when-after"
   in_front && front=yes || front=no
@@ -82,6 +83,7 @@ while read -r name url <&3; do
       tested_buttons=1
       # Send: the share sheet opens with the video file
       if tap_id send; then sleep 4; shot "$name-send"; adb shell input keyevent KEYCODE_BACK; sleep 2; fi
+      if tap_id sound; then sleep 1; shot "$name-sound"; fi
       # Save: the same video in Movies/KLIPS
       size=$(adb shell "run-as $PKG sh -c 'ls -l cache/clips/*/*.mp4'" 2>/dev/null | tr -d '\r' | awk 'NF>5 {print $5; exit}')
       if tap_id save; then sleep 1; shot "$name-save"; sleep 3; fi
@@ -108,6 +110,21 @@ while read -r name url <&3; do
     echo "| $name | ❌ $result | ${took} s | |" >> "$SUMMARY"
   fi
 done 3< tools/android_e2e_links.txt
+
+# Paste on the start screen, in Turkish; then the same on a small phone
+share() { adb shell am force-stop $PKG; sleep 1; adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "\"$1\"" -n $PKG/.MainActivity >/dev/null; }
+wait_for() { for _ in $(seq 1 12); do sleep 3; ui | grep -q "text=\"$1\"" && return 0; done; return 1; }
+adb shell cmd locale set-app-locales $PKG --locales tr
+share "https://www.tiktok.com/@scout2015/video/6718335390845095173"
+sleep 3; shot tr-loading
+wait_for "Hazır" && shot tr-ready
+adb shell wm size 720x1280; adb shell wm density 360   # 320 x 569 dp
+share "https://www.tiktok.com/@scout2015/video/6718335390845095173"
+wait_for "Hazır"; shot small-ready
+adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 2; shot small-start
+adb shell wm size 886x1920; adb shell wm density 345
+adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 2; shot tr-start
+if tap_id paste; then sleep 2; shot tr-paste; ui | grep -q "$PKG" && echo "| paste without a link | ✅ stays open | | |" >> "$SUMMARY"; else bad=1; echo "| paste | ❌ no button | | |" >> "$SUMMARY"; fi
 
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then

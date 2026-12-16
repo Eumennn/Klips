@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the KLIPS icon in the share menu, ringed: this is the one to tap -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="oval"><solid android:color="#FFFFFF" /></shape></item>
+    <item android:bottom="3dp" android:left="3dp" android:right="3dp" android:top="3dp"><shape android:shape="oval"><solid android:color="#1C1C1F" /></shape></item>
+    <item android:bottom="6dp" android:left="6dp" android:right="6dp" android:top="6dp"><shape android:shape="oval"><gradient android:angle="315" android:centerColor="#6D1F7E" android:endColor="#9C3F82" android:startColor="#3B1046" /></shape></item>
+</layer-list>

@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="idle_title">Bir videoyu KLIPS\'e paylaş</string>
-    <string name="idle_hint">Sohbetlerine bağlantı değil, gerçek video gönder.</string>
+    <string name="idle_title">Paylaş\'a dokun, KLIPS\'i seç</string>
+    <string name="idle_hint">TikTok, Instagram, X ya da Reddit\'te dene. Bağlantı değil, videonun kendisi gider.</string>
     <string name="loading_title">Video alınıyor…</string>
     <string name="preparing">Hazırlanıyor…</string>
-    <string name="downloading">İndiriliyor… %%%1$d</string>
+    <string name="downloading">İndiriliyor</string>
     <string name="ready_title">Hazır</string>
-    <string name="ready_hint">%1$.1f MB · 10 dakika sonra kendiliğinden silinir</string>
     <string name="error_title">Bu video alınamadı</string>
     <string name="failed">Gizli, kaldırılmış ya da video olmayabilir. Biraz sonra tekrar dene.</string>
     <string name="reddit_blocked">Reddit bu bağlantıya izin vermiyor. Daha sonra tekrar dene.</string>
@@ -20,17 +19,18 @@
     <string name="saved">Filmler/KLIPS klasörüne kaydedildi</string>
     <string name="save_failed">Kaydedilemedi</string>
     <string name="deleted">Silindi</string>
-    <string name="step1">TikTok, Instagram, X ya da Reddit\'te bir video aç</string>
-    <string name="step2">Paylaş\'a, sonra KLIPS\'e dokun</string>
-    <string name="step3">Gerçek video olarak istediğin sohbete gönder</string>
     <string name="finding">Video aranıyor…</string>
     <string name="pct">%%%1$d</string>
     <string name="copied_short">Kopyalandı</string>
     <string name="saved_short">Kaydedildi</string>
     <!-- the hard spaces keep the last letter off the edge, where it was cut -->
     <string name="from_site">\u00A0%1$s\u00A0</string>
-    <string name="privacy_note">Videolar galerine girmez, 10 dakika sonra kendiliğinden silinir.</string>
     <string name="cancel">Vazgeç</string>
     <string name="expired_title">Bu video silindi</string>
     <string name="expired">Videolar 10 dakika sonra kendiliğinden silinir. Yeniden almak için Tekrar dene\'ye dokun.</string>
+    <string name="meta">%1$d dk sonra silinir</string>
+    <string name="paste">Bağlantı yapıştır</string>
+    <string name="paste_none">Panoda bağlantı yok. Önce bir bağlantı kopyala.</string>
+    <string name="sound_on">Sesi aç</string>
+    <string name="sound_off">Sesi kapat</string>
 </resources>

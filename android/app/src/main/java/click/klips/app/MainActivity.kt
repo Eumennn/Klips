@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
+import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.net.Uri
@@ -16,6 +17,7 @@ import android.view.Gravity
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -24,7 +26,6 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.progressindicator.CircularProgressIndicator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,16 +40,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var site: TextView
     private lateinit var idle: View
     private lateinit var loading: View
-    private lateinit var ready: View
+    private lateinit var title: TextView
+    private lateinit var card: FrameLayout
+    private lateinit var over: View
     private lateinit var error: View
-    private lateinit var ring: CircularProgressIndicator
+    private lateinit var fill: FillView
     private lateinit var pct: TextView
     private lateinit var loadingStatus: TextView
     private lateinit var meta: TextView
     private lateinit var errorMsg: TextView
     private lateinit var errorTitle: TextView
-    private lateinit var previewBox: FrameLayout
-    private lateinit var previewCard: FrameLayout
+    private lateinit var stage: FrameLayout
+    private lateinit var sound: ImageView
+    private lateinit var paste: View
+    private lateinit var cancel: View
     private lateinit var preview: TextureView
     private lateinit var actions: View
     private lateinit var retry: View
@@ -59,6 +64,8 @@ class MainActivity : AppCompatActivity() {
     private var player: MediaPlayer? = null
     private var realProgress = false
     private var creep: Job? = null
+    private var clock: Job? = null
+    private var loud = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,29 +73,35 @@ class MainActivity : AppCompatActivity() {
         site = findViewById(R.id.site)
         idle = findViewById(R.id.idle)
         loading = findViewById(R.id.loading)
-        ready = findViewById(R.id.ready)
+        title = findViewById(R.id.title)
+        card = findViewById(R.id.card)
+        over = findViewById(R.id.over)
         error = findViewById(R.id.error)
-        ring = findViewById(R.id.ring)
+        fill = findViewById(R.id.fill)
         pct = findViewById(R.id.pct)
         loadingStatus = findViewById(R.id.loading_status)
         meta = findViewById(R.id.meta)
         errorMsg = findViewById(R.id.error_msg)
         errorTitle = findViewById(R.id.error_title)
-        previewBox = findViewById(R.id.preview_box)
-        previewCard = findViewById(R.id.preview_card)
+        stage = findViewById(R.id.stage)
+        sound = findViewById(R.id.sound)
+        paste = findViewById(R.id.paste)
+        cancel = findViewById(R.id.cancel)
         preview = findViewById(R.id.preview)
         actions = findViewById(R.id.actions)
         retry = findViewById(R.id.retry)
 
         // rounded corners for the video too (a TextureView follows the card's outline)
-        previewCard.outlineProvider = ViewOutlineProvider.BACKGROUND
-        previewCard.clipToOutline = true
+        card.outlineProvider = ViewOutlineProvider.BACKGROUND
+        card.clipToOutline = true
 
         findViewById<View>(R.id.send).setOnClickListener { send() }
         findViewById<View>(R.id.copy).setOnClickListener { copy() }
         findViewById<View>(R.id.save).setOnClickListener { save() }
         findViewById<View>(R.id.delete).setOnClickListener { delete() }
-        findViewById<View>(R.id.cancel).setOnClickListener { cancel() }
+        cancel.setOnClickListener { cancel() }
+        paste.setOnClickListener { paste() }
+        sound.setOnClickListener { listen(!loud) }
         retry.setOnClickListener { lastUrl?.let { start(it, forceUpdate = true) } }
 
         Engine.deleteOld(this)
@@ -118,7 +131,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handle(intent: Intent?) {
         val text = if (intent?.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else null
-        val url = text?.let { LINK.find(it)?.value?.trimEnd('.', ',', ')', '"', '\'') }
+        val url = text?.let { linkIn(it) }
         when {
             url != null -> start(url)
             text != null -> show(State.ERROR, getString(R.string.no_link))
@@ -166,9 +179,10 @@ class MainActivity : AppCompatActivity() {
             Engine.download(this@MainActivity, target, referer, stopped = { !isActive }) { p ->
                 runOnUiThread {
                     realProgress = true
-                    ring.setProgressCompat(maxOf(p, ring.progress), true)
+                    fill.set(maxOf(p, fill.progress))
                     pct.text = getString(R.string.pct, p)
-                    loadingStatus.text = getString(R.string.downloading, p)
+                    if (p >= fill.progress) pct.visibility = View.VISIBLE   // the number and the filling agree
+                    loadingStatus.setText(R.string.downloading)
                 }
             }
         }
@@ -177,11 +191,21 @@ class MainActivity : AppCompatActivity() {
     private fun ready(file: File) {
         clip = file
         show(State.READY)
-        meta.text = getString(R.string.ready_hint, file.length() / (1024 * 1024.0))
+        val until = (file.parentFile ?: file).lastModified() + Engine.MAX_AGE_MS
+        clock = lifecycleScope.launch {
+            while (true) {
+                val left = until - System.currentTimeMillis()
+                if (left <= 0) Engine.deleteOld(this@MainActivity)
+                if (current() == null) break
+                meta.text = getString(R.string.meta, maxOf(1, (left + 59_999) / 60_000).toInt())
+                delay(10_000)
+            }
+        }
+        listen(false)
         play(file)
     }
 
-    /** Silent, looping preview in the rounded card, sized to the video. */
+    /** Looping preview that is the card, silent until the sound button is pressed. */
     private fun play(file: File) {
         stopPreview()
         val begin = { st: SurfaceTexture ->
@@ -190,7 +214,7 @@ class MainActivity : AppCompatActivity() {
                     setDataSource(file.absolutePath)
                     setSurface(Surface(st))
                     isLooping = true
-                    setVolume(0f, 0f)
+                    if (!loud) setVolume(0f, 0f)
                     setOnVideoSizeChangedListener { _, w, h -> fit(w, h) }
                     setOnPreparedListener { it.start() }
                     prepareAsync()
@@ -208,10 +232,35 @@ class MainActivity : AppCompatActivity() {
 
     private fun fit(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
-        previewBox.post {
-            val s = minOf(previewBox.width / w.toFloat(), previewBox.height / h.toFloat())
-            previewCard.layoutParams = FrameLayout.LayoutParams((w * s).toInt(), (h * s).toInt(), Gravity.CENTER)
+        stage.post {
+            val bw = stage.width.toFloat()
+            val bh = stage.height.toFloat()
+            val part = (w / h.toFloat()) / (bw / bh)      // > 1: wider than the space, < 1: taller
+            // a phone video fills the card, its edges cut a little; others are shown whole
+            val fills = part in 0.75f..1.34f
+            val s = minOf(bw / w, bh / h)
+            card.layoutParams = if (fills) FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+                else FrameLayout.LayoutParams((w * s).toInt(), (h * s).toInt(), Gravity.CENTER)
+            preview.setTransform(Matrix().apply {
+                if (fills) setScale(maxOf(part, 1f), maxOf(1 / part, 1f), bw / 2, bh / 2)
+            })
         }
+    }
+
+    private fun listen(on: Boolean) {
+        loud = on
+        val v = if (on) 1f else 0f
+        runCatching { player?.setVolume(v, v) }
+        sound.setImageResource(if (on) R.drawable.ic_sound else R.drawable.ic_muted)
+        sound.contentDescription = getString(if (on) R.string.sound_off else R.string.sound_on)
+    }
+
+    /** Start screen: the link was copied instead of shared. */
+    private fun paste() {
+        val clips = getSystemService(ClipboardManager::class.java).primaryClip
+        val text = clips?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        val url = linkIn(text)
+        if (url != null) start(url) else Toast.makeText(this, R.string.paste_none, Toast.LENGTH_SHORT).show()
     }
 
     private fun stopPreview() {
@@ -309,27 +358,32 @@ class MainActivity : AppCompatActivity() {
     private enum class State { IDLE, LOADING, READY, ERROR }
 
     private fun show(state: State, message: String? = null) {
-        idle.visibility = if (state == State.IDLE) View.VISIBLE else View.GONE
-        // the start screen has its own big icon
-        findViewById<View>(R.id.header).visibility = if (state == State.IDLE) View.INVISIBLE else View.VISIBLE
-        loading.visibility = if (state == State.LOADING) View.VISIBLE else View.GONE
-        ready.visibility = if (state == State.READY) View.VISIBLE else View.GONE
+        fun View.on(shown: Boolean) { visibility = if (shown) View.VISIBLE else View.GONE }
+        val showsCard = state == State.LOADING || state == State.READY
+        title.setText(when (state) { State.LOADING -> R.string.loading_title; State.READY -> R.string.ready_title; else -> R.string.app_name })
+        idle.on(state == State.IDLE)
+        card.on(showsCard)
+        loading.on(state == State.LOADING)
+        over.on(state == State.READY)
+        error.on(state == State.ERROR)
         errorTitle.setText(if (message == getString(R.string.expired)) R.string.expired_title else R.string.error_title)
-        error.visibility = if (state == State.ERROR) View.VISIBLE else View.GONE
-        actions.visibility = if (state == State.READY) View.VISIBLE else View.GONE
-        retry.visibility = if (state == State.ERROR && lastUrl != null) View.VISIBLE else View.GONE
-        site.visibility = if (state != State.IDLE && lastUrl != null) View.VISIBLE else View.GONE
+        paste.on(state == State.IDLE || (state == State.ERROR && lastUrl == null))
+        cancel.on(state == State.LOADING)
+        retry.on(state == State.ERROR && lastUrl != null)
+        actions.on(state == State.READY)
+        if (state != State.READY) card.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        clock?.cancel()
         creep?.cancel()
         if (state == State.LOADING) {
-            // until the download reports, the ring creeps on by itself, slower and slower
+            // until the download reports, the card fills a little by itself, slower and slower
             realProgress = false
-            ring.setProgressCompat(0, false)
-            pct.text = ""
+            fill.set(0, animate = false)
+            pct.visibility = View.GONE
             loadingStatus.text = message
             creep = lifecycleScope.launch {
                 while (!realProgress) {
                     delay(300)
-                    if (!realProgress) ring.setProgressCompat(ring.progress + maxOf(0, (14 - ring.progress) / 5), true)
+                    if (!realProgress) fill.set(fill.progress + maxOf(0, (14 - fill.progress) / 5))
                 }
             }
         }
@@ -340,6 +394,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val TAG = "KLIPS"
         private val LINK = Regex("""https?://[^\s<>"]+""")
+
+        fun linkIn(text: String) = LINK.find(text)?.value?.trimEnd('.', ',', ')', '"', '\'')
 
         fun siteName(url: String): String {
             val host = runCatching { Uri.parse(url).host.orEmpty().lowercase() }.getOrDefault("").removePrefix("www.").removePrefix("m.")
