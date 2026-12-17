@@ -2942,6 +2942,7 @@
 
   const menuIcon = {
     trim: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>',
+    speed: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17a9 9 0 1 1 17 0"/><line x1="12" y1="15" x2="16.5" y2="9.5"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/></svg>',
     lang: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 3 4 6 4 9.5s-1 6.500-4 9.500c-3-3-4-6-4-9.500s1-6.500 4-9.500z"/></svg>',
     off: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>',
     postImage: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8.5" r="2"/><line x1="12.5" y1="8.5" x2="17" y2="8.5"/><line x1="6" y1="13.5" x2="18" y2="13.5"/><line x1="6" y1="17" x2="14" y2="17"/></svg>',
@@ -2982,13 +2983,26 @@
       sep();
     }
     if (!isPhoto) {
-      // one row of speeds: a click copies the video at that speed (not a setting)
-      const head = document.createElement("div");
-      head.className = "clip-qp-title";
-      head.textContent = T("mSpeedTitle");
+      // "Copy at speed ›": a click opens the speeds under it; a speed copies the video (not a setting)
+      const head = document.createElement("button");
+      head.type = "button";
+      head.setAttribute("role", "menuitem");
+      head.setAttribute("aria-expanded", "false");
+      head.className = "clip-qp-item clip-qp-lang";
+      head.innerHTML = `<span class="clip-qp-ico">${menuIcon.speed}</span><span class="clip-qp-label"></span><span class="clip-qp-value"></span>`;
+      head.querySelector(".clip-qp-label").textContent = T("mSpeedTitle");
       const speeds = document.createElement("div");
       speeds.className = "clip-qp-chips";
       speeds.setAttribute("role", "group");
+      speeds.style.display = "none";
+      head.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const open = speeds.style.display === "none";
+        speeds.style.display = open ? "" : "none";
+        head.setAttribute("aria-expanded", String(open));
+        place();
+      });
       for (const s of SPEED_CHOICES) {
         const chip = document.createElement("button");
         chip.type = "button";
