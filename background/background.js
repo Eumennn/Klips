@@ -329,6 +329,31 @@ if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
 const LITE_KEY = "https://klips.invalid/pending.mp4";
 const LITE_MAX = 40 * 1024 * 1024;   // base64 must stay well below Chrome's 64 MB message limit
 
+/** Saves a clip into Downloads/KLIPS (outside Temp, so the app's cleaner never deletes it). */
+function downloadClip(url, name, platform, format) {
+  const ext = format === "mp3" ? "mp3" : "mp4";
+  let base = String(name || "").replace(/\.(mp4|mp3)$/i, "").replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 100);
+  if (!base) base = `KLIPS_${String(platform || "media").replace(/[^\w-]/g, "")}_${Date.now()}`;
+  return new Promise((resolve, reject) => {
+    chrome.downloads.download({ url, filename: `KLIPS/${base}.${ext}`, conflictAction: "uniquify", saveAs: false }, (id) => {
+      if (chrome.runtime.lastError || id === undefined) reject(new Error(chrome.runtime.lastError ? chrome.runtime.lastError.message : "download failed"));
+      else resolve(id);
+    });
+  });
+}
+
+/** "Keep my clips" (settings): a copy of every clip the app made goes to Downloads/KLIPS. */
+async function keepCopy(result, format) {
+  try {
+    const { klipsKeep } = await chrome.storage.local.get("klipsKeep");
+    if (klipsKeep !== true || !result || !result.videoUrl || !String(result.videoUrl).startsWith(HELPER_URL + "/")) return null;
+    return await downloadClip(result.videoUrl, result.filename, result.platform, format);
+  } catch (e) {
+    console.warn("[KLIPS] keep copy failed:", e);
+    return null;
+  }
+}
+
 /**
  * Universal Video & Audio Resolution
  */
@@ -973,6 +998,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             endTime: message.endTime ?? null,
             title: (message.format === "mp3" ? "🎵 " : "") + (message.title || "KLIPS Video")
           });
+          // a copy again from the history is not a new clip: no second saved copy
+          if (message.keep !== false) {
+            const keptId = await keepCopy(result, message.format === "mp3" ? "mp3" : "mp4");
+            if (keptId !== null) result.keptId = keptId;
+          }
         }
         sendResponse(result || { success: false, error: T("unknownResult") });
       })
@@ -1189,18 +1219,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.action === "TRIGGER_DOWNLOAD") {
     const isAudio = message.format === "mp3" || (message.videoUrl && message.videoUrl.endsWith(".mp3"));
-    const ext = isAudio ? "mp3" : "mp4";
-    chrome.downloads.download({
-      url: message.videoUrl,
-      filename: `KLIPS_${message.platform || "media"}_${Date.now()}.${ext}`,
-      saveAs: false
-    }, (downloadId) => {
-      if (chrome.runtime.lastError) {
-        sendResponse({ success: false, error: chrome.runtime.lastError.message });
-      } else {
-        sendResponse({ success: true, downloadId });
-      }
-    });
+    downloadClip(message.videoUrl, message.filename, message.platform, isAudio ? "mp3" : "mp4")
+      .then((downloadId) => sendResponse({ success: true, downloadId }),
+            (e) => sendResponse({ success: false, error: String(e && e.message || e) }));
     return true;
+  }
+
+  // The copy "Keep my clips" (or the download button) saved: show it in its folder
+  if (message.action === "SHOW_DOWNLOAD") {
+    try { chrome.downloads.show(Number(message.downloadId)); sendResponse({ success: true }); }
+    catch (_) { sendResponse({ success: false }); }
+    return false;
   }
 });

@@ -386,20 +386,32 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
   }
 
-  actionDownloadBtn.addEventListener("click", () => {
+  actionDownloadBtn.addEventListener("click", async () => {
     if (!currentResolvedData) return;
-    const isAudio = (currentResolvedData.filename && currentResolvedData.filename.endsWith(".mp3")) || currentResolvedData.format === "mp3";
-    chrome.runtime.sendMessage({
-      action: "TRIGGER_DOWNLOAD",
-      videoUrl: currentResolvedData.videoUrl,
-      platform: currentResolvedData.platform,
-      format: isAudio ? "mp3" : "mp4"
-    });
+    const data = currentResolvedData;
+    // already in Downloads/KLIPS ("Keep my clips" or an earlier click): show it, no second copy
+    if (Number.isInteger(data.keptId)) {
+      chrome.runtime.sendMessage({ action: "SHOW_DOWNLOAD", downloadId: data.keptId }).catch(() => {});
+      return;
+    }
+    const isAudio = (data.filename && data.filename.endsWith(".mp3")) || data.format === "mp3";
+    try {
+      const res = await chrome.runtime.sendMessage({
+        action: "TRIGGER_DOWNLOAD",
+        videoUrl: data.videoUrl,
+        platform: data.platform,
+        format: isAudio ? "mp3" : "mp4",
+        filename: data.filename
+      });
+      if (res && res.success && Number.isInteger(res.downloadId)) data.keptId = res.downloadId;
+    } catch (_) {}
   });
 
   if (actionFolderBtn) {
     actionFolderBtn.addEventListener("click", () => {
-      if (currentResolvedData && currentResolvedData.filePath) {
+      if (currentResolvedData && Number.isInteger(currentResolvedData.keptId)) {
+        chrome.runtime.sendMessage({ action: "SHOW_DOWNLOAD", downloadId: currentResolvedData.keptId }).catch(() => {});
+      } else if (currentResolvedData && currentResolvedData.filePath) {
         KLIPS_HELPER.fetch(`http://127.0.0.1:48123/open_file?path=${encodeURIComponent(currentResolvedData.filePath)}`).catch(() => {});
       } else {
         KLIPS_HELPER.fetch("http://127.0.0.1:48123/open_folder").catch(() => {});
@@ -439,8 +451,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const result = await chrome.runtime.sendMessage({
       action: "RESOLVE_VIDEO", url: item.sourceUrl, format: item.format, title: item.title,
-      startTime: item.startTime, endTime: item.endTime
+      startTime: item.startTime, endTime: item.endTime, keep: false
     });
+    if (Number.isInteger(item.keptId) && result && !Number.isInteger(result.keptId)) result.keptId = item.keptId;
     if (!result?.clipboardCopied) throw new Error(result?.error || T("copyFileFailed"));
     return result;
   }

@@ -3879,7 +3879,7 @@
               .finally(() => { if (dragFile.onchange) dragFile.onchange(); });
           }
 
-          renderDynamicIsland(targetWrapper, response.videoUrl, platform, response.filename, response.filePath, dragFile, clipboardReady, mediaFormat);
+          renderDynamicIsland(targetWrapper, response.videoUrl, platform, response.filename, response.filePath, dragFile, clipboardReady, mediaFormat, response.keptId);
           setTimeout(() => resetButtonState(targetWrapper), 3000);
         }
       );
@@ -3988,7 +3988,9 @@
    */
   let islandDismissTimeout = null;
 
-  function renderDynamicIsland(targetWrapper, videoUrl, platform, customFilename, filePath, preloadedFile, clipboardReady, mediaFormat = "mp4") {
+  function renderDynamicIsland(targetWrapper, videoUrl, platform, customFilename, filePath, preloadedFile, clipboardReady, mediaFormat = "mp4", keptId = null) {
+    // the saved copy in Downloads/KLIPS ("Keep my clips", or the download button below)
+    let savedId = Number.isInteger(keptId) ? keptId : null;
     const existing = document.querySelector(".clip-portal-capsule");
     if (existing) existing.remove();
 
@@ -4027,7 +4029,9 @@
     folderBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
       try {
-        const result = await chrome.runtime.sendMessage({ action: "OPEN_KLIPS_FOLDER", filePath });
+        const result = await chrome.runtime.sendMessage(savedId !== null
+          ? { action: "SHOW_DOWNLOAD", downloadId: savedId }
+          : { action: "OPEN_KLIPS_FOLDER", filePath });
         statusSpan.textContent = result?.success ? T("folderOpened") : T("folderFailed");
       } catch (_) {
         statusSpan.textContent = T("folderFailed");
@@ -4114,14 +4118,29 @@
     // 7. Download Button
     const downloadBtn = document.createElement("button");
     downloadBtn.className = "clip-portal-icon-btn";
-    downloadBtn.title = isAudio ? T("downloadMp3") : T("downloadMp4");
-    downloadBtn.innerHTML = ICONS.download;
-    downloadBtn.addEventListener("click", (e) => {
+    const syncDownloadBtn = () => {
+      downloadBtn.title = savedId !== null ? T("keptShow") : (isAudio ? T("downloadMp3") : T("downloadMp4"));
+      downloadBtn.innerHTML = savedId !== null ? ICONS.check : ICONS.download;
+    };
+    syncDownloadBtn();
+    downloadBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
-      if (videoUrl) {
-        chrome.runtime.sendMessage({ action: "TRIGGER_DOWNLOAD", videoUrl, platform, format: isAudio ? "mp3" : "mp4" });
-        statusSpan.innerHTML = `${ICONS.check} <span>${T("downloading")}</span>`;
+      if (savedId !== null) {
+        // already saved: show it instead of saving a second copy
+        chrome.runtime.sendMessage({ action: "SHOW_DOWNLOAD", downloadId: savedId }).catch(() => {});
+        statusSpan.innerHTML = `${ICONS.check} <span>${T("keptIn")}</span>`;
+        return;
       }
+      if (!videoUrl) return;
+      statusSpan.innerHTML = `${ICONS.check} <span>${T("downloading")}</span>`;
+      try {
+        const res = await chrome.runtime.sendMessage({ action: "TRIGGER_DOWNLOAD", videoUrl, platform, format: isAudio ? "mp3" : "mp4", filename: customFilename });
+        if (res && res.success && Number.isInteger(res.downloadId)) {
+          savedId = res.downloadId;
+          syncDownloadBtn();
+          statusSpan.innerHTML = `${ICONS.check} <span>${T("keptIn")}</span>`;
+        }
+      } catch (_) {}
     });
 
     // 8. Close Button

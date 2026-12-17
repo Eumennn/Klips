@@ -79,6 +79,19 @@
           <button type="button" class="btn" id="clean-now" data-i18n="sDeleteNow">Delete now</button>
         </div>
       </div>
+      <div class="row">
+        <div class="text">
+          <div class="title" data-i18n="sKeep">Keep my clips</div>
+          <div class="desc" data-i18n="sKeepDesc">Also saves every clip to the KLIPS folder in Downloads, where it is never deleted.</div>
+        </div>
+        <div class="control">
+          <span class="saved" id="keep-saved" data-i18n="sSaved" hidden>Saved</span>
+          <select id="keep-select" data-i18n-aria="sKeep" aria-label="Keep my clips">
+            <option value="off" data-i18n="sKeepOff">Off</option>
+            <option value="on" data-i18n="sKeepOn">On</option>
+          </select>
+        </div>
+      </div>
     </section>
 
     <section class="card" id="stats-card">

@@ -54,6 +54,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     qualityTimer = setTimeout(() => { $("quality-saved").hidden = true; }, 1600);
   });
 
+  // Keep my clips: a copy of every clip in Downloads/KLIPS (the background saves it)
+  const keep = $("keep-select");
+  try {
+    const { klipsKeep } = await chrome.storage.local.get("klipsKeep");
+    keep.value = klipsKeep === true ? "on" : "off";
+  } catch (_) {}
+  let keepTimer = null;
+  keep.addEventListener("change", async () => {
+    await chrome.storage.local.set({ klipsKeep: keep.value === "on" });
+    $("keep-saved").hidden = false;
+    clearTimeout(keepTimer);
+    keepTimer = setTimeout(() => { $("keep-saved").hidden = true; }, 1600);
+  });
+
   // Anonymous usage stats (Firefox copies send none: no switch there)
   const stats = $("stats-select");
   if (/^moz-extension:/.test(location.href)) $("stats-card").hidden = true;
