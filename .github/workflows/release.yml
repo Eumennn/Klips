@@ -291,7 +291,10 @@ jobs:
     if: ${{ !cancelled() && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
     runs-on: ubuntu-latest
     env:
-      SIGN_FIREFOX: ${{ secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}
+      # Off unless the repository variable AMO_SIGN is "on": since 2026-12-15 AMO refuses our
+      # submissions ("IP address has been blocked"), and a new tag must not submit again.
+      SIGN_FIREFOX: ${{ vars.AMO_SIGN == 'on' && secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -336,6 +339,25 @@ jobs:
           files: |
             dist_ff/KLIPS-Firefox.xpi
             dist_ff/firefox-updates.json
+
+      # Without signing: the newest earlier release's signed add-on goes onto this one, so the
+      # site's Firefox link and installed copies (update_url = latest/download/…) keep working.
+      - name: Carry over the last signed Firefox add-on
+        if: env.SIGN_FIREFOX != 'true' && startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -e
+          for tag in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 40 --exclude-drafts --json tagName --jq '.[].tagName'); do
+            case "$tag" in "$GITHUB_REF_NAME"|android) continue;; esac
+            rm -rf carry && mkdir carry
+            if gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir carry -p KLIPS-Firefox.xpi -p firefox-updates.json 2>/dev/null \
+               && [ -s carry/KLIPS-Firefox.xpi ] && [ -s carry/firefox-updates.json ]; then
+              echo "Signed add-on from $tag:"; cat carry/firefox-updates.json
+              gh release upload "$GITHUB_REF_NAME" carry/KLIPS-Firefox.xpi carry/firefox-updates.json --repo "$GITHUB_REPOSITORY" --clobber
+              exit 0
+            fi
+          done
+          echo "::error::No earlier release has a signed KLIPS-Firefox.xpi"
+          exit 1
 
       - name: Upload Firefox add-on (manual runs)
         if: env.SIGN_FIREFOX == 'true' && !startsWith(github.ref, 'refs/tags/')
