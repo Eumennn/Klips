@@ -2,6 +2,7 @@
 
     python3 klips.py <link, or any text with a link in it>      (b64:... is read as base64)
     python3 klips.py --back KLIPS <link>     iOS 26 and older: a-Shell is on screen, go back when done
+    python3 klips.py --lang tr <link>        messages in this language (tr es it fr de; else English)
 
 The video ends up as klips.mp4 next to this file. The last line printed is what the shortcut reads:
 KLIPS-OK, or one sentence that says what went wrong. Everything runs on the phone.
@@ -28,23 +29,83 @@ YTDLP = "https://github.com/yt-dlp/yt-dlp/releases"
 DAY = 24 * 60 * 60
 MAX_BYTES = 150 * 1024 * 1024                   # Shortcuts holds the clip in memory while it hands it on
 
-TR = {
-    "Getting KLIPS ready": "KLIPS hazırlanıyor",
-    "Finding the video": "Video bulunuyor",
-    "Downloading": "İndiriliyor",
-    "There was no link in what you shared.": "Paylaştığın şeyde bağlantı yok.",
-    "This video needs a login, so KLIPS can't get it.": "Bu video giriş istiyor, KLIPS onu alamıyor.",
-    "This video is private or was removed.": "Bu video gizli ya da kaldırılmış.",
-    "There is no video in this post.": "Bu gönderide video yok.",
-    "This video is too big for KLIPS on the iPhone.": "Bu video iPhone'daki KLIPS için çok büyük.",
-    "Reddit doesn't work on the iPhone yet.": "Reddit iPhone'da henüz çalışmıyor.",
-    "No internet connection.": "İnternet bağlantısı yok.",
-    "Couldn't get this video. Try again in a moment.": "Bu video alınamadı. Biraz sonra tekrar dene.",
+TEXTS = [
+    "Getting KLIPS ready",
+    "Finding the video",
+    "Downloading",
+    "There was no link in what you shared.",
+    "This video needs a login, so KLIPS can't get it.",
+    "This video is private or was removed.",
+    "There is no video in this post.",
+    "This video is too big for KLIPS on the iPhone.",
+    "Reddit doesn't work on the iPhone yet.",
+    "No internet connection.",
+    "Couldn't get this video. Try again in a moment.",
+]
+LANGS = {                                       # same order as TEXTS
+    "tr": ["KLIPS hazırlanıyor", "Video bulunuyor", "İndiriliyor",
+           "Paylaştığın şeyde bağlantı yok.",
+           "Bu video giriş istiyor, KLIPS onu alamıyor.",
+           "Bu video gizli ya da kaldırılmış.",
+           "Bu gönderide video yok.",
+           "Bu video iPhone'daki KLIPS için çok büyük.",
+           "Reddit iPhone'da henüz çalışmıyor.",
+           "İnternet bağlantısı yok.",
+           "Bu video alınamadı. Biraz sonra tekrar dene."],
+    "es": ["Preparando KLIPS", "Buscando el vídeo", "Descargando",
+           "No había ningún enlace en lo que compartiste.",
+           "Este vídeo pide iniciar sesión, así que KLIPS no puede obtenerlo.",
+           "Este vídeo es privado o se ha eliminado.",
+           "No hay ningún vídeo en esta publicación.",
+           "Este vídeo es demasiado grande para KLIPS en el iPhone.",
+           "Reddit aún no funciona en el iPhone.",
+           "No hay conexión a internet.",
+           "No se pudo obtener este vídeo. Inténtalo de nuevo en un momento."],
+    "it": ["Preparazione di KLIPS", "Ricerca del video", "Download in corso",
+           "Non c'era nessun link in ciò che hai condiviso.",
+           "Questo video richiede l'accesso, quindi KLIPS non può scaricarlo.",
+           "Questo video è privato o è stato rimosso.",
+           "Non c'è nessun video in questo post.",
+           "Questo video è troppo grande per KLIPS su iPhone.",
+           "Reddit non funziona ancora su iPhone.",
+           "Nessuna connessione a internet.",
+           "Impossibile ottenere questo video. Riprova tra poco."],
+    "fr": ["Préparation de KLIPS", "Recherche de la vidéo", "Téléchargement",
+           "Il n'y avait aucun lien dans ce que tu as partagé.",
+           "Cette vidéo demande une connexion, KLIPS ne peut donc pas la récupérer.",
+           "Cette vidéo est privée ou a été supprimée.",
+           "Il n'y a aucune vidéo dans cette publication.",
+           "Cette vidéo est trop lourde pour KLIPS sur iPhone.",
+           "Reddit ne fonctionne pas encore sur iPhone.",
+           "Pas de connexion Internet.",
+           "Impossible de récupérer cette vidéo. Réessaie dans un instant."],
+    "de": ["KLIPS wird vorbereitet", "Video wird gesucht", "Wird heruntergeladen",
+           "In dem, was du geteilt hast, war kein Link.",
+           "Für dieses Video ist eine Anmeldung nötig, deshalb kann KLIPS es nicht laden.",
+           "Dieses Video ist privat oder wurde entfernt.",
+           "In diesem Beitrag ist kein Video.",
+           "Dieses Video ist zu groß für KLIPS auf dem iPhone.",
+           "Reddit funktioniert auf dem iPhone noch nicht.",
+           "Keine Internetverbindung.",
+           "Dieses Video konnte nicht geladen werden. Versuch es gleich noch einmal."],
 }
+LANG = [""]                                     # set by --lang, else read from the environment
+
+
+def lang():
+    """Two-letter language: --lang from the shortcut first, then what a-Shell's environment says."""
+    for value in [LANG[0]] + [os.environ.get(k, "") for k in ("LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG")]:
+        code = re.split(r"[-_.:@]", value.strip().lower())[0]
+        if code in LANGS:
+            return code
+        if code and code not in ("c", "posix"):
+            return "en"
+    return "en"
 
 
 def say(text):
-    return TR.get(text, text) if os.environ.get("LANG", "").lower().startswith("tr") else text
+    words = LANGS.get(lang())
+    return words[TEXTS.index(text)] if words and text in TEXTS else text
 
 
 class Failed(Exception):
@@ -268,8 +329,12 @@ def run(words):
 
 def main(args):
     back = None
-    if args[:1] == ["--back"]:
-        back, args = args[1], args[2:]
+    while args[:1] in (["--back"], ["--lang"]) and len(args) > 1:
+        if args[0] == "--back":
+            back = args[1]
+        else:
+            LANG[0] = args[1]
+        args = args[2:]
     try:
         run(args)
         result = "KLIPS-OK"
