@@ -134,7 +134,9 @@
   .step-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .droid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px clamp(40px, 8vw, 110px); align-items: center; max-width: 980px; margin: 0 auto; }
   .droid-text { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; }
-  .droid .btn-brand, .droid .btn-soon { min-height: 52px; padding: 0 26px; font-size: 16.5px; }
+  .droid .btn-brand, .droid .btn-soon, .droid .btn-dark { min-height: 52px; padding: 0 26px; font-size: 16.5px; }
+  .phone-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+  @media (max-width: 420px) { .phone-btns { flex-direction: column; align-self: stretch; } .phone-btns .btn { width: 100%; } }
   .droid .btn-soon { background: rgba(255,255,255,.06); color: var(--ink-2); border: 1px dashed var(--line-2); cursor: default; }
   .droid .lede { max-width: 30em; text-wrap: pretty; }
   .droid .small { line-height: 1.6; max-width: 46ch; }
@@ -1416,14 +1418,17 @@
         <p class="small">It’s a beta and not on Google Play, so Android may warn you before installing. Older phone and it won’t install? <a id="dl-android-32" href="https://github.com/Eumennn/Klips/releases/download/android/KLIPS-Android-32bit.apk" rel="noopener">Get the 32‑bit version</a>.</p>
       </div>
       <div class="phone-panel" id="panel-iphone" role="tabpanel" aria-labelledby="tab-iphone" hidden>
-        <p class="lede">On TikTok, Instagram or X, tap Share and pick the KLIPS shortcut. The video comes back as a file, ready to send.</p>
+        <p class="lede">On TikTok or Instagram, tap Share and pick KLIPS. The video itself is copied, so you can paste it into any chat.</p>
         <ol class="steps">
-          <li><b>Get a-Shell mini</b><span>A free app from the App Store. The KLIPS shortcut runs inside it.</span></li>
-          <li><b>Add the KLIPS shortcut</b><span>One tap adds it to the Shortcuts app.</span></li>
-          <li><b>Share a video to KLIPS</b><span>Then send the video itself to any chat.</span></li>
+          <li><b>Get a-Shell mini</b><span>A free app from the App Store. KLIPS runs inside it, on your phone.</span></li>
+          <li><b>Add the KLIPS shortcut</b><span>Tap the button, then Add Shortcut.</span></li>
+          <li><b>Share a video to KLIPS</b><span>a-Shell opens for a moment. Then paste the video into a chat, or send it from the share sheet.</span></li>
         </ol>
-        <span class="btn btn-soon" aria-disabled="true">Coming soon</span>
-        <p class="small">We’re testing the iPhone shortcut on real phones right now.</p>
+        <div class="phone-btns">
+          <span class="btn btn-soon" aria-disabled="true">Shortcut coming soon</span>
+          <a class="btn btn-dark" href="https://apps.apple.com/app/a-shell-mini/id1543537943" rel="noopener">Get a-Shell mini</a>
+        </div>
+        <p class="small">The first time, iPhone asks a few permissions: tap Always Allow. The first video takes a little longer while KLIPS gets ready.</p>
       </div>
     </div>
     <div class="phone-art rv" aria-hidden="true">
@@ -1446,7 +1451,7 @@
       <div class="mock mock-iphone">
         <div class="mock-screen">
           <span class="mock-island"></span>
-          <div class="mock-video"><span class="mock-side"><i></i><i></i><i class="on"></i></span><span class="mock-cap"><i></i><i></i></span></div><span class="mock-done"><b>✓</b>Video ready<em>Send</em></span>
+          <div class="mock-video"><span class="mock-side"><i></i><i></i><i class="on"></i></span><span class="mock-cap"><i></i><i></i></span></div><span class="mock-done"><b>✓</b>Video copied<em>Paste</em></span>
           <div class="mock-sheet">
             <div class="mock-apps">
               <span class="mock-app"><b class="ic c1"></b>Messages</span>
