@@ -213,6 +213,14 @@ def find_link(words):
     if text.startswith("b64:"):
         text = base64.b64decode(re.sub(r"\s", "", text[4:]) + "===").decode("utf-8", "replace")
     m = re.search(r"https?://[^\s\"'<>]+", text)
+    for word in ([] if m else text.split()):     # base64 that lost its b64: in the shortcut
+        if re.fullmatch(r"[A-Za-z0-9+/_-]{12,}={0,2}", word):
+            try:
+                m = re.search(r"https?://[^\s\"'<>]+", base64.b64decode(word + "===", altchars=b"-_" if re.search(r"[-_]", word) else None).decode("utf-8", "replace"))
+            except ValueError:
+                m = None
+            if m:
+                break
     if not m:
         raise Failed("No video link found. Copy a video's link, then tap KLIPS. Or use Share and pick KLIPS.")
     link = m.group(0)
@@ -327,14 +335,25 @@ def run(words):
         shutil.rmtree(WORK, ignore_errors=True)
 
 
-def main(args):
+def options(args):
+    """--lang xx and --back NAME from the front, also when the shortcut lost the spaces around them."""
+    line = " ".join(args)
     back = None
-    while args[:1] in (["--back"], ["--lang"]) and len(args) > 1:
-        if args[0] == "--back":
-            back = args[1]
+    while True:
+        m = re.match(r"\s*--lang\s*([A-Za-z]{2}(?:[-_][A-Za-z]{2})?)(?![A-Za-z])", line)
+        if m:
+            LANG[0] = m.group(1)
         else:
-            LANG[0] = args[1]
-        args = args[2:]
+            m = re.match(r"\s*--back\s*([^\s-][^\s]*)", line)
+            if not m:
+                break
+            back = m.group(1)
+        line = line[m.end():]
+    return back, line.split()
+
+
+def main(args):
+    back, args = options(args)
     try:
         run(args)
         result = "KLIPS-OK"
