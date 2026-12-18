@@ -33,7 +33,7 @@ TEXTS = [
     "Getting KLIPS ready",
     "Finding the video",
     "Downloading",
-    "There was no link in what you shared.",
+    "No video link found. Copy a video's link, then tap KLIPS. Or use Share and pick KLIPS.",
     "This video needs a login, so KLIPS can't get it.",
     "This video is private or was removed.",
     "There is no video in this post.",
@@ -44,7 +44,7 @@ TEXTS = [
 ]
 LANGS = {                                       # same order as TEXTS
     "tr": ["KLIPS hazırlanıyor", "Video bulunuyor", "İndiriliyor",
-           "Paylaştığın şeyde bağlantı yok.",
+           "Video bağlantısı bulunamadı. Bir videonun bağlantısını kopyalayıp KLIPS'e dokun ya da Paylaş menüsünden KLIPS'i seç.",
            "Bu video giriş istiyor, KLIPS onu alamıyor.",
            "Bu video gizli ya da kaldırılmış.",
            "Bu gönderide video yok.",
@@ -53,7 +53,7 @@ LANGS = {                                       # same order as TEXTS
            "İnternet bağlantısı yok.",
            "Bu video alınamadı. Biraz sonra tekrar dene."],
     "es": ["Preparando KLIPS", "Buscando el vídeo", "Descargando",
-           "No había ningún enlace en lo que compartiste.",
+           "No se encontró ningún enlace de vídeo. Copia el enlace de un vídeo y toca KLIPS, o usa Compartir y elige KLIPS.",
            "Este vídeo pide iniciar sesión, así que KLIPS no puede obtenerlo.",
            "Este vídeo es privado o se ha eliminado.",
            "No hay ningún vídeo en esta publicación.",
@@ -62,7 +62,7 @@ LANGS = {                                       # same order as TEXTS
            "No hay conexión a internet.",
            "No se pudo obtener este vídeo. Inténtalo de nuevo en un momento."],
     "it": ["Preparazione di KLIPS", "Ricerca del video", "Download in corso",
-           "Non c'era nessun link in ciò che hai condiviso.",
+           "Nessun link a un video trovato. Copia il link di un video e tocca KLIPS, oppure usa Condividi e scegli KLIPS.",
            "Questo video richiede l'accesso, quindi KLIPS non può scaricarlo.",
            "Questo video è privato o è stato rimosso.",
            "Non c'è nessun video in questo post.",
@@ -71,7 +71,7 @@ LANGS = {                                       # same order as TEXTS
            "Nessuna connessione a internet.",
            "Impossibile ottenere questo video. Riprova tra poco."],
     "fr": ["Préparation de KLIPS", "Recherche de la vidéo", "Téléchargement",
-           "Il n'y avait aucun lien dans ce que tu as partagé.",
+           "Aucun lien de vidéo trouvé. Copie le lien d'une vidéo puis touche KLIPS, ou utilise Partager et choisis KLIPS.",
            "Cette vidéo demande une connexion, KLIPS ne peut donc pas la récupérer.",
            "Cette vidéo est privée ou a été supprimée.",
            "Il n'y a aucune vidéo dans cette publication.",
@@ -80,7 +80,7 @@ LANGS = {                                       # same order as TEXTS
            "Pas de connexion Internet.",
            "Impossible de récupérer cette vidéo. Réessaie dans un instant."],
     "de": ["KLIPS wird vorbereitet", "Video wird gesucht", "Wird heruntergeladen",
-           "In dem, was du geteilt hast, war kein Link.",
+           "Kein Videolink gefunden. Kopiere den Link eines Videos und tippe auf KLIPS, oder nutze Teilen und wähle KLIPS.",
            "Für dieses Video ist eine Anmeldung nötig, deshalb kann KLIPS es nicht laden.",
            "Dieses Video ist privat oder wurde entfernt.",
            "In diesem Beitrag ist kein Video.",
@@ -214,7 +214,7 @@ def find_link(words):
         text = base64.b64decode(re.sub(r"\s", "", text[4:]) + "===").decode("utf-8", "replace")
     m = re.search(r"https?://[^\s\"'<>]+", text)
     if not m:
-        raise Failed("There was no link in what you shared.")
+        raise Failed("No video link found. Copy a video's link, then tap KLIPS. Or use Share and pick KLIPS.")
     link = m.group(0)
     host = (urllib.parse.urlsplit(link).hostname or "").lower()
     if re.search(r"(^|\.)(reddit\.com|redd\.it)$", host):
