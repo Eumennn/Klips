@@ -345,7 +345,7 @@ def main(args):
                 f.write("%s: %s" % (type(e).__name__, e))
         except OSError:
             pass
-    with open(RESULT, "w", encoding="utf-8") as f:
+    with open(RESULT, "w", encoding="utf-8-sig") as f:    # without the BOM Shortcuts can't read ş ı ğ and shows the file name
         f.write(result)
     print(result)
     if back:
