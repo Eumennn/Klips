@@ -5113,7 +5113,7 @@
     let health = null;
     try { health = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" }); } catch (_) {}
     if (!health) { showDynamicIslandMessage(T("liteNeedsApp")); return; }
-    if (!health.busy && !health.speed) { showDynamicIslandMessage(T("postUpdateApp")); return; }
+    if (!health.busy && !health.speed) { showDynamicIslandMessage(T("speedUpdateApp")); return; }
     wrapper.__klipsSpeed = { s, at: Date.now() };
     wrapper.click();
   }
