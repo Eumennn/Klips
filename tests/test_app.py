@@ -147,6 +147,19 @@ class AppTest(unittest.TestCase):
             self.assertEqual((code, json.loads(body)), (200, {"ok": True}))
             self.assertEqual(self.get("/ui/open", {})[0], 403)
 
+    @unittest.skipUnless(sys.platform == "win32", "the tray icon is Windows only")
+    def test_tray_menu_builds_and_click_opens_the_window(self):
+        """pystray refuses menu actions it can't call; then there is no tray icon at all."""
+        with mock.patch.object(ch, "TRAY_ICON", None):
+            icon = ch.setup_tray(None)
+            self.assertIsNotNone(icon, "the tray icon could not be made")
+            default = [i for i in icon.menu.items if i.default]
+            self.assertEqual(len(default), 1)
+            opened = []
+            with mock.patch.object(ch, "open_app_window", lambda: opened.append(1)):
+                default[0](icon)
+            self.assertEqual(opened, [1])
+
     def test_window_switch_does_not_notify(self):
         notes = []
         with mock.patch.object(ch, "IS_ACTIVE", True), mock.patch.object(ch, "TRAY_ICON", mock.Mock()), \

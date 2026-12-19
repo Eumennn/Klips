@@ -3803,7 +3803,8 @@ def setup_tray(server):
         menu = pystray.Menu(
             # A click on the icon (default item) opens the window; pausing is a menu item
             pystray.MenuItem(lambda item: ui("menuOpen"), lambda icon, item: open_app_window(), default=True),
-            pystray.MenuItem(get_status_title, toggle_active_state),
+            # pystray refuses an action with more than two parameters, so not toggle_active_state itself
+            pystray.MenuItem(get_status_title, lambda icon, item: toggle_active_state(icon, item)),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(lambda item: ui("menuSetup"), on_open_setup),
             pystray.MenuItem(lambda item: ui("menuFolder"), on_open_folder),
