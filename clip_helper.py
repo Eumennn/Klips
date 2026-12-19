@@ -1935,9 +1935,15 @@ def start_update():
 
 def clean_update_leftovers():
     """The previous helper's exe can only be deleted once that process is gone."""
-    time.sleep(30)
-    if UPDATE_STATUS["stage"] == "idle":
+    # The old process can take a while to let go of its files (its launcher cleans up after it):
+    # try again for a few minutes instead of once.
+    for wait in (30, 15, 15, 30, 60, 120):
+        time.sleep(wait)
+        if UPDATE_STATUS["stage"] != "idle":
+            return
         shutil.rmtree(UPDATE_STAGING, ignore_errors=True)
+        if not os.path.exists(UPDATE_STAGING):
+            return
 
 
 # ---------- Progress of the clip being made (the extension's button ring shows it) ----------

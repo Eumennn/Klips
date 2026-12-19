@@ -135,8 +135,17 @@ def main(payload):
         r = get(f"/clip?url={src}&dom_src={src}&format=mp4", second, timeout=120)
         assert r.get("success"), r
         print("clip after the update:", r.get("filename"))
-        time.sleep(40)      # the new helper deletes the old exe half a minute after it started
-        assert not os.path.exists(os.path.join(app, "update-staging")), "old files were left behind"
+        # the new helper deletes the old exe once its process let go of it (first try after 30 s)
+        staging = os.path.join(app, "update-staging")
+        end = time.time() + 150
+        while os.path.exists(staging) and time.time() < end:
+            time.sleep(5)
+        if os.path.exists(staging):
+            for base, _d, files in os.walk(staging):
+                print("left:", [os.path.join(base, n) for n in files][:10])
+            if WIN:
+                print(subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {EXE}", "/V"], capture_output=True, text=True).stdout)
+        assert not os.path.exists(staging), "old files were left behind"
         assert get("/health")["service"] == "KLIPS Helper"
         print("old files cleaned up\nOK")
     finally:
