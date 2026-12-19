@@ -121,6 +121,41 @@ class AppTest(unittest.TestCase):
             ch._open_window_not_too_often()
             self.assertEqual(len(opened), 2)
 
+    def test_one_window_brought_forward_not_opened_twice(self):
+        started = []
+
+        class Proc:
+            def poll(self):
+                return None                      # still open
+
+        def popen(cmd, **kw):
+            started.append(cmd)
+            return Proc()
+
+        with mock.patch.object(ch, "_frameless_window_possible", lambda: True), \
+             mock.patch.object(ch, "WINDOW_PROC", None), \
+             mock.patch.object(ch.subprocess, "Popen", popen):
+            ch.open_app_window()
+            ch.open_app_window()                 # second click on the tray icon / shortcut
+            self.assertEqual(len(started), 1)
+            self.assertIn("--window", started[0])
+            self.assertTrue(os.path.exists(ch._app_file("focus-request")))
+
+    def test_second_start_asks_the_running_one(self):
+        with mock.patch.object(ch, "open_app_window", lambda: True) as _:
+            code, _h, body = self.get("/ui/open", SAME)
+            self.assertEqual((code, json.loads(body)), (200, {"ok": True}))
+            self.assertEqual(self.get("/ui/open", {})[0], 403)
+
+    def test_window_switch_does_not_notify(self):
+        notes = []
+        with mock.patch.object(ch, "IS_ACTIVE", True), mock.patch.object(ch, "TRAY_ICON", mock.Mock()), \
+             mock.patch.object(ch, "notify_user", lambda *a: notes.append(a)):
+            self.get("/ui/set?k=active&v=0", SAME)
+            self.assertEqual(notes, [])
+            ch.toggle_active_state()             # from the tray menu: tell the user
+            self.assertEqual(len(notes), 1)
+
     def test_launchd_job_starts_quietly(self):
         with mock.patch.object(ch, "IS_MAC", True):
             with mock.patch.dict(os.environ, {"XPC_SERVICE_NAME": ch.LAUNCH_AGENT_LABEL}):

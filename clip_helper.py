@@ -431,7 +431,8 @@ def get_tray_images():
 
     return IMG_ACTIVE, IMG_INACTIVE
 
-def toggle_active_state(icon=None, item=None):
+def toggle_active_state(icon=None, item=None, notify=True):
+    """notify=False when the switch was flipped in the KLIPS window: the window already shows it."""
     global IS_ACTIVE, TRAY_ICON
     target = icon or TRAY_ICON
     IS_ACTIVE = not IS_ACTIVE
@@ -441,12 +442,14 @@ def toggle_active_state(icon=None, item=None):
             if act_img:
                 target.icon = act_img
             target.title = ui("tipOn")
-            notify_user(ui("onTitle"), ui("onMsg"))
+            if notify:
+                notify_user(ui("onTitle"), ui("onMsg"))
         else:
             if inact_img:
                 target.icon = inact_img
             target.title = ui("tipOff")
-            notify_user(ui("offTitle"), ui("offMsg"))
+            if notify:
+                notify_user(ui("offTitle"), ui("offMsg"))
         try:
             target.update_menu()
         except Exception:
@@ -461,14 +464,14 @@ UI_LANGS = ("en", "tr", "es", "it", "fr", "de")
 UI_TEXT = {
     "tipOn":          ("KLIPS — On", "KLIPS — Aktif (Açık)", "KLIPS — Activado", "KLIPS — Attivo", "KLIPS — Activé", "KLIPS — An"),
     "tipOff":         ("KLIPS — Off (paused)", "KLIPS — Kapalı (Duraklatıldı)", "KLIPS — Desactivado (en pausa)", "KLIPS — Disattivato (in pausa)", "KLIPS — Désactivé (en pause)", "KLIPS — Aus (pausiert)"),
-    "onTitle":        ("KLIPS: On ⚡", "KLIPS: Aktif ⚡", "KLIPS: Activado ⚡", "KLIPS: Attivo ⚡", "KLIPS : Activé ⚡", "KLIPS: An ⚡"),
-    "onMsg":          ("The service is on — videos can be copied.", "Servis açıldı, videolar kopyalanabilir.", "El servicio está activado: ya puedes copiar vídeos.", "Il servizio è attivo: puoi copiare i video.", "Le service est activé : vous pouvez copier des vidéos.", "Der Dienst ist an — Videos können kopiert werden."),
-    "offTitle":       ("KLIPS: Off ⏸️", "KLIPS: Kapalı ⏸️", "KLIPS: Desactivado ⏸️", "KLIPS: Disattivato ⏸️", "KLIPS : Désactivé ⏸️", "KLIPS: Aus ⏸️"),
-    "offMsg":         ("The service is paused. Click the icon again to turn it on.", "Servis duraklatıldı. Açmak için tekrar tıklayın.", "El servicio está en pausa. Vuelve a hacer clic en el icono para activarlo.", "Il servizio è in pausa. Fai di nuovo clic sull'icona per attivarlo.", "Le service est en pause. Cliquez à nouveau sur l'icône pour l'activer.", "Der Dienst ist pausiert. Klicke erneut auf das Symbol, um ihn einzuschalten."),
-    "statusOn":       ("⚡ Status: On (click to turn off)", "⚡ Durum: Aktif (Kapatmak için tıkla)", "⚡ Estado: activado (clic para desactivar)", "⚡ Stato: attivo (clic per disattivare)", "⚡ État : activé (cliquez pour désactiver)", "⚡ Status: An (zum Ausschalten klicken)"),
-    "statusOff":      ("⏸️ Status: Off (click to turn on)", "⏸️ Durum: Kapalı (Açmak için tıkla)", "⏸️ Estado: desactivado (clic para activar)", "⏸️ Stato: disattivato (clic per attivare)", "⏸️ État : désactivé (cliquez pour activer)", "⏸️ Status: Aus (zum Einschalten klicken)"),
+    "onTitle":        ("KLIPS is on", "KLIPS açık", "KLIPS está activado", "KLIPS è attivo", "KLIPS est activé", "KLIPS ist an"),
+    "onMsg":          ("Videos copy with one click again.", "Videoları yine tek tıkla kopyalayabilirsin.", "Ya puedes volver a copiar vídeos con un clic.", "Puoi di nuovo copiare i video con un clic.", "Vous pouvez de nouveau copier des vidéos en un clic.", "Videos lassen sich wieder mit einem Klick kopieren."),
+    "offTitle":       ("KLIPS is paused", "KLIPS duraklatıldı", "KLIPS está en pausa", "KLIPS è in pausa", "KLIPS est en pause", "KLIPS ist pausiert"),
+    "offMsg":         ("Videos are not copied. To turn it back on, right-click the icon and choose Resume.", "Videolar kopyalanmaz. Tekrar açmak için simgeye sağ tıkla, Devam et'i seç.", "No se copian vídeos. Para reanudar, haz clic derecho en el icono y elige Reanudar.", "I video non vengono copiati. Per riprendere, clic destro sull'icona e scegli Riprendi.", "Aucune vidéo n'est copiée. Pour reprendre, clic droit sur l'icône puis Reprendre.", "Es werden keine Videos kopiert. Zum Fortsetzen Rechtsklick auf das Symbol und Fortsetzen wählen."),
+    "statusOn":       ("⏸️ Pause KLIPS", "⏸️ KLIPS'i duraklat", "⏸️ Pausar KLIPS", "⏸️ Metti in pausa KLIPS", "⏸️ Mettre KLIPS en pause", "⏸️ KLIPS pausieren"),
+    "statusOff":      ("▶️ Resume (paused now)", "▶️ Devam et (şu an duraklatıldı)", "▶️ Reanudar (ahora en pausa)", "▶️ Riprendi (ora in pausa)", "▶️ Reprendre (en pause)", "▶️ Fortsetzen (gerade pausiert)"),
     "menuOpen":       ("🪟 Open KLIPS", "🪟 KLIPS'i Aç", "🪟 Abrir KLIPS", "🪟 Apri KLIPS", "🪟 Ouvrir KLIPS", "🪟 KLIPS öffnen"),
-    "menuSetup":      ("⚙️ Setup & settings", "⚙️ Kurulum Sihirbazı & Ayarlar", "⚙️ Instalación y ajustes", "⚙️ Installazione e impostazioni", "⚙️ Installation et paramètres", "⚙️ Einrichtung & Einstellungen"),
+    "menuSetup":      ("⚙️ Setup and settings", "⚙️ Kurulum ve ayarlar", "⚙️ Instalación y ajustes", "⚙️ Installazione e impostazioni", "⚙️ Installation et paramètres", "⚙️ Einrichtung und Einstellungen"),
     "menuFolder":     ("📁 Open the clips folder (temp)", "📁 Klipler Klasörünü Aç (Temp)", "📁 Abrir la carpeta de clips (temporal)", "📁 Apri la cartella delle clip (temporanea)", "📁 Ouvrir le dossier des clips (temporaire)", "📁 Clip-Ordner öffnen (temporär)"),
     "menuAutostart":  ("🚀 Start with the computer", "🚀 Bilgisayarla Birlikte Başlat", "🚀 Iniciar con el ordenador", "🚀 Avvia con il computer", "🚀 Lancer au démarrage", "🚀 Mit dem Computer starten"),
     "menuClean":      ("🧹 Delete temporary clips", "🧹 Geçici Hafızayı Temizle", "🧹 Borrar clips temporales", "🧹 Elimina le clip temporanee", "🧹 Supprimer les clips temporaires", "🧹 Temporäre Clips löschen"),
@@ -3064,7 +3067,116 @@ def _app_browser_windows():
     return None
 
 
+WINDOW_PROC = None          # the KLIPS window (its own process, see run_app_window)
+
+
+def _frameless_window_possible():
+    """Windows: our own window without the system title bar (pywebview + WebView2)."""
+    if not IS_WINDOWS:
+        return False
+    try:
+        import importlib.util
+        return importlib.util.find_spec("webview") is not None
+    except Exception:
+        return False
+
+
+def _window_command():
+    if IS_FROZEN:
+        return [sys.executable, "--window"]
+    exe = sys.executable
+    if IS_WINDOWS and exe.lower().endswith("python.exe"):
+        exe = exe[:-10] + "pythonw.exe"
+    return [exe, "-B", os.path.abspath(__file__), "--window"]
+
+
 def open_app_window():
+    """Show the KLIPS window: bring the open one to the front, or open it."""
+    global WINDOW_PROC
+    if _frameless_window_possible():
+        if WINDOW_PROC is not None and WINDOW_PROC.poll() is None:
+            try:
+                os.makedirs(APP_DATA_DIR, exist_ok=True)
+                with open(_app_file("focus-request"), "w", encoding="utf-8") as f:
+                    f.write(str(time.time()))
+                return True
+            except OSError:
+                pass
+        try:
+            WINDOW_PROC = subprocess.Popen(_window_command(), cwd=current_dir, stdin=subprocess.DEVNULL,
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_SUBPROCESS_FLAGS)
+            return True
+        except Exception as e:
+            print(f"⚠️ [KLIPS] Could not start the window: {e}")
+    return open_app_window_in_browser()
+
+
+def run_app_window():
+    """`KLIPSHelper --window`: the window itself, frameless, with the page's own title bar buttons.
+    If WebView2 or pywebview is missing, the page opens as a browser app window instead."""
+    url = f"http://127.0.0.1:{PORT}/app"
+    try:
+        import webview
+        webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True   # inputs inside the bar stay usable
+        state = {"max": False}
+
+        class Api:
+            def minimize(self):
+                win.minimize()
+
+            def toggle_max(self):
+                if state["max"]:
+                    win.restore()
+                else:
+                    win.maximize()
+                state["max"] = not state["max"]
+                return state["max"]
+
+            def close(self):
+                win.destroy()
+
+        win = webview.create_window("KLIPS", url, js_api=Api(), width=1180, height=800, min_size=(900, 600),
+                                    frameless=True, easy_drag=False, background_color="#141318")
+        stamp = _app_file("focus-request")
+
+        def follow_focus_requests():
+            selftest = os.environ.get("KLIPS_WINDOW_SELFTEST")      # CI: the packaged window opens
+            if selftest:
+                time.sleep(3)
+                with open(selftest, "w", encoding="utf-8") as f:
+                    f.write("frameless window ok")
+                win.destroy()
+                return
+            try:
+                seen = os.path.getmtime(stamp)
+            except OSError:
+                seen = 0
+            while True:
+                time.sleep(0.4)
+                try:
+                    t = os.path.getmtime(stamp)
+                except OSError:
+                    continue
+                if t != seen:
+                    seen = t
+                    try:
+                        win.restore()
+                        state["max"] = False
+                        win.on_top = True
+                        win.on_top = False
+                    except Exception:
+                        pass
+
+        os.makedirs(APP_DATA_DIR, exist_ok=True)
+        webview.start(follow_focus_requests, gui="edgechromium", private_mode=False,
+                      storage_path=os.path.join(APP_DATA_DIR, "webview"))
+        os._exit(0)        # window closed: the focus watcher thread must not keep this process alive
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Frameless window failed ({e}), using the browser")
+        open_app_window_in_browser()
+
+
+def open_app_window_in_browser():
     url = f"http://127.0.0.1:{PORT}/app"
     size = "--window-size=1180,800"
     try:
@@ -3219,6 +3331,8 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             })
         if path == "/ui/clips":
             return self.send_json({"clips": history_for_ui()})
+        if path == "/ui/open":                     # a second start (desktop shortcut): show the window
+            return self.send_json({"ok": bool(open_app_window())})
         if path == "/ui/copy":
             return self.send_json(copy_from_history(arg("id")))
         if path == "/ui/remove":
@@ -3231,7 +3345,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             key, on = arg("k"), arg("v") == "1"
             if key == "active":
                 if on != IS_ACTIVE:
-                    toggle_active_state()
+                    toggle_active_state(notify=False)
             elif key == "autostart":
                 set_autostart(on)
                 if TRAY_ICON:
@@ -3687,8 +3801,9 @@ def setup_tray(server):
 
         # Texts are functions so the menu follows a language change (set_ui_lang → update_menu)
         menu = pystray.Menu(
-            pystray.MenuItem(get_status_title, toggle_active_state, default=True),
-            pystray.MenuItem(lambda item: ui("menuOpen"), lambda icon, item: open_app_window()),
+            # A click on the icon (default item) opens the window; pausing is a menu item
+            pystray.MenuItem(lambda item: ui("menuOpen"), lambda icon, item: open_app_window(), default=True),
+            pystray.MenuItem(get_status_title, toggle_active_state),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(lambda item: ui("menuSetup"), on_open_setup),
             pystray.MenuItem(lambda item: ui("menuFolder"), on_open_folder),
@@ -3764,10 +3879,24 @@ def _migrate_autostart_entry():
         pass
 
 
-WINDOW_STAMP_SECONDS = 20
+WINDOW_STAMP_SECONDS = 4      # long enough to stop a restart loop, short enough for a second click
 
 
-def _open_window_not_too_often():
+def _ask_running_helper_to_open():
+    """The KLIPS that has the port shows (or brings forward) its own window; older ones have no
+    /ui/open, then this copy opens one."""
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/ui/open",
+                                     headers={"X-KLIPS-UI": "1", "Sec-Fetch-Site": "same-origin"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            if json.loads(r.read().decode("utf-8")).get("ok"):
+                return True
+    except Exception:
+        pass
+    return open_app_window()
+
+
+def _open_window_not_too_often(opener=None):
     """Open the app window, but never twice within a few seconds: a loop that keeps starting the
     helper (a service manager, a broken shortcut) must not fill the screen with windows."""
     stamp = _app_file("window-opened")
@@ -3782,7 +3911,7 @@ def _open_window_not_too_often():
             f.write(str(time.time()))
     except OSError:
         pass
-    return open_app_window()
+    return (opener or open_app_window)()
 
 
 def started_by_service_manager():
@@ -3804,6 +3933,8 @@ def started_by_service_manager():
 
 
 def main():
+    if "--window" in sys.argv[1:]:
+        return run_app_window()            # the window process, started by the running helper
     setup_log_file()
     # Started from the desktop shortcut or the menu: open the app window. At sign-in (--background,
     # the launchd job, or an old entry right after boot) and after an update the helper starts quietly.
@@ -3815,7 +3946,7 @@ def main():
         while is_port_in_use(PORT) and _running_helper_ok():
             time.sleep(15)
     if not quiet and is_port_in_use(PORT) and _running_helper_ok():
-        _open_window_not_too_often()   # KLIPS already runs: just show its window
+        _open_window_not_too_often(_ask_running_helper_to_open)   # KLIPS already runs: show its window
         return
     if IS_WINDOWS:
         free_port_if_needed(PORT)

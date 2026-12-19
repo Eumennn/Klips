@@ -11,6 +11,7 @@ PAGE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KLIPS</title>
 <link rel="icon" href="/ui/icon.png">
+<meta name="theme-color" content="#141318" id="themeColor">
 <style>
   :root{
     --page:#ffffff; --side:#f6f5f9; --card:#ffffff; --soft:#f4f3f7; --soft2:#e9e8ef;
@@ -61,7 +62,14 @@ PAGE = r"""<!DOCTYPE html>
   /* main */
   .main{display:grid;grid-template-rows:52px 1fr;min-width:0;min-height:0}
   .top{display:flex;align-items:center;gap:10px;padding:0 22px 0 30px}
-  .top .sp{flex:1}
+  .top .sp{flex:1;align-self:stretch}
+  /* own title bar buttons, only in the frameless KLIPS window */
+  .wc{display:none;align-self:flex-start;margin:0 -22px 0 6px}
+  body.framed .wc{display:flex}
+  .wc button{width:46px;height:36px;border:0;background:none;color:var(--mute);display:grid;place-items:center;cursor:pointer;transition:background .15s,color .15s}
+  .wc button:hover{background:var(--soft2);color:var(--text)}
+  .wc button.x:hover{background:#e81123;color:#fff}
+  .wc svg{width:11px;height:11px}
   .search{display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:10px;padding:0 12px;height:34px;width:230px;color:var(--dim);transition:.25s}
   .search:focus-within{background:var(--card);box-shadow:0 0 0 2px var(--acc)}
   .search input{border:0;background:none;outline:none;font:13px inherit;color:var(--text);width:100%}
@@ -172,7 +180,7 @@ PAGE = r"""<!DOCTYPE html>
 <body class="loading">
 <div class="app">
   <aside class="side">
-    <div class="brand">
+    <div class="brand pywebview-drag-region">
       <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.6 20 18M8.6 16.4 20 6"/></svg></div>
       <div><b>KLIPS</b><small data-i="tag"></small></div>
     </div>
@@ -193,9 +201,9 @@ PAGE = r"""<!DOCTYPE html>
   </aside>
 
   <div class="main">
-    <div class="top">
+    <div class="top pywebview-drag-region" id="topBar">
       <label class="search" id="searchBox"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="search" data-ip="search"></label>
-      <span class="sp"></span>
+      <span class="sp pywebview-drag-region"></span>
       <div class="theme" id="themeBtns">
         <button data-t="light" data-it="light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
         <button data-t="dark" data-it="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
@@ -373,12 +381,37 @@ function applyTheme() {
   const pref = localStorage.getItem("klips-theme") || "system";
   const dark = pref === "dark" || (pref === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.getElementById("themeColor").content = dark ? "#141318" : "#ffffff";   // browser window title bar
   document.querySelectorAll("#themeBtns button").forEach(b => b.classList.toggle("on", b.dataset.t === (dark ? "dark" : "light")));
   document.querySelectorAll("#themeSeg button").forEach(b => b.classList.toggle("on", b.dataset.t === pref));
 }
 document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { localStorage.setItem("klips-theme", b.dataset.t); applyTheme(); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 applyTheme();
+
+/* ---------- own title bar (frameless KLIPS window) ---------- */
+function setupFrame() {
+  if (!window.pywebview || !window.pywebview.api || document.body.classList.contains("framed")) return;
+  document.body.classList.add("framed");
+  const api = window.pywebview.api;
+  const icons = {
+    min: '<svg viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.2"/></svg>',
+    max: '<svg viewBox="0 0 12 12" fill="none"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.2"/></svg>',
+    x: '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.2"/></svg>',
+  };
+  const wc = el("div", "wc");
+  [["min", () => api.minimize()], ["max", () => api.toggle_max()], ["x", () => api.close()]].forEach(([k, fn]) => {
+    const b = el("button", k === "x" ? "x" : "");
+    b.appendChild(svg(icons[k]));
+    b.onclick = fn;
+    wc.appendChild(b);
+  });
+  const bar = document.getElementById("topBar");
+  bar.appendChild(wc);
+  bar.addEventListener("dblclick", (e) => { if (e.target.classList.contains("pywebview-drag-region")) api.toggle_max(); });
+}
+window.addEventListener("pywebviewready", setupFrame);
+setupFrame();
 
 /* ---------- text ---------- */
 function applyText() {

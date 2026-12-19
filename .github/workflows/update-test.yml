@@ -39,7 +39,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt certifi pyinstaller
+          pip install -r requirements.txt certifi pyinstaller pywebview
       - name: Unit tests
         run: python -B -m unittest tests.test_update tests.test_video tests.test_app
         env:
@@ -48,6 +48,16 @@ jobs:
         run: python build_installer.py --stage helper
       - name: The packaged helper updates itself
         run: python tools/update_e2e.py build_stage/payload
+      - name: The packaged KLIPS window opens without the system title bar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "window-selftest.txt"
+          $env:KLIPS_WINDOW_SELFTEST = $out
+          $p = Start-Process build_stage/payload/KLIPSHelper.exe -ArgumentList "--window" -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "window process did not finish" }
+          if (-not (Test-Path $out)) { throw "the frameless window did not open (pywebview missing from the build?)" }
+          Get-Content $out
       - name: The start-at-login job does not loop (macOS)
         if: runner.os == 'macOS'
         run: python tools/launchd_e2e.py build_stage/payload

@@ -73,7 +73,9 @@ def build_helper():
         # binary started by launchd (onefile + --windowed is deprecated there and created a
         # stray .app next to it).
         cmd += ["--windowed", "--hidden-import", "PIL._tkinter_finder",
-                "--hidden-import", "pystray", "--hidden-import", "pystray._win32"]
+                "--hidden-import", "pystray", "--hidden-import", "pystray._win32",
+                # the KLIPS window without the system title bar (KLIPSHelper --window)
+                "--collect-all", "webview"]
     cmd += [*icon_flag, os.path.join(ROOT_DIR, "clip_helper.py")]
     run(cmd)
 
