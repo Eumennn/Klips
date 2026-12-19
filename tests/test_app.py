@@ -122,14 +122,17 @@ class AppTest(unittest.TestCase):
             self.assertEqual(len(opened), 2)
 
     def test_one_window_brought_forward_not_opened_twice(self):
-        started = []
+        started, kw_seen = [], []
 
         class Proc:
+            pid = 0
+
             def poll(self):
                 return None                      # still open
 
         def popen(cmd, **kw):
             started.append(cmd)
+            kw_seen.append(kw)
             return Proc()
 
         with mock.patch.object(ch, "_frameless_window_possible", lambda: True), \
@@ -139,6 +142,7 @@ class AppTest(unittest.TestCase):
             ch.open_app_window()                 # second click on the tray icon / shortcut
             self.assertEqual(len(started), 1)
             self.assertIn("--window", started[0])
+            self.assertEqual(kw_seen[0]["env"].get("PYINSTALLER_RESET_ENVIRONMENT"), "1")
             self.assertTrue(os.path.exists(ch._app_file("focus-request")))
 
     def test_second_start_asks_the_running_one(self):

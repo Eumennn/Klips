@@ -1822,9 +1822,11 @@ def _restart_into_new_helper(version, rollback):
             TRAY_ICON.visible = False
         except Exception:
             pass
+    # The window runs from this exe: close it, or the old file stays locked; the new helper reopens it
+    reopen = {"KLIPS_REOPEN_WINDOW": "1"} if close_app_window() else {}
     proc = None
     try:
-        proc = _spawn_helper(KLIPS_UPDATED=version)
+        proc = _spawn_helper(KLIPS_UPDATED=version, **reopen)
         ok = _new_helper_answers(proc)
     except OSError as e:
         print(f"⚠️ [KLIPS] New helper did not start: {e}")
@@ -3109,12 +3111,31 @@ def open_app_window():
             except OSError:
                 pass
         try:
-            WINDOW_PROC = subprocess.Popen(_window_command(), cwd=current_dir, stdin=subprocess.DEVNULL,
+            # _child_env: the window unpacks its own copy, not this process's temporary one
+            # (sharing it made the launcher show "Warning: failed to remove temporary directory")
+            WINDOW_PROC = subprocess.Popen(_window_command(), cwd=current_dir, env=_child_env(), stdin=subprocess.DEVNULL,
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_SUBPROCESS_FLAGS)
             return True
         except Exception as e:
             print(f"⚠️ [KLIPS] Could not start the window: {e}")
     return open_app_window_in_browser()
+
+
+def close_app_window():
+    """Close the KLIPS window if it is open. True if it was."""
+    global WINDOW_PROC
+    proc, WINDOW_PROC = WINDOW_PROC, None
+    if proc is None or proc.poll() is not None:
+        return False
+    try:
+        if IS_WINDOWS:      # the packaged window is a launcher plus the real process: end both
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, **_SUBPROCESS_FLAGS)
+        else:
+            proc.terminate()
+        proc.wait(10)
+    except Exception:
+        pass
+    return True
 
 
 def run_app_window():
@@ -3982,7 +4003,9 @@ def main():
     server_thread.start()
     _migrate_autostart_entry()
     # macOS restarts the helper on its own (KeepAlive), so there only the shortcut opens the window
-    if not quiet and IS_WINDOWS and _uptime_seconds() > 180:
+    if os.environ.pop("KLIPS_REOPEN_WINDOW", ""):            # the window was open before an update
+        threading.Timer(0.5, open_app_window).start()
+    elif not quiet and IS_WINDOWS and _uptime_seconds() > 180:
         threading.Timer(0.5, _open_window_not_too_often).start()
 
     print("=" * 60)
