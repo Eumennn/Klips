@@ -110,6 +110,40 @@ class AppTest(unittest.TestCase):
                 time.sleep(0.01)
         self.assertEqual([e["url"][-1] for e in ch.load_history()], ["4", "3", "2"])
 
+    def test_window_opens_at_most_once_in_a_while(self):
+        opened = []
+        with mock.patch.object(ch, "open_app_window", lambda: opened.append(1) or True):
+            for _ in range(5):                       # a service manager restarting the helper
+                ch._open_window_not_too_often()
+            self.assertEqual(len(opened), 1)
+            old = time.time() - ch.WINDOW_STAMP_SECONDS - 1
+            os.utime(ch._app_file("window-opened"), (old, old))
+            ch._open_window_not_too_often()
+            self.assertEqual(len(opened), 2)
+
+    def test_launchd_job_starts_quietly(self):
+        with mock.patch.object(ch, "IS_MAC", True):
+            with mock.patch.dict(os.environ, {"XPC_SERVICE_NAME": ch.LAUNCH_AGENT_LABEL}):
+                self.assertTrue(ch.started_by_service_manager())
+            with mock.patch.dict(os.environ, {"XPC_SERVICE_NAME": "application.com.klips.KLIPS.1234"}):
+                self.assertFalse(ch.started_by_service_manager())
+
+    def test_launchd_copy_never_opens_a_window(self):
+        """The 2.1.76 bug: launchd's copy found KLIPS running, opened a window, exited, and was
+        started again, over and over."""
+        opened, running = [], [True, True, False]
+        with mock.patch.object(ch, "IS_MAC", True), mock.patch.object(ch, "IS_WINDOWS", False), \
+             mock.patch.object(ch, "free_port_if_needed", lambda p: None), \
+             mock.patch.dict(os.environ, {"XPC_SERVICE_NAME": ch.LAUNCH_AGENT_LABEL}), \
+             mock.patch.object(sys, "argv", ["KLIPSHelper"]), \
+             mock.patch.object(ch, "setup_log_file", lambda: None), \
+             mock.patch.object(ch, "open_app_window", lambda: opened.append(1)), \
+             mock.patch.object(ch, "_running_helper_ok", lambda: running.pop(0) if running else False), \
+             mock.patch.object(ch, "is_port_in_use", lambda p: True), \
+             mock.patch.object(ch.time, "sleep", lambda s: None):
+            ch.main()                                  # waits, then finds the port still taken and leaves
+        self.assertEqual(opened, [])
+
     def test_pause_from_the_app(self):
         with mock.patch.object(ch, "IS_ACTIVE", True), mock.patch.object(ch, "notify_user", lambda *a: None):
             self.get("/ui/set?k=active&v=0", SAME)

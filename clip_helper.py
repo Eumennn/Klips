@@ -3319,7 +3319,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.76",
+                "version": "2.1.77",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 "post_card": bool(FFMPEG_PATH),    # POST /post_card + /clip?card= (video with the post above it)
@@ -3764,13 +3764,46 @@ def _migrate_autostart_entry():
         pass
 
 
+WINDOW_STAMP_SECONDS = 20
+
+
+def _open_window_not_too_often():
+    """Open the app window, but never twice within a few seconds: a loop that keeps starting the
+    helper (a service manager, a broken shortcut) must not fill the screen with windows."""
+    stamp = _app_file("window-opened")
+    try:
+        if time.time() - os.path.getmtime(stamp) < WINDOW_STAMP_SECONDS:
+            return False
+    except OSError:
+        pass
+    try:
+        os.makedirs(APP_DATA_DIR, exist_ok=True)
+        with open(stamp, "w", encoding="utf-8") as f:
+            f.write(str(time.time()))
+    except OSError:
+        pass
+    return open_app_window()
+
+
+def started_by_service_manager():
+    """macOS launchd runs the start-at-login job and starts it again whenever it exits (KeepAlive).
+    Install and old builds wrote that job without --background, so it is told apart by its label."""
+    return IS_MAC and os.environ.get("XPC_SERVICE_NAME") == LAUNCH_AGENT_LABEL
+
+
 def main():
     setup_log_file()
     # Started from the desktop shortcut or the menu: open the app window. At sign-in (--background,
-    # or an old entry right after boot) and after an update the helper starts quietly.
-    quiet = "--background" in sys.argv[1:] or bool(os.environ.get("KLIPS_UPDATED"))
+    # the launchd job, or an old entry right after boot) and after an update the helper starts quietly.
+    from_launchd = started_by_service_manager()
+    quiet = "--background" in sys.argv[1:] or bool(os.environ.get("KLIPS_UPDATED")) or from_launchd
+    if from_launchd:
+        # Another KLIPS (started by an update or by hand) has the port. Exiting would only make
+        # launchd start us again every few seconds: wait, and take over if that one stops.
+        while is_port_in_use(PORT) and _running_helper_ok():
+            time.sleep(15)
     if not quiet and is_port_in_use(PORT) and _running_helper_ok():
-        open_app_window()          # KLIPS already runs: just show its window
+        _open_window_not_too_often()   # KLIPS already runs: just show its window
         return
     if IS_WINDOWS:
         free_port_if_needed(PORT)
@@ -3800,7 +3833,7 @@ def main():
     _migrate_autostart_entry()
     # macOS restarts the helper on its own (KeepAlive), so there only the shortcut opens the window
     if not quiet and IS_WINDOWS and _uptime_seconds() > 180:
-        threading.Timer(0.5, open_app_window).start()
+        threading.Timer(0.5, _open_window_not_too_often).start()
 
     print("=" * 60)
     print("⚡ KLIPS Helper — HD Video & Panoya Kopyalama Servisi")

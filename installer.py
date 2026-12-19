@@ -20,7 +20,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.76"
+APP_VERSION = "2.1.77"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
@@ -457,7 +457,7 @@ def configure_autostart(helper_path, enable=True):
         import winreg
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:  # Run key can be missing on fresh profiles
             if enable:
-                winreg.SetValueEx(key, APP_REG_NAME, 0, winreg.REG_SZ, f'"{helper_path}"')
+                winreg.SetValueEx(key, APP_REG_NAME, 0, winreg.REG_SZ, f'"{helper_path}" --background')
             else:
                 try:
                     winreg.DeleteValue(key, APP_REG_NAME)
@@ -475,7 +475,7 @@ def configure_autostart(helper_path, enable=True):
             config = {
                 "Label": LAUNCH_AGENT_LABEL,
                 "WorkingDirectory": install_dir,
-                "ProgramArguments": [helper_path],
+                "ProgramArguments": [helper_path, "--background"],
                 "RunAtLoad": True,
                 "KeepAlive": True,
                 "StandardOutPath": log_path,
