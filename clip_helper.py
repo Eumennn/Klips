@@ -1810,7 +1810,7 @@ def _restart_into_new_helper(version, rollback):
     """Hand the port to the new helper and leave. If it doesn't answer, put the old files back
     and start the old helper again."""
     RESTARTING.set()                          # main() must not end the process under us
-    if IS_MAC and os.environ.get("XPC_SERVICE_NAME") == LAUNCH_AGENT_LABEL:
+    if started_by_service_manager():
         os._exit(0)                           # launchd (KeepAlive) starts the new binary
     HTTP_SERVER.shutdown()
     HTTP_SERVER.server_close()
@@ -3787,8 +3787,20 @@ def _open_window_not_too_often():
 
 def started_by_service_manager():
     """macOS launchd runs the start-at-login job and starts it again whenever it exits (KeepAlive).
-    Install and old builds wrote that job without --background, so it is told apart by its label."""
-    return IS_MAC and os.environ.get("XPC_SERVICE_NAME") == LAUNCH_AGENT_LABEL
+    Installs up to 2.1.76 wrote that job without --background, so ask launchd which process the job
+    is (recent macOS no longer sets XPC_SERVICE_NAME to the label). The packaged helper runs as a
+    child of its own launcher, so the parent's pid counts too."""
+    if not IS_MAC:
+        return False
+    if os.environ.get("XPC_SERVICE_NAME") == LAUNCH_AGENT_LABEL:
+        return True
+    try:
+        out = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{LAUNCH_AGENT_LABEL}"],
+                             capture_output=True, text=True, timeout=5).stdout
+        m = re.search(r"^\s*pid = (\d+)", out, re.M)
+        return bool(m) and int(m.group(1)) in (os.getpid(), os.getppid())
+    except Exception:
+        return False
 
 
 def main():
