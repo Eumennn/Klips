@@ -467,6 +467,7 @@ UI_TEXT = {
     "offMsg":         ("The service is paused. Click the icon again to turn it on.", "Servis duraklatıldı. Açmak için tekrar tıklayın.", "El servicio está en pausa. Vuelve a hacer clic en el icono para activarlo.", "Il servizio è in pausa. Fai di nuovo clic sull'icona per attivarlo.", "Le service est en pause. Cliquez à nouveau sur l'icône pour l'activer.", "Der Dienst ist pausiert. Klicke erneut auf das Symbol, um ihn einzuschalten."),
     "statusOn":       ("⚡ Status: On (click to turn off)", "⚡ Durum: Aktif (Kapatmak için tıkla)", "⚡ Estado: activado (clic para desactivar)", "⚡ Stato: attivo (clic per disattivare)", "⚡ État : activé (cliquez pour désactiver)", "⚡ Status: An (zum Ausschalten klicken)"),
     "statusOff":      ("⏸️ Status: Off (click to turn on)", "⏸️ Durum: Kapalı (Açmak için tıkla)", "⏸️ Estado: desactivado (clic para activar)", "⏸️ Stato: disattivato (clic per attivare)", "⏸️ État : désactivé (cliquez pour activer)", "⏸️ Status: Aus (zum Einschalten klicken)"),
+    "menuOpen":       ("🪟 Open KLIPS", "🪟 KLIPS'i Aç", "🪟 Abrir KLIPS", "🪟 Apri KLIPS", "🪟 Ouvrir KLIPS", "🪟 KLIPS öffnen"),
     "menuSetup":      ("⚙️ Setup & settings", "⚙️ Kurulum Sihirbazı & Ayarlar", "⚙️ Instalación y ajustes", "⚙️ Installazione e impostazioni", "⚙️ Installation et paramètres", "⚙️ Einrichtung & Einstellungen"),
     "menuFolder":     ("📁 Open the clips folder (temp)", "📁 Klipler Klasörünü Aç (Temp)", "📁 Abrir la carpeta de clips (temporal)", "📁 Apri la cartella delle clip (temporanea)", "📁 Ouvrir le dossier des clips (temporaire)", "📁 Clip-Ordner öffnen (temporär)"),
     "menuAutostart":  ("🚀 Start with the computer", "🚀 Bilgisayarla Birlikte Başlat", "🚀 Iniciar con el ordenador", "🚀 Avvia con il computer", "🚀 Lancer au démarrage", "🚀 Mit dem Computer starten"),
@@ -552,14 +553,15 @@ def set_autostart(enable=True):
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
                 if enable:
+                    # --background: start quietly at sign-in, without opening the app window
                     if IS_FROZEN:
-                        cmd = f'"{sys.executable}"'
+                        cmd = f'"{sys.executable}" --background'
                     else:
                         pythonw = sys.executable
                         if pythonw.endswith("python.exe"):
                             pythonw = pythonw[:-10] + "pythonw.exe"
                         script_path = os.path.abspath(__file__)
-                        cmd = f'"{pythonw}" -u -B "{script_path}"'
+                        cmd = f'"{pythonw}" -u -B "{script_path}" --background'
                     winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, cmd)
                 else:
                     try:
@@ -577,7 +579,7 @@ def set_autostart(enable=True):
             if enable:
                 os.makedirs(LAUNCH_AGENT_DIR, exist_ok=True)
                 log_path = os.path.join(current_dir, "clip_helper.log")
-                prog_args = [sys.executable] if IS_FROZEN else [sys.executable, "-u", "-B", os.path.abspath(__file__)]
+                prog_args = ([sys.executable] if IS_FROZEN else [sys.executable, "-u", "-B", os.path.abspath(__file__)]) + ["--background"]
                 config = {
                     "Label": LAUNCH_AGENT_LABEL,
                     "WorkingDirectory": current_dir,
@@ -2841,6 +2843,271 @@ def privileged_request_ok(headers):
     return True
 
 
+# ---------------------------------------------------------------------------
+# The app window: a page at /app (app_ui.py) and the /ui/* calls it makes. The helper opens the
+# page in a browser "app" window. It lists the clips made here (the list stays on this computer,
+# in app-data next to the helper) and has the helper's own settings.
+# ---------------------------------------------------------------------------
+import app_ui
+
+APP_DATA_DIR = os.path.join(current_dir, "app-data")
+HISTORY_MAX = 200
+_HISTORY_LOCK = threading.Lock()
+SPEEDS = ("0.5", "0.75", "1.25", "1.5", "2")
+SITE_NAMES = (
+    (r"(^|\.)tiktok\.com$", "TikTok"), (r"(^|\.)instagram\.com$", "Instagram"),
+    (r"(^|\.)(x|twitter)\.com$", "X"), (r"(^|\.)(youtube\.com|youtu\.be)$", "YouTube"),
+    (r"(^|\.)(reddit\.com|redd\.it)$", "Reddit"), (r"(^|\.)linkedin\.com$", "LinkedIn"),
+    (r"(^|\.)(facebook\.com|fb\.watch)$", "Facebook"), (r"(^|\.)twitch\.tv$", "Twitch"),
+    (r"(^|\.)kick\.com$", "Kick"), (r"(^|\.)pinterest\.[a-z.]+$", "Pinterest"),
+)
+
+
+def ui_request_ok(headers):
+    """A call from the app page itself. The browser writes Sec-Fetch-Site and Origin; a web page
+    can't claim to be same-origin here, and can't add X-KLIPS-UI without a CORS preflight, which
+    this server never approves for it."""
+    if headers.get("X-KLIPS-UI") != "1" or headers.get("Sec-Fetch-Site") != "same-origin":
+        return False
+    return (headers.get("Origin") or "") in ("", f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
+
+
+def _app_file(*parts):
+    return os.path.join(APP_DATA_DIR, *parts)
+
+
+def _read_json(name, default):
+    try:
+        with open(_app_file(name), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, type(default)) else default
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json(name, data):
+    os.makedirs(APP_DATA_DIR, exist_ok=True)
+    tmp = _app_file(name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    _retry_io(os.replace, tmp, _app_file(name))
+
+
+def history_enabled():
+    return _read_json("settings.json", {}).get("history", True) is not False
+
+
+def set_history_enabled(on):
+    settings = _read_json("settings.json", {})
+    settings["history"] = bool(on)
+    _write_json("settings.json", settings)
+
+
+def load_history():
+    return [e for e in _read_json("history.json", [])
+            if isinstance(e, dict) and re.fullmatch(r"[a-f0-9]{12}", str(e.get("id", "")))]
+
+
+def site_name(url):
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    for pattern, name in SITE_NAMES:
+        if re.search(pattern, host):
+            return name
+    return (host[4:] if host.startswith("www.") else host) or "Web"
+
+
+def clip_label(url):
+    """A short name for the list: the account, subreddit or kind of video, when the link says it."""
+    path = urllib.parse.urlsplit(url).path
+    site = site_name(url)
+    m = re.search(r"/@([\w.\-]{1,40})", path)
+    if m:
+        return "@" + m.group(1)
+    if site == "X":
+        m = re.match(r"/([A-Za-z0-9_]{1,15})/status/", path)
+        return "@" + m.group(1) if m else ""
+    if site == "Instagram":
+        m = re.match(r"/([\w.]{1,30})/(reel|p)/", path)
+        return "@" + m.group(1) if m else ("Reel" if "/reel" in path else "")
+    if site == "Reddit":
+        m = re.search(r"/r/(\w{1,30})", path)
+        return "r/" + m.group(1) if m else ""
+    if site == "YouTube" and "/shorts/" in path:
+        return "Shorts"
+    return ""
+
+
+def _thumb_path(entry_id):
+    return _app_file("thumbs", entry_id + ".jpg")
+
+
+def _remove_thumb(entry_id):
+    try:
+        os.remove(_thumb_path(entry_id))
+    except OSError:
+        pass
+
+
+def record_clip(page_url, saved_path, media_format, speed):
+    """Put a finished clip at the top of the app's list (the same link again moves up)."""
+    try:
+        if not page_url or not re.match(r"https?://", page_url, re.I) or not history_enabled():
+            return
+        page_url = page_url[:2000]
+        fmt = "mp3" if media_format == "mp3" else "mp4"
+        speed = speed if speed in SPEEDS and fmt != "mp3" else ""
+        entry_id = hashlib.sha1(f"{page_url}|{fmt}|{speed}".encode()).hexdigest()[:12]
+        entry = {"id": entry_id, "url": page_url, "site": site_name(page_url), "label": clip_label(page_url),
+                 "file": os.path.basename(saved_path), "size": os.path.getsize(saved_path),
+                 "fmt": fmt, "speed": speed, "t": time.time(), "dur": 0, "thumb": False}
+        with _HISTORY_LOCK:
+            items = load_history()
+            old = next((e for e in items if e["id"] == entry_id), None)
+            if old:
+                entry["dur"], entry["thumb"] = old.get("dur", 0), bool(old.get("thumb"))
+            items = [entry] + [e for e in items if e["id"] != entry_id]
+            for e in items[HISTORY_MAX:]:
+                _remove_thumb(e["id"])
+            _write_json("history.json", items[:HISTORY_MAX])
+        threading.Thread(target=_make_thumb, args=(entry_id, saved_path, fmt), daemon=True).start()
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Clip list: {e}")
+
+
+def _make_thumb(entry_id, path, fmt):
+    """A small picture and the length of the clip, for its card in the app."""
+    if not FFMPEG_PATH:
+        return
+    out = _thumb_path(entry_id)
+    try:
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        cmd = [FFMPEG_PATH, "-hide_banner", "-nostdin", "-y", "-i", path]
+        if fmt != "mp3":
+            cmd += ["-ss", "0.5", "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "5", out]
+        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=30, **_SUBPROCESS_FLAGS)
+        dur = round(_probe_duration(p.stderr or ""), 1)
+        thumb = fmt != "mp3" and os.path.isfile(out)
+        with _HISTORY_LOCK:
+            items = load_history()
+            for e in items:
+                if e["id"] == entry_id:
+                    e["dur"], e["thumb"] = dur, thumb
+            _write_json("history.json", items)
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Clip picture: {e}")
+
+
+def _clip_file(entry):
+    """The clip's file in the temp folder, while it is still there (it is deleted after 10 minutes)."""
+    path = resolve_clip_path(os.path.join(KLIPS_DIR, os.path.basename(str(entry.get("file") or ""))))
+    try:
+        return path if path and os.path.getsize(path) == entry.get("size") else None
+    except OSError:
+        return None
+
+
+def history_for_ui():
+    return [{**e, "exists": bool(_clip_file(e))} for e in load_history()]
+
+
+def remove_history_entry(entry_id):
+    with _HISTORY_LOCK:
+        _write_json("history.json", [e for e in load_history() if e["id"] != entry_id])
+    _remove_thumb(entry_id)
+
+
+def clear_history():
+    with _HISTORY_LOCK:
+        _write_json("history.json", [])
+    shutil.rmtree(_app_file("thumbs"), ignore_errors=True)
+
+
+def copy_from_history(entry_id):
+    """Copy a listed clip again. If its file is gone, the page makes the clip again from the link."""
+    entry = next((e for e in load_history() if e["id"] == entry_id), None)
+    if not entry:
+        return {"ok": False}
+    path = _clip_file(entry)
+    if not path:
+        return {"ok": False, "reclip": True}
+    try:
+        os.utime(path)          # another 10 minutes before the temp cleaner takes it
+    except OSError:
+        pass
+    return {"ok": copy_file_to_clipboard(path)}
+
+
+def helper_version():
+    """The release version, from the manifest of the extension next to the helper."""
+    for d in (os.path.join(current_dir, "extension"), current_dir):
+        v = _manifest_version(d)
+        if v:
+            return v
+    return ""
+
+
+def _app_browser_windows():
+    """A Chromium browser that can open a page as an app window (Edge is always there)."""
+    for exe in ("chrome.exe", "msedge.exe", "brave.exe"):
+        for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(root, r"Software\Microsoft\Windows\CurrentVersion\App Paths" + "\\" + exe) as key:
+                    path = str(winreg.QueryValue(key, None) or "").strip('"')
+                if path and os.path.isfile(path):
+                    return path
+            except OSError:
+                pass
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+        path = os.path.join(base or "", "Microsoft", "Edge", "Application", "msedge.exe")
+        if base and os.path.isfile(path):
+            return path
+    return None
+
+
+def open_app_window():
+    url = f"http://127.0.0.1:{PORT}/app"
+    size = "--window-size=1180,800"
+    try:
+        if IS_WINDOWS:
+            exe = _app_browser_windows() if winreg else None
+            if exe:
+                subprocess.Popen([exe, f"--app={url}", size, "--no-first-run", "--no-default-browser-check"], **_SUBPROCESS_FLAGS)
+            else:
+                os.startfile(url)
+        elif IS_MAC:
+            app = next((a for a in ("Google Chrome", "Microsoft Edge", "Brave Browser")
+                        if os.path.isdir(f"/Applications/{a}.app")), None)
+            subprocess.Popen(["open", "-na", app, "--args", f"--app={url}", size] if app else ["open", url])
+        else:
+            subprocess.Popen(["xdg-open", url])
+        return True
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Could not open the app window: {e}")
+        return False
+
+
+def _running_helper_ok():
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=1.5) as r:
+            return json.loads(r.read().decode("utf-8")).get("service") == "KLIPS Helper"
+    except Exception:
+        return False
+
+
+def _uptime_seconds():
+    if IS_WINDOWS and ctypes:
+        try:
+            ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+            return ctypes.windll.kernel32.GetTickCount64() / 1000
+        except Exception:
+            pass
+    return 1e9
+
+
+APP_CSP = ("default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; "
+           "script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+
+
 class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # Suppress console logging for pythonw / system tray silent mode
@@ -2900,6 +3167,85 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").strip().lower()
         return host in (f"127.0.0.1:{PORT}", f"localhost:{PORT}", "127.0.0.1", "localhost")
 
+    def send_json(self, data, code=200):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_file(self, path, content_type):
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            self.send_response(404)
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=3600")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def serve_ui(self, parsed):
+        """Calls from the app page (/app). No CORS headers: only that page may read the answers."""
+        path = parsed.path
+        # Pictures load with <img>, which can't send X-KLIPS-UI; the browser still says where from.
+        m = re.fullmatch(r"/ui/thumb/([a-f0-9]{12})\.jpg", path)
+        if m or path == "/ui/icon.png":
+            if self.headers.get("Sec-Fetch-Site") not in ("same-origin", "none"):
+                self.send_response(403)
+                self.end_headers()
+                return
+            if m:
+                return self.send_file(_thumb_path(m.group(1)), "image/jpeg")
+            icon = os.path.join(BUNDLE_DIR, "icons", "icon128.png")
+            return self.send_file(icon if os.path.exists(icon) else os.path.join(current_dir, "icons", "icon128.png"), "image/png")
+        if not ui_request_ok(self.headers):
+            return self.send_json({"error": "forbidden"}, 403)
+        query = urllib.parse.parse_qs(parsed.query)
+        arg = lambda k: query.get(k, [""])[0]
+        if path == "/ui/state":
+            return self.send_json({
+                "active": IS_ACTIVE, "autostart": is_autostart_enabled(), "can_autostart": bool(IS_WINDOWS or IS_MAC),
+                "history": history_enabled(), "version": helper_version(), "lang": UI_LANG,
+                "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
+                "extension_connected": EXTENSION_LAST_SEEN is not None, "has_ffmpeg": bool(FFMPEG_PATH),
+            })
+        if path == "/ui/clips":
+            return self.send_json({"clips": history_for_ui()})
+        if path == "/ui/copy":
+            return self.send_json(copy_from_history(arg("id")))
+        if path == "/ui/remove":
+            remove_history_entry(arg("id"))
+            return self.send_json({"ok": True})
+        if path == "/ui/clear":
+            clear_history()
+            return self.send_json({"ok": True})
+        if path == "/ui/set":
+            key, on = arg("k"), arg("v") == "1"
+            if key == "active":
+                if on != IS_ACTIVE:
+                    toggle_active_state()
+            elif key == "autostart":
+                set_autostart(on)
+                if TRAY_ICON:
+                    try:
+                        TRAY_ICON.update_menu()
+                    except Exception:
+                        pass
+            elif key == "history":
+                set_history_enabled(on)
+            else:
+                return self.send_json({"ok": False}, 400)
+            return self.send_json({"ok": True})
+        return self.send_json({"error": "not found"}, 404)
+
     def do_GET(self):
         global ACTIVE_CLIPS
         if not self.path.startswith("/clip"):
@@ -2925,11 +3271,30 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
         # CORS preflight, which this server never approves for it. The extension (host
         # permission, no CORS) and local tools (curl) can send it. Chromium callers also need the
         # per-start token from klips-token.json (see init_helper_token).
-        if parsed.path in PRIVILEGED_PATHS and not privileged_request_ok(self.headers):
+        # The app window (ui_request_ok) may make the same calls as the extension.
+        if parsed.path in PRIVILEGED_PATHS and not (privileged_request_ok(self.headers) or ui_request_ok(self.headers)):
             self.send_response(403)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(b'{"success": false, "error": "forbidden"}')
+            return
+
+        if parsed.path == "/app":
+            body = app_ui.PAGE.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy", APP_CSP)
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if parsed.path.startswith("/ui/"):
+            self.serve_ui(parsed)
             return
 
         if parsed.path == "/health":
@@ -3187,6 +3552,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     PROGRESS[_progress_local.job] = {"pct": 100, "stage": "done", "t": time.time()}
                 filename = os.path.basename(saved_path)
                 clipboard_copied = copy_file_to_clipboard(saved_path)
+                record_clip(url, saved_path, media_format, query.get("speed", [""])[0])
                 print(f"⚡ [KLIPS] {time.strftime('%H:%M:%S')} Ready after {time.time() - began:.1f} s ({os.path.getsize(saved_path) / 1048576:.1f} MB)")
                 resp = {
                     "success": True,
@@ -3322,6 +3688,7 @@ def setup_tray(server):
         # Texts are functions so the menu follows a language change (set_ui_lang → update_menu)
         menu = pystray.Menu(
             pystray.MenuItem(get_status_title, toggle_active_state, default=True),
+            pystray.MenuItem(lambda item: ui("menuOpen"), lambda icon, item: open_app_window()),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(lambda item: ui("menuSetup"), on_open_setup),
             pystray.MenuItem(lambda item: ui("menuFolder"), on_open_folder),
@@ -3384,8 +3751,27 @@ def setup_log_file():
         pass
 
 
+def _migrate_autostart_entry():
+    """Start-at-sign-in entries written before the app window existed have no --background: add it."""
+    if not (IS_WINDOWS and winreg):
+        return
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ) as key:
+            val, _ = winreg.QueryValueEx(key, APP_NAME)
+        if val and "--background" not in val:
+            set_autostart(True)
+    except OSError:
+        pass
+
+
 def main():
     setup_log_file()
+    # Started from the desktop shortcut or the menu: open the app window. At sign-in (--background,
+    # or an old entry right after boot) and after an update the helper starts quietly.
+    quiet = "--background" in sys.argv[1:] or bool(os.environ.get("KLIPS_UPDATED"))
+    if not quiet and is_port_in_use(PORT) and _running_helper_ok():
+        open_app_window()          # KLIPS already runs: just show its window
+        return
     if IS_WINDOWS:
         free_port_if_needed(PORT)
     if is_port_in_use(PORT):
@@ -3411,6 +3797,10 @@ def main():
     # Arka planda HTTP sunucusunu çalıştır (ana servis)
     server_thread = threading.Thread(target=server.serve_forever, daemon=False)
     server_thread.start()
+    _migrate_autostart_entry()
+    # macOS restarts the helper on its own (KeepAlive), so there only the shortcut opens the window
+    if not quiet and IS_WINDOWS and _uptime_seconds() > 180:
+        threading.Timer(0.5, open_app_window).start()
 
     print("=" * 60)
     print("⚡ KLIPS Helper — HD Video & Panoya Kopyalama Servisi")

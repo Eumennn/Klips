@@ -1,0 +1,123 @@
+"""The app window: /app, the /ui/* calls, who may use them, and the clip list."""
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import clip_helper as ch  # noqa: E402
+
+SAME = {"X-KLIPS-UI": "1", "Sec-Fetch-Site": "same-origin"}
+
+
+class AppTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.clips = os.path.join(tmp.name, "clips")
+        os.makedirs(self.clips)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), ch.ClipHTTPHandler)
+        self.port = server.server_address[1]
+        patches = [
+            mock.patch.object(ch, "KLIPS_DIR", self.clips),
+            mock.patch.object(ch, "APP_DATA_DIR", os.path.join(tmp.name, "app-data")),
+            mock.patch.object(ch, "PORT", self.port),
+            mock.patch.object(ch, "FFMPEG_PATH", None),            # no pictures in tests
+            mock.patch.object(ch, "copy_file_to_clipboard", lambda p: True),
+            mock.patch.object(ch, "is_autostart_enabled", lambda: False),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+    def get(self, path, headers=None):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+
+    def clip(self, name="KLIPS_a.mp4", data=b"x" * 100):
+        path = os.path.join(self.clips, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        return path
+
+    def test_page_is_served_with_strict_headers(self):
+        code, headers, body = self.get("/app")
+        self.assertEqual(code, 200)
+        self.assertIn(b"<title>KLIPS</title>", body)
+        self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
+        self.assertIsNone(headers["Access-Control-Allow-Origin"])
+
+    def test_only_the_page_itself_may_call(self):
+        self.assertEqual(self.get("/ui/state", SAME)[0], 200)
+        for headers in ({}, {"X-KLIPS-UI": "1"}, {"X-KLIPS-UI": "1", "Sec-Fetch-Site": "cross-site"},
+                        {**SAME, "Origin": "https://evil.example"}, {"Sec-Fetch-Site": "same-origin"}):
+            self.assertEqual(self.get("/ui/state", headers)[0], 403, headers)
+            self.assertEqual(self.get("/clip?url=x", headers)[0], 403, headers)
+        self.assertEqual(self.get("/ui/thumb/abcdefabcdef.jpg", {"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.get("/app", {"Host": "evil.example"})[0], 403)
+
+    def test_clip_list_records_moves_up_and_copies(self):
+        a, b = self.clip("KLIPS_a.mp4"), self.clip("KLIPS_b.mp4", b"y" * 50)
+        ch.record_clip("https://www.tiktok.com/@cat/video/1", a, "mp4", "")
+        ch.record_clip("https://x.com/news/status/2", b, "mp4", "1.5")
+        ch.record_clip("https://www.tiktok.com/@cat/video/1", a, "mp4", "")    # same link again
+        clips = json.loads(self.get("/ui/clips", SAME)[2])["clips"]
+        self.assertEqual([(c["site"], c["label"], c["speed"]) for c in clips],
+                         [("TikTok", "@cat", ""), ("X", "@news", "1.5")])
+        self.assertTrue(all(c["exists"] for c in clips))
+        self.assertEqual(json.loads(self.get("/ui/copy?id=" + clips[0]["id"], SAME)[2]), {"ok": True})
+        os.remove(a)                                     # the temp cleaner took it: make it again
+        self.assertEqual(json.loads(self.get("/ui/copy?id=" + clips[0]["id"], SAME)[2]), {"ok": False, "reclip": True})
+        self.get("/ui/remove?id=" + clips[1]["id"], SAME)
+        self.assertEqual(len(json.loads(self.get("/ui/clips", SAME)[2])["clips"]), 1)
+        self.get("/ui/clear", SAME)
+        self.assertEqual(json.loads(self.get("/ui/clips", SAME)[2])["clips"], [])
+
+    def test_list_can_be_switched_off_and_skips_other_inputs(self):
+        a = self.clip()
+        ch.record_clip("blob:https://x.com/123", a, "mp4", "")
+        ch.record_clip(None, a, "mp4", "")
+        self.assertEqual(ch.load_history(), [])
+        self.get("/ui/set?k=history&v=0", SAME)
+        ch.record_clip("https://www.reddit.com/r/aww/comments/1", a, "mp4", "")
+        self.assertEqual(ch.load_history(), [])
+        self.assertFalse(json.loads(self.get("/ui/state", SAME)[2])["history"])
+        self.get("/ui/set?k=history&v=1", SAME)
+        ch.record_clip("https://www.reddit.com/r/aww/comments/1", a, "mp3", "2")
+        entry = ch.load_history()[0]
+        self.assertEqual((entry["label"], entry["fmt"], entry["speed"]), ("r/aww", "mp3", ""))
+
+    def test_list_keeps_the_newest(self):
+        a = self.clip()
+        with mock.patch.object(ch, "HISTORY_MAX", 3):
+            for i in range(5):
+                ch.record_clip(f"https://www.youtube.com/shorts/{i}", a, "mp4", "")
+                time.sleep(0.01)
+        self.assertEqual([e["url"][-1] for e in ch.load_history()], ["4", "3", "2"])
+
+    def test_pause_from_the_app(self):
+        with mock.patch.object(ch, "IS_ACTIVE", True), mock.patch.object(ch, "notify_user", lambda *a: None):
+            self.get("/ui/set?k=active&v=0", SAME)
+            self.assertFalse(ch.IS_ACTIVE)
+            self.get("/ui/set?k=active&v=1", SAME)
+            self.assertTrue(ch.IS_ACTIVE)
+        self.assertEqual(self.get("/ui/set?k=nope&v=1", SAME)[0], 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

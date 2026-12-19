@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - clip_helper.py
+      - app_ui.py
       - build_installer.py
       - requirements.txt
       - tools/update_e2e.py
@@ -39,7 +40,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt certifi pyinstaller
       - name: Unit tests
-        run: python -B -m unittest tests.test_update tests.test_video
+        run: python -B -m unittest tests.test_update tests.test_video tests.test_app
         env:
           PYTHONIOENCODING: utf-8
       - name: Build KLIPSHelper

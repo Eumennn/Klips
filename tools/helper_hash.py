@@ -15,7 +15,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-INPUTS = ["clip_helper.py", "requirements.txt", "build_installer.py", "icons/icon.ico", "icons/icon128.png"]
+INPUTS = ["clip_helper.py", "app_ui.py", "requirements.txt", "build_installer.py", "icons/icon.ico", "icons/icon128.png"]
 
 
 def fingerprint():

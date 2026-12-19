@@ -103,7 +103,7 @@ def set_autostart_reg(enable=True):
                 if pythonw.endswith("python.exe"):
                     pythonw = pythonw[:-10] + "pythonw.exe"
                 script_path = os.path.join(CURRENT_DIR, "clip_helper.py")
-                cmd = f'"{pythonw}" -u -B "{script_path}"'
+                cmd = f'"{pythonw}" -u -B "{script_path}" --background'
                 winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, cmd)
             else:
                 try:
