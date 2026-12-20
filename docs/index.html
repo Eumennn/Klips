@@ -239,6 +239,14 @@
   .mini .num { font: 600 12px var(--mono); color: var(--ink-3); margin-bottom: 6px; }
   .mini h3 { font: 650 16px var(--display); letter-spacing: -0.015em; }
   .mini p { font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+  /* desktop app window (real screenshots) */
+  .appwin { max-width: 1040px; margin: 34px auto 0; }
+  .appwin .win-bar { justify-content: space-between; }
+  .appwin .seg { position: relative; z-index: 1; width: 150px; }
+  .appwin-shot { position: relative; aspect-ratio: 1600 / 1030; background: #141318; }
+  .appwin-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .35s ease; }
+  .appwin-shot img.off { opacity: 0; }
+  @media (max-width: 640px) { .appwin .win-title { display: none; } .appwin { margin-top: 24px; } }
 
   /* ---------- Mock pieces ---------- */
   .app { display: grid; grid-template-columns: minmax(0, 1fr) 250px; min-height: 420px; background: #121214; }
@@ -1143,6 +1151,36 @@
   </div>
 </section>
 
+<!-- ===================== 3b · DESKTOP APP WINDOW ===================== -->
+<section class="section" id="desktop-app" aria-labelledby="s3b">
+  <div class="wrap">
+    <div class="section-head rv">
+      <span class="eyebrow">Desktop app</span>
+      <h2 class="h2" id="s3b">Every clip you copied,<br><em>one click away.</em></h2>
+      <p class="lede">The free desktop app has its own window on Windows and Mac. Copy a clip again, paste a link to copy its video, and switch KLIPS on or off.</p>
+    </div>
+    <div class="win appwin rv">
+      <div class="win-bar">
+        <span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="win-title">KLIPS</span>
+        <div class="seg" role="group" aria-label="Window theme">
+          <button type="button" data-appwin="light" aria-pressed="false">Light</button>
+          <button type="button" data-appwin="dark" aria-pressed="true">Dark</button>
+        </div>
+      </div>
+      <div class="appwin-shot">
+        <img src="media/app-window-light.webp" width="1600" height="1030" loading="lazy" decoding="async" data-appwin-img="light" class="off" alt="The KLIPS window in light mode" aria-hidden="true">
+        <img src="media/app-window-dark.webp" width="1600" height="1030" loading="lazy" decoding="async" data-appwin-img="dark" alt="The KLIPS window in dark mode: a list of copied clips with a copy button on each, and a box to paste a video link">
+      </div>
+    </div>
+    <div class="trio">
+      <div class="mini rv"><span class="num">CLIPS</span><h3>Copy it again</h3><p>Every video you copied stays in the list. One click puts it back on the clipboard.</p></div>
+      <div class="mini rv"><span class="num">LINKS</span><h3>Paste a link</h3><p>Got a link instead of a video? Paste it in the window and the video itself gets copied.</p></div>
+      <div class="mini rv"><span class="num">PRIVATE</span><h3>Stays on your computer</h3><p>The list lives only on your computer. Turn it off or clear it in Settings.</p></div>
+    </div>
+  </div>
+</section>
+
 <!-- ===================== 4 · PLATFORMS ===================== -->
 <section class="section" id="features" aria-labelledby="s4">
   <div class="wrap">
@@ -1584,6 +1622,21 @@
 </div>
 
 <script>
+(function () {
+  "use strict";
+  // Desktop app section: light / dark screenshot
+  document.querySelectorAll("[data-appwin]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var t = b.getAttribute("data-appwin");
+      document.querySelectorAll("[data-appwin]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      document.querySelectorAll("[data-appwin-img]").forEach(function (img) {
+        var on = img.getAttribute("data-appwin-img") === t;
+        img.classList.toggle("off", !on);
+        if (on) img.removeAttribute("aria-hidden"); else img.setAttribute("aria-hidden", "true");
+      });
+    });
+  });
+})();
 (function () {
   "use strict";
   var REPO = "Eumennn/Klips";
