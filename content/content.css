@@ -389,6 +389,22 @@
   box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.85), 0 0 32px rgba(255, 107, 107, 0.18) !important;
 }
 
+.clip-island-action {
+  flex: 0 0 auto !important;
+  height: 30px !important;
+  padding: 0 15px !important;
+  background: linear-gradient(135deg, #a855f7, #ec4899) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 999px !important;
+  cursor: pointer !important;
+  font: 600 12.5px -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif !important;
+  white-space: nowrap !important;
+  transition: filter 0.15s ease, transform 0.1s ease !important;
+}
+.clip-island-action:hover { filter: brightness(1.1) !important; }
+.clip-island-action:active { transform: scale(0.96) !important; }
+
 .clip-island-divider {
   width: 1px !important;
   height: 18px !important;

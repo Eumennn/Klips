@@ -3634,7 +3634,7 @@
     if (IS_STORE && /(^|\.)tiktok\.com$/.test(location.hostname) && (!domSrc || domSrc.startsWith("blob:")) &&
         !/\/(messages|story|stories)\b/.test(location.pathname)) {
       stat("lite-unsupported", "web");
-      showDynamicIslandMessage(T("liteNeedsAppTikTok"));
+      showNeedsAppMessage("liteNeedsAppTikTok");
       return;
     }
     const dupKey = "lite|" + link;
@@ -3657,7 +3657,7 @@
     } else if (res && res.error === "reload") {
       showDynamicIslandMessage(T("extUpdated"));
     } else {
-      showDynamicIslandMessage(T(res && res.error === "too-big" ? "liteTooBig" : "liteNeedsApp"));
+      showNeedsAppMessage(res && res.error === "too-big" ? "liteTooBig" : "liteNeedsApp");
     }
   }
 
@@ -3672,7 +3672,7 @@
       // ranges and live streams need the app.
       const plain = String(mediaFormat).toLowerCase() !== "mp3" && !liveSeconds && (startTime === undefined || startTime === null);
       if (plain) return liteCapture(targetWrapper, videoEl, exactUrl);
-      showDynamicIslandMessage(T("liteNeedsApp"));
+      showNeedsAppMessage("liteNeedsApp");
       return;
     }
     if (!isCompanionActive) {
@@ -4209,7 +4209,14 @@
     }
   }
 
-  function showDynamicIslandMessage(message, { info = false, icon = null } = {}) {
+  /** The app-needed messages: with an Install button that opens the download part of the site. */
+  function showNeedsAppMessage(key) {
+    showDynamicIslandMessage(T(key), {
+      action: { label: T("installApp"), url: `https://klips.click/?ref=${IS_STORE ? "cws" : "ext"}-island#pricing` },
+    });
+  }
+
+  function showDynamicIslandMessage(message, { info = false, icon = null, action = null } = {}) {
     const existing = document.querySelector(".clip-portal-capsule");
     if (existing) existing.remove();
 
@@ -4226,13 +4233,24 @@
     `;
     // textContent: error strings can come from the helper/network and must never be parsed as HTML
     capsule.querySelector(".clip-island-msg").textContent = String(message);
+    if (action) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "clip-island-action";
+      btn.textContent = action.label;
+      btn.addEventListener("click", () => {
+        window.open(action.url, "_blank", "noopener");
+        capsule.remove();
+      });
+      capsule.insertBefore(btn, capsule.querySelector(".clip-island-divider"));
+    }
 
     capsule.querySelector(".clip-portal-close-btn").addEventListener("click", () => capsule.remove());
     document.body.appendChild(capsule);
 
     setTimeout(() => {
       dismissCapsule(capsule, null);
-    }, 4500);
+    }, action ? 9000 : 4500);    // time to read it and press the button
   }
 
   /* ==========================================================================
@@ -5112,7 +5130,7 @@
     if (wrapper.getAttribute("data-loading") === "true") return;
     let health = null;
     try { health = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" }); } catch (_) {}
-    if (!health) { showDynamicIslandMessage(T("liteNeedsApp")); return; }
+    if (!health) { showNeedsAppMessage("liteNeedsApp"); return; }
     if (!health.busy && !health.speed) { showDynamicIslandMessage(T("speedUpdateApp")); return; }
     wrapper.__klipsSpeed = { s, at: Date.now() };
     wrapper.click();
