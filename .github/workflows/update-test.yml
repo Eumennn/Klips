@@ -73,6 +73,8 @@ jobs:
           kill $pid $helper 2>/dev/null || true
           test -f "$out" || { echo "the window did not open (pywebview/pyobjc missing from the build?)"; exit 1; }
           cat "$out"
+          grep -q "framed" "$out" || { echo "the page did not draw its own title bar buttons"; exit 1; }
+          grep -q "mac" "$out" || { echo "the page did not use the Mac buttons"; exit 1; }
       - name: Screenshot of the macOS window
         if: runner.os == 'macOS' && always()
         uses: actions/upload-artifact@v4

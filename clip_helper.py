@@ -3177,12 +3177,23 @@ def _ensure_mac_launcher():
 
 
 def _mac_app_icon():
-    """The window process is a plain binary, not an .app: give its Dock icon the KLIPS logo."""
+    """The window process is a plain binary, not an .app: name it KLIPS in the menu bar and give
+    its Dock icon the KLIPS logo. Called before and again after pywebview set up the app."""
+    try:
+        from Foundation import NSBundle
+        info = NSBundle.mainBundle().infoDictionary()
+        if info is not None:
+            info["CFBundleName"] = "KLIPS"
+    except Exception:
+        pass
     try:
         from AppKit import NSApplication, NSImage
+        from PyObjCTools import AppHelper
         icon = os.path.join(BUNDLE_DIR, "icons", "icon128.png")
         if os.path.exists(icon):
-            NSApplication.sharedApplication().setApplicationIconImage_(NSImage.alloc().initWithContentsOfFile_(icon))
+            image = NSImage.alloc().initWithContentsOfFile_(icon)
+            NSApplication.sharedApplication().setApplicationIconImage_(image)
+            AppHelper.callAfter(lambda: NSApplication.sharedApplication().setApplicationIconImage_(image))
     except Exception:
         pass
 
@@ -3227,11 +3238,19 @@ def run_app_window():
         def follow_focus_requests():
             selftest = os.environ.get("KLIPS_WINDOW_SELFTEST")      # CI: the packaged window opens
             if selftest:
+                if IS_MAC:
+                    _mac_app_icon()
                 time.sleep(float(os.environ.get("KLIPS_WINDOW_SELFTEST_WAIT") or 3))
+                try:
+                    page = win.evaluate_js("document.body.className")
+                except Exception as e:
+                    page = f"? ({e})"
                 with open(selftest, "w", encoding="utf-8") as f:
-                    f.write("frameless window ok")
+                    f.write(f"frameless window ok; page: {page}")
                 win.destroy()
                 return
+            if IS_MAC:
+                _mac_app_icon()
             try:
                 seen = os.path.getmtime(stamp)
             except OSError:

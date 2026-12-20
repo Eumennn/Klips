@@ -399,7 +399,8 @@ applyTheme();
 
 /* ---------- own title bar (frameless KLIPS window) ---------- */
 function setupFrame() {
-  if (!window.pywebview || !window.pywebview.api || document.body.classList.contains("framed")) return;
+  if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.close !== "function"
+      || document.body.classList.contains("framed")) return;
   document.body.classList.add("framed");
   const api = window.pywebview.api;
   const icons = {
@@ -436,6 +437,11 @@ function setupFrame() {
 }
 window.addEventListener("pywebviewready", setupFrame);
 setupFrame();
+// macOS (WebKit) can announce pywebview before this script listens, or before its api is filled in
+(function retryFrame(n) {
+  if (document.body.classList.contains("framed") || n <= 0) return;
+  setTimeout(() => { setupFrame(); retryFrame(n - 1); }, 250);
+})(40);
 
 /* ---------- text ---------- */
 function applyText() {
