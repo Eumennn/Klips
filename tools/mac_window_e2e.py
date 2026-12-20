@@ -124,7 +124,7 @@ def main(payload, shots):
 
         # 2. drag it by the empty part of the top bar
         x, y = win["X"] + win["Width"] - 260, win["Y"] + 22
-        drag(x, y, -120, 80)
+        drag(x, y, 60, 80)          # right and down: the Mac buttons on the left stay on screen
         moved = wait_for("window moved", lambda: (w := one_window()) and (w["X"], w["Y"]) != (win["X"], win["Y"]) and w, 10)
         shot("dragged")
         print("after drag:", moved)
