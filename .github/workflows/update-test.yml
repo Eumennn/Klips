@@ -58,6 +58,28 @@ jobs:
           if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "window process did not finish" }
           if (-not (Test-Path $out)) { throw "the frameless window did not open (pywebview missing from the build?)" }
           Get-Content $out
+      - name: The packaged KLIPS window opens (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          out="$RUNNER_TEMP/window-selftest.txt"
+          app="$RUNNER_TEMP/klips-window"; mkdir -p "$app"
+          cp build_stage/payload/KLIPSHelper "$app/"; cp -R build_stage/payload/extension "$app/"
+          "$app/KLIPSHelper" --background & helper=$!
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:48123/health >/dev/null && break; sleep 1; done
+          KLIPS_WINDOW_SELFTEST="$out" KLIPS_WINDOW_SELFTEST_WAIT=15 "$app/KLIPSHelper" --window &
+          pid=$!
+          sleep 10; screencapture -x "$RUNNER_TEMP/klips-window-mac.png" || true
+          for i in $(seq 1 90); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+          kill $pid $helper 2>/dev/null || true
+          test -f "$out" || { echo "the window did not open (pywebview/pyobjc missing from the build?)"; exit 1; }
+          cat "$out"
+      - name: Screenshot of the macOS window
+        if: runner.os == 'macOS' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: klips-window-mac
+          path: ${{ runner.temp }}/klips-window-mac.png
+          if-no-files-found: ignore
       - name: The start-at-login job does not loop (macOS)
         if: runner.os == 'macOS'
         run: python tools/launchd_e2e.py build_stage/payload

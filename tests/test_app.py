@@ -164,6 +164,21 @@ class AppTest(unittest.TestCase):
                 default[0](icon)
             self.assertEqual(opened, [1])
 
+    def test_mac_launcher_app(self):
+        import plistlib
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        app = os.path.join(tmp, "KLIPS.app")
+        helper = os.path.join(tmp, 'My "Apps" $x', "KLIPSHelper")
+        self.assertTrue(ch.make_mac_launcher(app, helper))
+        with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
+            info = plistlib.load(f)
+        self.assertEqual((info["CFBundleExecutable"], info["LSUIElement"]), ("KLIPS", True))
+        with open(os.path.join(app, "Contents", "MacOS", "KLIPS"), encoding="utf-8") as f:
+            script = f.read()
+        self.assertTrue(script.startswith("#!/bin/sh\nexec "))
+        self.assertIn('\\"Apps\\" \\$x', script)          # quotes and $ in the path stay literal
+
     def test_window_switch_does_not_notify(self):
         notes = []
         with mock.patch.object(ch, "IS_ACTIVE", True), mock.patch.object(ch, "TRAY_ICON", mock.Mock()), \

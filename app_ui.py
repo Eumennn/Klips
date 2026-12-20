@@ -70,6 +70,14 @@ PAGE = r"""<!DOCTYPE html>
   .wc button:hover{background:var(--soft2);color:var(--text)}
   .wc button.x:hover{background:#e81123;color:#fff}
   .wc svg{width:11px;height:11px}
+  /* macOS: the usual three lights, top left */
+  body.mac .wc{display:none}
+  .tl{display:none;gap:8px;padding:0 8px 14px}
+  body.framed.mac .tl{display:flex}
+  .tl button{width:12px;height:12px;border-radius:50%;border:0;padding:0;cursor:pointer;display:grid;place-items:center;color:#0000}
+  .tl:hover button{color:#0008}
+  .tl svg{width:8px;height:8px}
+  .tl .c{background:#ff5f57}.tl .m{background:#febc2e}.tl .z{background:#28c840}
   .search{display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:10px;padding:0 12px;height:34px;width:230px;color:var(--dim);transition:.25s}
   .search:focus-within{background:var(--card);box-shadow:0 0 0 2px var(--acc)}
   .search input{border:0;background:none;outline:none;font:13px inherit;color:var(--text);width:100%}
@@ -408,6 +416,22 @@ function setupFrame() {
   });
   const bar = document.getElementById("topBar");
   bar.appendChild(wc);
+  if (/Mac/.test(navigator.platform || navigator.userAgent)) {
+    document.body.classList.add("mac");
+    const tl = el("div", "tl pywebview-drag-region");
+    const glyph = {
+      c: '<svg viewBox="0 0 8 8"><path d="M1.5 1.5l5 5M6.5 1.5l-5 5" stroke="currentColor" stroke-width="1.2"/></svg>',
+      m: '<svg viewBox="0 0 8 8"><path d="M1 4h6" stroke="currentColor" stroke-width="1.2"/></svg>',
+      z: '<svg viewBox="0 0 8 8"><path d="M2 2h4v4z M6 6H2V2z" fill="currentColor"/></svg>',
+    };
+    [["c", () => api.close()], ["m", () => api.minimize()], ["z", () => api.toggle_max()]].forEach(([k, fn]) => {
+      const b = el("button", k);
+      b.appendChild(svg(glyph[k]));
+      b.onclick = fn;
+      tl.appendChild(b);
+    });
+    document.querySelector(".side").prepend(tl);
+  }
   bar.addEventListener("dblclick", (e) => { if (e.target.classList.contains("pywebview-drag-region")) api.toggle_max(); });
 }
 window.addEventListener("pywebviewready", setupFrame);

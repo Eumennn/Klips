@@ -3079,8 +3079,9 @@ WINDOW_PROC = None          # the KLIPS window (its own process, see run_app_win
 
 
 def _frameless_window_possible():
-    """Windows: our own window without the system title bar (pywebview + WebView2)."""
-    if not IS_WINDOWS:
+    """Our own window without the system title bar: pywebview with WebView2 (Windows) or
+    WebKit (macOS). Elsewhere, or without pywebview, the page opens as a browser app window."""
+    if not (IS_WINDOWS or IS_MAC):
         return False
     try:
         import importlib.util
@@ -3138,6 +3139,63 @@ def close_app_window():
     return True
 
 
+def make_mac_launcher(app_path, helper_path):
+    """A small KLIPS.app that starts the helper, which shows the window (a running KLIPS opens
+    its own). Double-clicking the bare binary opened Terminal. No Dock icon of its own."""
+    try:
+        contents = os.path.join(app_path, "Contents")
+        macos = os.path.join(contents, "MacOS")
+        resources = os.path.join(contents, "Resources")
+        os.makedirs(macos, exist_ok=True)
+        os.makedirs(resources, exist_ok=True)
+        with open(os.path.join(contents, "Info.plist"), "wb") as f:
+            plistlib.dump({"CFBundleName": "KLIPS", "CFBundleDisplayName": "KLIPS",
+                           "CFBundleIdentifier": "com.klips.open", "CFBundleExecutable": "KLIPS",
+                           "CFBundlePackageType": "APPL", "CFBundleIconFile": "KLIPS",
+                           "CFBundleShortVersionString": "1.0", "LSUIElement": True}, f)
+        script = os.path.join(macos, "KLIPS")
+        quoted = helper_path.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\nexec "{quoted}"\n')
+        os.chmod(script, 0o755)
+        icon = os.path.join(BUNDLE_DIR, "icons", "icon128.png")
+        icns = os.path.join(resources, "KLIPS.icns")
+        if os.path.exists(icon) and not os.path.exists(icns) and shutil.which("sips"):
+            subprocess.run(["sips", "-s", "format", "icns", icon, "--out", icns], capture_output=True, timeout=20)
+        return True
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Could not make KLIPS.app: {e}")
+        return False
+
+
+def _ensure_mac_launcher():
+    """KLIPS.app in the install folder (~/Applications/KLIPS, found by Spotlight and Launchpad)."""
+    if IS_MAC and IS_FROZEN:
+        app = os.path.join(current_dir, "KLIPS.app")
+        if not os.path.exists(os.path.join(app, "Contents", "MacOS", "KLIPS")):
+            make_mac_launcher(app, sys.executable)
+
+
+def _mac_app_icon():
+    """The window process is a plain binary, not an .app: give its Dock icon the KLIPS logo."""
+    try:
+        from AppKit import NSApplication, NSImage
+        icon = os.path.join(BUNDLE_DIR, "icons", "icon128.png")
+        if os.path.exists(icon):
+            NSApplication.sharedApplication().setApplicationIconImage_(NSImage.alloc().initWithContentsOfFile_(icon))
+    except Exception:
+        pass
+
+
+def _mac_bring_to_front():
+    try:
+        from AppKit import NSApplication
+        from PyObjCTools import AppHelper
+        AppHelper.callAfter(lambda: NSApplication.sharedApplication().activateIgnoringOtherApps_(True))
+    except Exception:
+        pass
+
+
 def run_app_window():
     """`KLIPSHelper --window`: the window itself, frameless, with the page's own title bar buttons.
     If WebView2 or pywebview is missing, the page opens as a browser app window instead."""
@@ -3169,7 +3227,7 @@ def run_app_window():
         def follow_focus_requests():
             selftest = os.environ.get("KLIPS_WINDOW_SELFTEST")      # CI: the packaged window opens
             if selftest:
-                time.sleep(3)
+                time.sleep(float(os.environ.get("KLIPS_WINDOW_SELFTEST_WAIT") or 3))
                 with open(selftest, "w", encoding="utf-8") as f:
                     f.write("frameless window ok")
                 win.destroy()
@@ -3191,11 +3249,15 @@ def run_app_window():
                         state["max"] = False
                         win.on_top = True
                         win.on_top = False
+                        if IS_MAC:
+                            _mac_bring_to_front()
                     except Exception:
                         pass
 
         os.makedirs(APP_DATA_DIR, exist_ok=True)
-        webview.start(follow_focus_requests, gui="edgechromium", private_mode=False,
+        if IS_MAC:
+            _mac_app_icon()
+        webview.start(follow_focus_requests, gui="cocoa" if IS_MAC else "edgechromium", private_mode=False,
                       storage_path=os.path.join(APP_DATA_DIR, "webview"))
         os._exit(0)        # window closed: the focus watcher thread must not keep this process alive
     except Exception as e:
@@ -4002,6 +4064,7 @@ def main():
     server_thread = threading.Thread(target=server.serve_forever, daemon=False)
     server_thread.start()
     _migrate_autostart_entry()
+    threading.Thread(target=_ensure_mac_launcher, daemon=True).start()
     # macOS restarts the helper on its own (KeepAlive), so there only the shortcut opens the window
     if os.environ.pop("KLIPS_REOPEN_WINDOW", ""):            # the window was open before an update
         threading.Timer(0.5, open_app_window).start()

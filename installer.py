@@ -527,19 +527,47 @@ def configure_desktop_shortcut(install_dir, helper_path, enable=True):
         ps_cmd += "$Shortcut.Save()"
         subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, **_SUBPROCESS_FLAGS)
     elif IS_MAC:
+        # Up to 2.1.79 a link to the binary itself (double-click opened Terminal): now a KLIPS.app
         link_path = os.path.join(desktop_dir(), "KLIPS")
-        if not enable:
-            if os.path.islink(link_path):
-                try:
-                    os.remove(link_path)
-                except Exception:
-                    pass
-            return
-        if os.path.exists(helper_path) and not os.path.lexists(link_path):
+        app_path = os.path.join(desktop_dir(), "KLIPS.app")
+        if os.path.islink(link_path):
             try:
-                os.symlink(helper_path, link_path)
+                os.remove(link_path)
             except Exception:
                 pass
+        if not enable:
+            if os.path.isfile(os.path.join(app_path, "Contents", "Info.plist")):
+                shutil.rmtree(app_path, ignore_errors=True)
+            return
+        if os.path.exists(helper_path):
+            make_mac_launcher(app_path, helper_path)
+            make_mac_launcher(os.path.join(install_dir, "KLIPS.app"), helper_path)
+
+
+def make_mac_launcher(app_path, helper_path):
+    """Same as clip_helper.make_mac_launcher: a KLIPS.app that starts the helper (no Dock icon)."""
+    try:
+        contents = os.path.join(app_path, "Contents")
+        macos = os.path.join(contents, "MacOS")
+        resources = os.path.join(contents, "Resources")
+        os.makedirs(macos, exist_ok=True)
+        os.makedirs(resources, exist_ok=True)
+        with open(os.path.join(contents, "Info.plist"), "wb") as f:
+            plistlib.dump({"CFBundleName": "KLIPS", "CFBundleDisplayName": "KLIPS",
+                           "CFBundleIdentifier": "com.klips.open", "CFBundleExecutable": "KLIPS",
+                           "CFBundlePackageType": "APPL", "CFBundleIconFile": "KLIPS",
+                           "CFBundleShortVersionString": "1.0", "LSUIElement": True}, f)
+        script = os.path.join(macos, "KLIPS")
+        quoted = helper_path.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\nexec "{quoted}"\n')
+        os.chmod(script, 0o755)
+        icon = os.path.join(os.path.dirname(helper_path), "extension", "icons", "icon128.png")
+        icns = os.path.join(resources, "KLIPS.icns")
+        if os.path.exists(icon) and not os.path.exists(icns) and shutil.which("sips"):
+            subprocess.run(["sips", "-s", "format", "icns", icon, "--out", icns], capture_output=True, timeout=20)
+    except Exception as e:
+        print(f"KLIPS.app: {e}")
 
 
 def register_uninstaller_windows(install_dir, uninstaller_exe):

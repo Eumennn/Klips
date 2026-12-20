@@ -76,6 +76,8 @@ def build_helper():
                 "--hidden-import", "pystray", "--hidden-import", "pystray._win32",
                 # the KLIPS window without the system title bar (KLIPSHelper --window)
                 "--collect-all", "webview"]
+    if IS_MAC:
+        cmd += ["--collect-all", "webview"]        # the KLIPS window (KLIPSHelper --window, WebKit)
     cmd += [*icon_flag, os.path.join(ROOT_DIR, "clip_helper.py")]
     run(cmd)
 

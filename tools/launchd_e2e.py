@@ -86,6 +86,10 @@ def main(payload):
         assert runs == 1 and pid, f"the launchd job was started {runs} times (loop)"
         assert not os.path.exists(stamp), "the launchd job opened the app window"
         assert first.poll() is None and health(), "the first KLIPS stopped"
+        launcher = os.path.join(app, "KLIPS.app")
+        assert os.access(os.path.join(launcher, "Contents", "MacOS", "KLIPS"), os.X_OK), "no KLIPS.app made"
+        subprocess.run(["plutil", "-lint", os.path.join(launcher, "Contents", "Info.plist")], check=True)
+        print("KLIPS.app:", sorted(os.listdir(os.path.join(launcher, "Contents", "Resources"))))
 
         # The first one goes away: the waiting job takes the port
         first.send_signal(signal.SIGTERM)
