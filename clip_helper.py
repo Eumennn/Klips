@@ -3048,6 +3048,57 @@ def copy_from_history(entry_id):
     return {"ok": copy_file_to_clipboard(path)}
 
 
+def _downloads_dir():
+    """The user's Downloads folder (Windows asks the shell, as it may have been moved)."""
+    if IS_WINDOWS:
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class _GUID(ctypes.Structure):
+                _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", ctypes.c_ubyte * 8)]
+            # FOLDERID_Downloads {374DE290-123F-4565-9164-39C4925E467B}
+            fid = _GUID(0x374DE290, 0x123F, 0x4565, (ctypes.c_ubyte * 8)(0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B))
+            out = ctypes.c_wchar_p()
+            if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(fid), 0, None, ctypes.byref(out)) == 0:
+                path = out.value
+                ctypes.windll.ole32.CoTaskMemFree(out)
+                if path and os.path.isdir(path):
+                    return path
+        except Exception:
+            pass
+    path = os.path.join(os.path.expanduser("~"), "Downloads")
+    return path if os.path.isdir(path) else os.path.expanduser("~")
+
+
+def save_from_history(entry_id, folder=None, reveal=True):
+    """Keep a listed clip: a copy goes to Downloads (the temp file is deleted after 10 minutes)
+    and the folder opens with it selected. If the file is gone, the page makes it again first."""
+    entry = next((e for e in load_history() if e["id"] == entry_id), None)
+    if not entry:
+        return {"ok": False}
+    path = _clip_file(entry)
+    if not path:
+        return {"ok": False, "reclip": True}
+    folder = folder or _downloads_dir()
+    label = re.sub(r"[^\w\-@. ]+", "", str(entry.get("label") or entry.get("site") or "clip"), flags=re.UNICODE)[:40].strip(" .")
+    ext = os.path.splitext(path)[1] or ".mp4"
+    base = "KLIPS " + (label or "clip")
+    dest = os.path.join(folder, base + ext)
+    n = 2
+    while os.path.exists(dest):
+        dest = os.path.join(folder, f"{base} ({n}){ext}")
+        n += 1
+    try:
+        shutil.copyfile(path, dest)
+    except OSError as e:
+        print(f"⚠️ [KLIPS] Could not save the clip: {e}")
+        return {"ok": False}
+    if reveal:
+        open_file_native(dest)
+    return {"ok": True, "name": os.path.basename(dest)}
+
+
 def helper_version():
     """The release version, from the manifest of the extension next to the helper."""
     for d in (os.path.join(current_dir, "extension"), current_dir):
@@ -3443,6 +3494,8 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             return self.send_json({"ok": bool(open_app_window())})
         if path == "/ui/copy":
             return self.send_json(copy_from_history(arg("id")))
+        if path == "/ui/save":
+            return self.send_json(save_from_history(arg("id")))
         if path == "/ui/remove":
             remove_history_entry(arg("id"))
             return self.send_json({"ok": True})

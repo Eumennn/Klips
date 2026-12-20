@@ -139,6 +139,9 @@ PAGE = r"""<!DOCTYPE html>
   .tools button{width:30px;height:30px;border-radius:9px;border:0;background:#000000a0;color:#fff;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(8px)}
   .tools button:hover{background:#000}
   .tools svg{width:15px;height:15px}
+  .th>.badge,.th>.dur,.th>.spd,.th>.tools{z-index:2}
+  .sv{background:var(--soft);color:var(--text)}
+  [data-theme=dark] .sv{color:var(--text)}
   .meta{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 14px}
   .meta>div{flex:1;min-width:0}
   .meta b{font-size:13.5px;font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -291,7 +294,7 @@ const L = {
   clips_title:"Clips",clips_sub:"Every video you copy shows up here. Copy it again with one click.",chip_week:"{n} this week",chip_last:"last one {ago}",
   paste_ph:"Paste a video link and the video itself gets copied",copy:"Copy",video:"Video",audio:"Audio",all:"All",search:"Search clips",
   copied:"Copied. Paste with {key}",working:"Copying…",failed:"Couldn't copy this video.",empty_t:"No clips yet",empty_s:"Press Klip under a video, or paste a link above.",
-  nores:"No clips match.",paused_b:"KLIPS is paused, so videos won't be copied.",turn_on:"Turn on",open_src:"Open the original",remove:"Remove from list",copy_again:"Copy again",
+  nores:"No clips match.",paused_b:"KLIPS is paused, so videos won't be copied.",turn_on:"Turn on",open_src:"Open the original",remove:"Remove from list",copy_again:"Copy again",save:"Save to Downloads",saved:"Saved to Downloads: {name}",
   set_title:"Settings",set_sub:"Changes are saved right away.",g_service:"Service",s_active:"KLIPS is on",s_active_d:"Turn off to pause copying.",
   s_auto:"Start with the computer",s_auto_d:"So the extension always finds KLIPS.",s_setup:"Setup and troubleshooting",s_setup_d:"Opens the setup window.",open_btn:"Open",
   g_list:"Clip list",s_hist:"Remember my clips",s_hist_d:"The list stays on this computer.",s_clear:"Clear the list",s_clear_d:"Removes every clip and picture from the list.",clear_btn:"Clear",sure:"Sure?",
@@ -304,7 +307,7 @@ const L = {
   clips_title:"Klipler",clips_sub:"Kopyaladığın her video burada. Tekrar kopyalamak için tek tık.",chip_week:"bu hafta {n}",chip_last:"son klip {ago}",
   paste_ph:"Bir video bağlantısı yapıştır, videonun kendisi kopyalansın",copy:"Kopyala",video:"Video",audio:"Ses",all:"Tümü",search:"Kliplerde ara",
   copied:"Kopyalandı. {key} ile yapıştır",working:"Kopyalanıyor…",failed:"Bu video kopyalanamadı.",empty_t:"Henüz klip yok",empty_s:"Bir videonun altındaki Klip'e bas ya da yukarıya bir bağlantı yapıştır.",
-  nores:"Eşleşen klip yok.",paused_b:"KLIPS duraklatıldı, videolar kopyalanmaz.",turn_on:"Aç",open_src:"Orijinalini aç",remove:"Listeden kaldır",copy_again:"Tekrar kopyala",
+  nores:"Eşleşen klip yok.",paused_b:"KLIPS duraklatıldı, videolar kopyalanmaz.",turn_on:"Aç",open_src:"Orijinalini aç",remove:"Listeden kaldır",copy_again:"Tekrar kopyala",save:"İndirilenler'e kaydet",saved:"İndirilenler'e kaydedildi: {name}",
   set_title:"Ayarlar",set_sub:"Değişiklikler hemen kaydedilir.",g_service:"Servis",s_active:"KLIPS açık",s_active_d:"Kopyalamayı durdurmak için kapat.",
   s_auto:"Bilgisayarla başlat",s_auto_d:"Eklenti KLIPS'i hep bulsun.",s_setup:"Kurulum ve sorun giderme",s_setup_d:"Kurulum penceresini açar.",open_btn:"Aç",
   g_list:"Klip listesi",s_hist:"Kliplerimi hatırla",s_hist_d:"Liste sadece bu bilgisayarda tutulur.",s_clear:"Listeyi temizle",s_clear_d:"Listedeki tüm klipleri ve resimleri siler.",clear_btn:"Temizle",sure:"Emin misin?",
@@ -317,7 +320,7 @@ const L = {
   clips_title:"Clips",clips_sub:"Cada vídeo que copias aparece aquí. Vuelve a copiarlo con un clic.",chip_week:"{n} esta semana",chip_last:"último {ago}",
   paste_ph:"Pega un enlace de vídeo y se copia el vídeo en sí",copy:"Copiar",video:"Vídeo",audio:"Audio",all:"Todos",search:"Buscar clips",
   copied:"Copiado. Pega con {key}",working:"Copiando…",failed:"No se pudo copiar este vídeo.",empty_t:"Aún no hay clips",empty_s:"Pulsa Klip debajo de un vídeo o pega un enlace arriba.",
-  nores:"Ningún clip coincide.",paused_b:"KLIPS está en pausa, así que no se copian vídeos.",turn_on:"Activar",open_src:"Abrir el original",remove:"Quitar de la lista",copy_again:"Copiar otra vez",
+  nores:"Ningún clip coincide.",paused_b:"KLIPS está en pausa, así que no se copian vídeos.",turn_on:"Activar",open_src:"Abrir el original",remove:"Quitar de la lista",copy_again:"Copiar otra vez",save:"Guardar en Descargas",saved:"Guardado en Descargas: {name}",
   set_title:"Ajustes",set_sub:"Los cambios se guardan al momento.",g_service:"Servicio",s_active:"KLIPS está activado",s_active_d:"Desactívalo para pausar la copia.",
   s_auto:"Iniciar con el ordenador",s_auto_d:"Para que la extensión siempre encuentre KLIPS.",s_setup:"Instalación y problemas",s_setup_d:"Abre la ventana de instalación.",open_btn:"Abrir",
   g_list:"Lista de clips",s_hist:"Recordar mis clips",s_hist_d:"La lista se queda en este ordenador.",s_clear:"Vaciar la lista",s_clear_d:"Quita todos los clips e imágenes de la lista.",clear_btn:"Vaciar",sure:"¿Seguro?",
@@ -330,7 +333,7 @@ const L = {
   clips_title:"Clip",clips_sub:"Ogni video che copi compare qui. Ricopialo con un clic.",chip_week:"{n} questa settimana",chip_last:"ultima {ago}",
   paste_ph:"Incolla un link e viene copiato il video stesso",copy:"Copia",video:"Video",audio:"Audio",all:"Tutte",search:"Cerca clip",
   copied:"Copiato. Incolla con {key}",working:"Copia in corso…",failed:"Impossibile copiare questo video.",empty_t:"Ancora nessuna clip",empty_s:"Premi Klip sotto un video o incolla un link qui sopra.",
-  nores:"Nessuna clip corrisponde.",paused_b:"KLIPS è in pausa, quindi i video non vengono copiati.",turn_on:"Attiva",open_src:"Apri l'originale",remove:"Togli dalla lista",copy_again:"Copia di nuovo",
+  nores:"Nessuna clip corrisponde.",paused_b:"KLIPS è in pausa, quindi i video non vengono copiati.",turn_on:"Attiva",open_src:"Apri l'originale",remove:"Togli dalla lista",copy_again:"Copia di nuovo",save:"Salva in Download",saved:"Salvato in Download: {name}",
   set_title:"Impostazioni",set_sub:"Le modifiche vengono salvate subito.",g_service:"Servizio",s_active:"KLIPS è attivo",s_active_d:"Disattivalo per mettere in pausa.",
   s_auto:"Avvia con il computer",s_auto_d:"Così l'estensione trova sempre KLIPS.",s_setup:"Installazione e problemi",s_setup_d:"Apre la finestra di installazione.",open_btn:"Apri",
   g_list:"Lista clip",s_hist:"Ricorda le mie clip",s_hist_d:"La lista resta su questo computer.",s_clear:"Svuota la lista",s_clear_d:"Toglie tutte le clip e le immagini dalla lista.",clear_btn:"Svuota",sure:"Sicuro?",
@@ -343,7 +346,7 @@ const L = {
   clips_title:"Clips",clips_sub:"Chaque vidéo copiée apparaît ici. Recopiez-la en un clic.",chip_week:"{n} cette semaine",chip_last:"dernier {ago}",
   paste_ph:"Collez un lien et la vidéo elle-même est copiée",copy:"Copier",video:"Vidéo",audio:"Audio",all:"Tous",search:"Chercher un clip",
   copied:"Copié. Collez avec {key}",working:"Copie…",failed:"Impossible de copier cette vidéo.",empty_t:"Pas encore de clips",empty_s:"Appuyez sur Klip sous une vidéo ou collez un lien ci-dessus.",
-  nores:"Aucun clip ne correspond.",paused_b:"KLIPS est en pause : les vidéos ne sont pas copiées.",turn_on:"Activer",open_src:"Ouvrir l'original",remove:"Retirer de la liste",copy_again:"Copier à nouveau",
+  nores:"Aucun clip ne correspond.",paused_b:"KLIPS est en pause : les vidéos ne sont pas copiées.",turn_on:"Activer",open_src:"Ouvrir l'original",remove:"Retirer de la liste",copy_again:"Copier à nouveau",save:"Enregistrer dans Téléchargements",saved:"Enregistré dans Téléchargements : {name}",
   set_title:"Paramètres",set_sub:"Les changements sont enregistrés tout de suite.",g_service:"Service",s_active:"KLIPS est activé",s_active_d:"Désactivez pour mettre la copie en pause.",
   s_auto:"Lancer au démarrage",s_auto_d:"Pour que l'extension trouve toujours KLIPS.",s_setup:"Installation et dépannage",s_setup_d:"Ouvre la fenêtre d'installation.",open_btn:"Ouvrir",
   g_list:"Liste des clips",s_hist:"Se souvenir de mes clips",s_hist_d:"La liste reste sur cet ordinateur.",s_clear:"Vider la liste",s_clear_d:"Retire tous les clips et images de la liste.",clear_btn:"Vider",sure:"Sûr ?",
@@ -356,7 +359,7 @@ const L = {
   clips_title:"Clips",clips_sub:"Jedes kopierte Video erscheint hier. Mit einem Klick erneut kopieren.",chip_week:"{n} diese Woche",chip_last:"letzter {ago}",
   paste_ph:"Videolink einfügen, dann wird das Video selbst kopiert",copy:"Kopieren",video:"Video",audio:"Ton",all:"Alle",search:"Clips suchen",
   copied:"Kopiert. Mit {key} einfügen",working:"Wird kopiert…",failed:"Dieses Video konnte nicht kopiert werden.",empty_t:"Noch keine Clips",empty_s:"Drück unter einem Video auf Klip oder füge oben einen Link ein.",
-  nores:"Keine passenden Clips.",paused_b:"KLIPS ist pausiert, Videos werden nicht kopiert.",turn_on:"Einschalten",open_src:"Original öffnen",remove:"Aus der Liste entfernen",copy_again:"Erneut kopieren",
+  nores:"Keine passenden Clips.",paused_b:"KLIPS ist pausiert, Videos werden nicht kopiert.",turn_on:"Einschalten",open_src:"Original öffnen",remove:"Aus der Liste entfernen",copy_again:"Erneut kopieren",save:"In Downloads speichern",saved:"In Downloads gespeichert: {name}",
   set_title:"Einstellungen",set_sub:"Änderungen werden sofort gespeichert.",g_service:"Dienst",s_active:"KLIPS ist an",s_active_d:"Ausschalten, um das Kopieren zu pausieren.",
   s_auto:"Mit dem Computer starten",s_auto_d:"Damit die Erweiterung KLIPS immer findet.",s_setup:"Einrichtung und Hilfe",s_setup_d:"Öffnet das Einrichtungsfenster.",open_btn:"Öffnen",
   g_list:"Clip-Liste",s_hist:"Meine Clips merken",s_hist_d:"Die Liste bleibt auf diesem Computer.",s_clear:"Liste leeren",s_clear_d:"Entfernt alle Clips und Bilder aus der Liste.",clear_btn:"Leeren",sure:"Sicher?",
@@ -380,6 +383,7 @@ function svg(markup) { const d = document.createElement("div"); d.innerHTML = ma
 const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
 const ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m5 12 5 5 9-10"/></svg>';
 const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const ICON_SAVE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
 const ICON_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 4h6v6M20 4l-8 8M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>';
 const ICON_DEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
 const SITE_COLORS = { TikTok: ["#fb923c", "#db2777"], Instagram: ["#a855f7", "#f97316"], X: ["#94a3b8", "#334155"], YouTube: ["#f87171", "#b91c1c"], Reddit: ["#fb923c", "#ea580c"], LinkedIn: ["#60a5fa", "#1d4ed8"], Twitch: ["#a78bfa", "#6d28d9"] };
@@ -495,10 +499,10 @@ function ring(btn, pct) {
   if (!r) { r = svg('<svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-opacity=".2" stroke-width="3"/><circle class="arc" cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="107" stroke-dashoffset="107"/></svg>'); btn.appendChild(r); }
   r.querySelector(".arc").style.strokeDashoffset = 107 - 107 * Math.max(4, pct) / 100;
 }
-function flash(btn, ok) {
+function flash(btn, ok, icon = ICON_COPY) {
   btn.querySelector(".ring")?.remove();
   btn.classList.add(ok ? "done" : "bad"); btn.innerHTML = ok ? ICON_OK : ICON_X;
-  setTimeout(() => { btn.classList.remove("done", "bad"); btn.innerHTML = ICON_COPY; }, 1800);
+  setTimeout(() => { btn.classList.remove("done", "bad"); btn.innerHTML = icon; }, 1800);
 }
 async function copyClip(c, btn) {
   if (btn.dataset.busy) return; btn.dataset.busy = "1";
@@ -513,6 +517,21 @@ async function copyClip(c, btn) {
     flash(btn, res.ok);
     if (res.ok) toast(t("copied", { key: pasteKey() })); else toast(errText(res), true);
   } catch (e) { flash(btn, false); toast(t("failed"), true); }
+  delete btn.dataset.busy; refresh();
+}
+async function saveClip(c, btn) {
+  if (btn.dataset.busy) return; btn.dataset.busy = "1";
+  try {
+    let r = await api("/ui/save?id=" + encodeURIComponent(c.id));
+    if (!r.ok && r.reclip) {             // the file was cleaned up: make it again from the link, then save
+      ring(btn, 4);
+      const x = await runClip(c.url, c.fmt, c.speed, p => ring(btn, p));
+      const fresh = x.success ? ((await api("/ui/clips")).clips || []).find(e => e.url === c.url) : null;
+      r = fresh ? await api("/ui/save?id=" + encodeURIComponent(fresh.id)) : { ok: false, error: x.error };
+    }
+    flash(btn, r.ok, ICON_SAVE);
+    if (r.ok) toast(t("saved", { name: r.name })); else toast(errText(r), true);
+  } catch (e) { flash(btn, false, ICON_SAVE); toast(t("failed"), true); }
   delete btn.dataset.busy; refresh();
 }
 $("spot").onsubmit = async (e) => {
@@ -537,7 +556,7 @@ function card(c, i) {
   if (c.thumb) { const img = el("img"); img.alt = ""; img.loading = "lazy"; img.src = "/ui/thumb/" + c.id + ".jpg?" + c.t; img.onerror = () => img.remove(); th.appendChild(img); }
   if (c.exists && c.fmt !== "mp3") {
     let v = null;
-    d.addEventListener("mouseenter", () => { v = el("video"); v.muted = true; v.loop = true; v.playsInline = true; v.src = "/video/" + encodeURIComponent(c.file); v.play().catch(() => {}); th.appendChild(v); });
+    d.addEventListener("mouseenter", () => { v = el("video"); v.muted = true; v.loop = true; v.playsInline = true; v.src = "/video/" + encodeURIComponent(c.file); v.play().catch(() => {}); th.insertBefore(v, th.querySelector(".badge")); });
     d.addEventListener("mouseleave", () => { if (v) { v.pause(); v.remove(); v = null; } });
   }
   th.appendChild(el("span", "badge", c.site));
@@ -550,8 +569,9 @@ function card(c, i) {
   tools.append(o, x); th.appendChild(tools);
   const meta = el("div", "meta"), txt = el("div");
   txt.append(el("b", "", c.label || c.site), el("small", "", [c.size ? mb(c.size) : "", ago(c.t)].filter(Boolean).join(" · ")));
-  const b = el("button", "cp"); b.title = t("copy_again"); b.innerHTML = ICON_COPY; b.onclick = () => copyClip(c, b);
-  meta.append(txt, b); d.append(th, meta);
+  const sv = el("button", "cp sv"); sv.title = t("save"); sv.setAttribute("aria-label", t("save")); sv.innerHTML = ICON_SAVE; sv.onclick = () => saveClip(c, sv);
+  const b = el("button", "cp"); b.title = t("copy_again"); b.setAttribute("aria-label", t("copy_again")); b.innerHTML = ICON_COPY; b.onclick = () => copyClip(c, b);
+  meta.append(txt, sv, b); d.append(th, meta);
   return d;
 }
 function renderClips(animate) {

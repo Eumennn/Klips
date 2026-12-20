@@ -92,6 +92,26 @@ class AppTest(unittest.TestCase):
         self.get("/ui/clear", SAME)
         self.assertEqual(json.loads(self.get("/ui/clips", SAME)[2])["clips"], [])
 
+    def test_save_copies_to_downloads(self):
+        a = self.clip("KLIPS_a.mp4", b"v" * 80)
+        ch.record_clip("https://www.tiktok.com/@cat.fun/video/1", a, "mp4", "")
+        entry = ch.load_history()[0]
+        dl = os.path.join(os.path.dirname(self.clips), "Downloads")
+        os.makedirs(dl)
+        revealed = []
+        with mock.patch.object(ch, "_downloads_dir", lambda: dl), mock.patch.object(ch, "open_file_native", revealed.append):
+            first = json.loads(self.get("/ui/save?id=" + entry["id"], SAME)[2])
+            second = json.loads(self.get("/ui/save?id=" + entry["id"], SAME)[2])
+            self.assertEqual(json.loads(self.get("/ui/save?id=nope", SAME)[2]), {"ok": False})
+            self.assertEqual(self.get("/ui/save?id=" + entry["id"])[0], 403)       # only the page
+            os.remove(a)
+            self.assertEqual(json.loads(self.get("/ui/save?id=" + entry["id"], SAME)[2]), {"ok": False, "reclip": True})
+        self.assertEqual(first, {"ok": True, "name": "KLIPS @cat.fun.mp4"})
+        self.assertEqual(second["name"], "KLIPS @cat.fun (2).mp4")
+        with open(os.path.join(dl, first["name"]), "rb") as f:
+            self.assertEqual(f.read(), b"v" * 80)
+        self.assertEqual([os.path.basename(p) for p in revealed], [first["name"], second["name"]])
+
     def test_list_can_be_switched_off_and_skips_other_inputs(self):
         a = self.clip()
         ch.record_clip("blob:https://x.com/123", a, "mp4", "")
