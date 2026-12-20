@@ -122,7 +122,12 @@ def main(payload, shots):
         shot("opened-from-KLIPS-app")
         print("window:", win)
 
-        # 2. drag it by the empty part of the top bar
+        # 2. theme button (moon) works: the page takes clicks
+        click(win["X"] + win["Width"] - 40, win["Y"] + 25)
+        time.sleep(1)
+        shot("dark-theme")
+
+        # 3. drag it by the empty part of the top bar
         x, y = win["X"] + win["Width"] - 260, win["Y"] + 22
         drag(x, y, 60, 80)          # right and down: the Mac buttons on the left stay on screen
         moved = wait_for("window moved", lambda: (w := one_window()) and (w["X"], w["Y"]) != (win["X"], win["Y"]) and w, 10)
@@ -131,9 +136,6 @@ def main(payload, shots):
         assert abs((moved["Y"] - win["Y"]) - 80) <= 30, f"moved the wrong way: {win} -> {moved}"
         win = moved
 
-        # 3. theme button (moon) works: the page still takes clicks
-        click(win["X"] + win["Width"] - 40, win["Y"] + 25)
-        shot("dark-theme")
 
         # 4. yellow: hidden from the screen; opening KLIPS again brings the same window back
         click(win["X"] + 45, win["Y"] + 22)
