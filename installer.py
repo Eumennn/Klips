@@ -20,7 +20,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.79"
+APP_VERSION = "2.1.80"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
@@ -527,7 +527,7 @@ def configure_desktop_shortcut(install_dir, helper_path, enable=True):
         ps_cmd += "$Shortcut.Save()"
         subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, **_SUBPROCESS_FLAGS)
     elif IS_MAC:
-        # Up to 2.1.79 a link to the binary itself (double-click opened Terminal): now a KLIPS.app
+        # Before 2.1.80: a link to the binary itself (double-click opened Terminal): now a KLIPS.app
         link_path = os.path.join(desktop_dir(), "KLIPS")
         app_path = os.path.join(desktop_dir(), "KLIPS.app")
         if os.path.islink(link_path):
