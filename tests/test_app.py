@@ -112,6 +112,35 @@ class AppTest(unittest.TestCase):
             self.assertEqual(f.read(), b"v" * 80)
         self.assertEqual([os.path.basename(p) for p in revealed], [first["name"], second["name"]])
 
+    def test_update_banner(self):
+        src = os.path.join(os.path.dirname(self.clips), "release")
+        os.makedirs(src)
+        with open(os.path.join(src, "version.txt"), "w") as f:
+            f.write("2.1.90\n")
+        state = lambda: json.loads(self.get("/ui/state", SAME)[2])
+        started = []
+        with mock.patch.dict(ch.LATEST_RELEASE, {"version": "", "at": 0.0}), \
+                mock.patch.dict(os.environ, {"KLIPS_UPDATE_SOURCE": src}), \
+                mock.patch.object(ch, "start_update", lambda: started.append(1) or True), \
+                mock.patch.object(ch, "_installed_version", lambda: {"version": "2.1.82"}):
+            with mock.patch.object(ch, "can_self_update", lambda: False):    # dev copy, store-only users
+                self.assertEqual(state()["update"], "")
+                self.assertEqual(json.loads(self.get("/ui/update", SAME)[2]), {"ok": False})
+            with mock.patch.object(ch, "can_self_update", lambda: True):
+                state()                                       # starts the check in the background
+                for _ in range(50):
+                    if ch.LATEST_RELEASE["version"]:
+                        break
+                    time.sleep(0.05)
+                self.assertEqual(state()["update"], "2.1.90")
+                self.assertEqual(self.get("/ui/update")[0], 403)                 # only the page
+                self.assertEqual(json.loads(self.get("/ui/update", SAME)[2]), {"ok": True})
+                self.assertEqual(started, [1])
+                with mock.patch.object(ch, "_installed_version", lambda: {"version": "2.1.90"}):
+                    self.assertEqual(state()["update"], "")       # already up to date
+        with mock.patch.dict(ch.UPDATE_STATUS, {"stage": "idle", "pct": 0, "error": None}):     # other tests change it
+            self.assertEqual(json.loads(self.get("/ui/update_status", SAME)[2]), {"stage": "idle", "pct": 0, "error": None})
+
     def test_list_can_be_switched_off_and_skips_other_inputs(self):
         a = self.clip()
         ch.record_clip("blob:https://x.com/123", a, "mp4", "")

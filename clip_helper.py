@@ -1643,6 +1643,42 @@ def _installed_version():
     return {"version": version} if _version_tuple(version) else {}
 
 
+LATEST_RELEASE = {"version": "", "at": 0.0}
+_LATEST_LOCK = threading.Lock()
+
+
+def _check_latest_release():
+    """Ask GitHub which release is newest (its /latest page redirects to …/tag/vX.Y.Z)."""
+    local = os.environ.get("KLIPS_UPDATE_SOURCE")     # CI: a folder with version.txt + the package
+    try:
+        if local:
+            with open(os.path.join(local, "version.txt"), encoding="utf-8") as f:
+                version = f.read().strip()
+        else:
+            with _open_release(KLIPS_RELEASES + "/latest", timeout=10) as r:
+                m = re.search(r"/releases/tag/v(\d+\.\d+\.\d+)$", r.geturl())
+            version = m.group(1) if m else ""
+        if _version_tuple(version):
+            LATEST_RELEASE["version"] = version
+    except Exception as e:
+        print(f"⚠️ [KLIPS] Could not check for a new version: {e}")
+    finally:
+        _LATEST_LOCK.release()
+
+
+def update_available(max_age=6 * 3600):
+    """The newer release this copy can update to, or "". Never waits for the network: the check
+    runs in the background (at most every few hours) and the next call has its answer."""
+    if not can_self_update():
+        return ""
+    if time.time() - LATEST_RELEASE["at"] > max_age and _LATEST_LOCK.acquire(blocking=False):
+        LATEST_RELEASE["at"] = time.time()
+        threading.Thread(target=_check_latest_release, daemon=True).start()
+    latest = _version_tuple(LATEST_RELEASE["version"])
+    installed = _version_tuple(_installed_version().get("version", ""))
+    return LATEST_RELEASE["version"] if latest and installed and latest > installed else ""
+
+
 def _update_package_name():
     if IS_WINDOWS:
         return "KLIPS-Windows-x64.zip"
@@ -3487,7 +3523,12 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "history": history_enabled(), "version": helper_version(), "lang": UI_LANG,
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "extension_connected": EXTENSION_LAST_SEEN is not None, "has_ffmpeg": bool(FFMPEG_PATH),
+                "update": update_available(),
             })
+        if path == "/ui/update":                   # the page's Update button: same as the extension's
+            return self.send_json({"ok": bool(update_available()) and start_update()})
+        if path == "/ui/update_status":
+            return self.send_json({k: UPDATE_STATUS[k] for k in ("stage", "pct", "error")})
         if path == "/ui/clips":
             return self.send_json({"clips": history_for_ui()})
         if path == "/ui/open":                     # a second start (desktop shortcut): show the window
