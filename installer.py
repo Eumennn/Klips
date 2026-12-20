@@ -607,6 +607,7 @@ launchctl bootout "gui/$(id -u)/{LAUNCH_AGENT_LABEL}" 2>/dev/null
 rm -f "{LAUNCH_AGENT_PLIST}"
 pkill -f KLIPSHelper 2>/dev/null
 [ -L "$HOME/Desktop/KLIPS" ] && rm -f "$HOME/Desktop/KLIPS"
+grep -q com.klips.open "$HOME/Desktop/KLIPS.app/Contents/Info.plist" 2>/dev/null && rm -rf "$HOME/Desktop/KLIPS.app"
 rm -f "{state_file_path()}"
 rm -rf "$HOME/Library/Application Support/KLIPS/yt-dlp-update"
 rm -rf "{target_dir}"

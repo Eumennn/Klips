@@ -4089,10 +4089,10 @@ def main():
     server_thread.start()
     _migrate_autostart_entry()
     threading.Thread(target=_ensure_mac_launcher, daemon=True).start()
-    # macOS restarts the helper on its own (KeepAlive), so there only the shortcut opens the window
     if os.environ.pop("KLIPS_REOPEN_WINDOW", ""):            # the window was open before an update
         threading.Timer(0.5, open_app_window).start()
-    elif not quiet and IS_WINDOWS and _uptime_seconds() > 180:
+    elif not quiet and ((IS_WINDOWS and _uptime_seconds() > 180) or IS_MAC):
+        # macOS: opened from KLIPS.app while KLIPS was not running (sign-in starts it quietly)
         threading.Timer(0.5, _open_window_not_too_often).start()
 
     print("=" * 60)

@@ -14,6 +14,8 @@ on:
       - requirements.txt
       - tools/update_e2e.py
       - tools/launchd_e2e.py
+      - tools/mac_window_e2e.py
+      - installer.py
       - .github/workflows/update-test.yml
 
 permissions:
@@ -44,6 +46,9 @@ jobs:
         run: python -B -m unittest tests.test_update tests.test_video tests.test_app
         env:
           PYTHONIOENCODING: utf-8
+      - name: Screen before KLIPS ever ran (macOS)
+        if: runner.os == 'macOS'
+        run: mkdir -p "$RUNNER_TEMP/mac-shots" && screencapture -x "$RUNNER_TEMP/mac-shots/00-before-any-KLIPS.png"
       - name: Build KLIPSHelper
         run: python build_installer.py --stage helper
       - name: The packaged helper updates itself
@@ -75,12 +80,20 @@ jobs:
           cat "$out"
           grep -q "framed" "$out" || { echo "the page did not draw its own title bar buttons"; exit 1; }
           grep -q "mac" "$out" || { echo "the page did not use the Mac buttons"; exit 1; }
-      - name: Screenshot of the macOS window
+      - name: Using the KLIPS window with the mouse (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          pip install pyobjc-framework-Quartz
+          python tools/mac_window_e2e.py build_stage/payload "$RUNNER_TEMP/mac-shots"
+      - name: Screenshots of the macOS window
+        if: runner.os == 'macOS' && always()
+        run: cp "$RUNNER_TEMP/klips-window-mac.png" "$RUNNER_TEMP/mac-shots/" 2>/dev/null || true
+      - name: Keep the macOS screenshots
         if: runner.os == 'macOS' && always()
         uses: actions/upload-artifact@v4
         with:
           name: klips-window-mac
-          path: ${{ runner.temp }}/klips-window-mac.png
+          path: ${{ runner.temp }}/mac-shots
           if-no-files-found: ignore
       - name: The start-at-login job does not loop (macOS)
         if: runner.os == 'macOS'
