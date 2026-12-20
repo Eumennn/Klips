@@ -119,6 +119,8 @@ def main(payload, shots):
         wait_for("helper started from KLIPS.app", health, 60)
         win = wait_for("window from KLIPS.app", one_window, 60)
         time.sleep(4)                                   # page drawn, Mac buttons added
+        # The window may still take its final size after it appears (a small screen): measure now
+        win = wait_for("window settled", lambda: (w := one_window()) and (time.sleep(1) or w == one_window()) and w, 20)
         shot("opened-from-KLIPS-app")
         print("window:", win)
 
