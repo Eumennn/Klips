@@ -61,6 +61,10 @@ class AppTest(unittest.TestCase):
         self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
         self.assertEqual(headers["X-Frame-Options"], "DENY")
         self.assertIsNone(headers["Access-Control-Allow-Origin"])
+        self.assertNotIn("unsafe-eval", headers["Content-Security-Policy"])
+        _c, mac, _b = self.get("/app?window=mac")      # only the macOS window's page allows eval
+        self.assertIn("'unsafe-eval'", mac["Content-Security-Policy"])
+        self.assertIn("frame-ancestors 'none'", mac["Content-Security-Policy"])
 
     def test_only_the_page_itself_may_call(self):
         self.assertEqual(self.get("/ui/state", SAME)[0], 200)

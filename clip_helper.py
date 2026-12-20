@@ -3210,7 +3210,7 @@ def _mac_bring_to_front():
 def run_app_window():
     """`KLIPSHelper --window`: the window itself, frameless, with the page's own title bar buttons.
     If WebView2 or pywebview is missing, the page opens as a browser app window instead."""
-    url = f"http://127.0.0.1:{PORT}/app"
+    url = f"http://127.0.0.1:{PORT}/app" + ("?window=mac" if IS_MAC else "")
     try:
         import webview
         webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True   # inputs inside the bar stay usable
@@ -3507,7 +3507,12 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Security-Policy", APP_CSP)
+            # The macOS window (WebKit) hands its title bar calls to the page through eval:
+            # only the page it loads (/app?window=mac) allows that
+            mac_window = urllib.parse.parse_qs(parsed.query).get("window") == ["mac"]
+            self.send_header("Content-Security-Policy",
+                             APP_CSP.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'unsafe-eval'")
+                             if mac_window else APP_CSP)
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
