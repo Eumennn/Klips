@@ -18,7 +18,7 @@ test("app-needed messages and the Install button in all six languages", () => {
   const i18n = load();
   for (const lang of i18n.languages) {
     i18n.setLang(lang);
-    for (const key of ["liteNeedsApp", "liteNeedsAppTikTok", "installApp", "pausedHintWin"]) {
+    for (const key of ["liteNeedsApp", "liteNeedsAppTikTok", "installApp", "pausedHintWin", "rateAsk", "rateBtn"]) {
       const text = i18n.t(key);
       assert.ok(text && text !== key, `${lang}: ${key} is missing`);
     }

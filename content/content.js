@@ -3617,6 +3617,35 @@
   /** One anonymous count per press (see sendStat in background.js; off in Settings). */
   function stat(result, mode) {
     try { chrome.runtime.sendMessage({ action: "STAT", result: String(result || "error"), mode }, () => void chrome.runtime.lastError); } catch (_) {}
+    if (result === "ok") countForRating();
+  }
+
+  /** After the 10th video copied, ask once for a rating in the store it came from. Never again
+   *  after that, whatever the answer; no reward is offered (store rules). */
+  const RATE_AFTER = 10;
+  function rateUrl() {
+    if (/Firefox\//.test(navigator.userAgent)) return "https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/reviews/";
+    if (IS_STORE) return "https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid/reviews";
+    return null;   // copies from the site have no store page to rate on
+  }
+  function countForRating() {
+    const url = rateUrl();
+    if (!url) return;
+    try {
+      chrome.storage.local.get("klipsRate", (r) => {
+        if (chrome.runtime.lastError) return;
+        const s = (r && r.klipsRate) || { n: 0, asked: false };
+        if (s.asked) return;
+        s.n = (s.n || 0) + 1;
+        if (s.n >= RATE_AFTER) s.asked = true;
+        chrome.storage.local.set({ klipsRate: s }, () => void chrome.runtime.lastError);
+        if (!s.asked) return;
+        // after the "copied" message has been read
+        setTimeout(() => showDynamicIslandMessage(T("rateAsk"), {
+          info: true, icon: ICONS.star || ICONS.check, action: { label: T("rateBtn"), url },
+        }), 5000);
+      });
+    } catch (_) {}
   }
 
   /** Lite mode, no desktop app: the video's link goes on the clipboard right away (still inside
