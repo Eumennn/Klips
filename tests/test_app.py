@@ -112,6 +112,35 @@ class AppTest(unittest.TestCase):
             self.assertEqual(f.read(), b"v" * 80)
         self.assertEqual([os.path.basename(p) for p in revealed], [first["name"], second["name"]])
 
+    def test_media_from_any_page_goes_to_the_clipboard(self):
+        copied = []
+        ext_headers = {"X-KLIPS-Client": "1", "Origin": "chrome-extension://abc", "X-KLIPS-Token": "t0k",
+                       "Content-Type": "video/mp4"}
+
+        def post(path, body, headers):
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=body, headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read() or b"{}")
+
+        with mock.patch.object(ch, "HELPER_TOKEN", "t0k"), mock.patch.object(ch, "copy_file_to_clipboard", lambda p: copied.append(p) or True):
+            code, res = post("/media?ext=webm&source=https%3A%2F%2Fweb.whatsapp.com%2F", b"v" * 5000, ext_headers)
+            self.assertEqual((code, res["success"]), (200, True))
+            self.assertTrue(res["file"].startswith("KLIPS_media_") and res["file"].endswith(".webm"))
+            with open(copied[0], "rb") as f:
+                self.assertEqual(f.read(), b"v" * 5000)
+            entry = ch.load_history()[0]
+            self.assertTrue(entry["url"].startswith("https://web.whatsapp.com/#klips-"))
+            # a web page, no token, an odd type or a tiny body: refused
+            self.assertEqual(post("/media", b"v" * 5000, {**ext_headers, "X-KLIPS-Token": "nope"})[0], 403)
+            self.assertEqual(post("/media", b"v" * 5000, {"Content-Type": "video/mp4", "Origin": "https://evil.example"})[0], 403)
+            self.assertEqual(post("/media", b"v" * 10, ext_headers)[0], 403)
+            _c, odd = post("/media?ext=exe", b"v" * 5000, ext_headers)
+            self.assertTrue(odd["file"].endswith(".mp4"))
+        self.assertEqual(len(copied), 2)
+
     def test_update_banner(self):
         src = os.path.join(os.path.dirname(self.clips), "release")
         os.makedirs(src)

@@ -27,7 +27,8 @@ const youtube = (u) => /youtube|googlevideo/.test(u);
 delete m.browser_specific_settings;
 delete m.background.scripts;
 m.description = "Copy videos, not links. One button on TikTok, Instagram, X, Reddit and more puts the video or photo on your clipboard.";
-m.permissions = m.permissions.filter((p) => p !== "activeTab");
+// activeTab stays: "Copy this image / video" in the right-click menu works on the page that was
+// clicked, and only then (no install warning, no access to other sites)
 for (const c of m.content_scripts) c.matches = c.matches.filter((u) => !youtube(u));
 m.host_permissions = [...new Set([
   ...m.content_scripts.flatMap((c) => c.matches),

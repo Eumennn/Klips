@@ -1008,7 +1008,45 @@ def save_post_card(png):
     return card_id
 
 
-POST_MAX_HEIGHT = 1920             # card + video together at most this tall: chat apps and phones play it, and it encodes fast
+MEDIA_MAX = 500 * 1024 * 1024
+MEDIA_EXTS = {"mp4", "webm", "mov", "m4v", "gif"}
+
+
+def save_media(stream, size, ext, source=None):
+    """A video file sent by the extension (POST /media): saved next to the clips, put on the
+    clipboard and listed in the app. Returns {"success": ..., "file": name}."""
+    ext = str(ext or "mp4").lower().lstrip(".")
+    if ext not in MEDIA_EXTS:
+        ext = "mp4"
+    os.makedirs(KLIPS_DIR, exist_ok=True)
+    path = os.path.join(KLIPS_DIR, f"KLIPS_media_{int(time.time() * 1000)}.{ext}")
+    got = 0
+    try:
+        with open(path, "wb") as f:
+            while got < size:
+                chunk = stream.read(min(1 << 20, size - got))
+                if not chunk:
+                    break
+                f.write(chunk)
+                got += len(chunk)
+    except OSError as e:
+        print(f"⚠️ [KLIPS] Could not save the media file: {e}")
+    if got != size or got < 1000:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return {"success": False}
+    if not copy_file_to_clipboard(path):
+        return {"success": False}
+    if source and re.match(r"https?://", source, re.I):
+        # each file its own entry, even when many come from the same page (a WhatsApp chat)
+        record_clip(source.split("#")[0] + "#klips-" + os.path.basename(path)[12:-len(ext) - 1], path, "mp4", "")
+    print(f"⚡ [KLIPS] Media from a page copied ({got // 1024} KB)")
+    return {"success": True, "file": os.path.basename(path)}
+
+
+POST_MAX_HEIGHT = 1920            # card + video together at most this tall: chat apps and phones play it, and it encodes fast
 POST_PRESET = "superfast"           # x264 speed for the card + video encode
 POST_MIN_WIDTH = 540              # narrower and the card's text gets hard to read
 
@@ -3443,6 +3481,23 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        if urllib.parse.urlparse(self.path).path == "/media":
+            # "Copy this video" from the right-click menu on any page (WhatsApp Web, a forum…):
+            # the extension sends the file the page plays; it goes on the clipboard like a clip.
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                size = 0
+            result = {"success": False}
+            if self.host_ok() and privileged_request_ok(self.headers) and 0 < size <= MEDIA_MAX:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                result = save_media(self.rfile, size, q.get("ext", [""])[0], q.get("source", [""])[0])
+            self.send_response(200 if result.get("success") else 403)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(result).encode())
+            return
         if urllib.parse.urlparse(self.path).path == "/post_card":
             # The card for "Copy video with post": a PNG too big for a /clip address
             card_id = None
@@ -3644,6 +3699,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 "post_card": bool(FFMPEG_PATH),    # POST /post_card + /clip?card= (video with the post above it)
+                "media": True,                     # POST /media: a video file from any page, to the clipboard
                 "speed": bool(FFMPEG_PATH),        # /clip?speed=0.5|0.75|1.25|1.5|2 (faster or slower picture and sound)
                 # which yt-dlp clips use: an installed update's version, or "bundled"
                 "yt_dlp": (_ytdlp_update_state().get("version") if YTDLP_ACTIVE_ZIP else None) or "bundled",

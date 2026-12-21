@@ -224,7 +224,7 @@
         const bin = atob(res.base64);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        resolve(new File([bytes], res.name || "KLIPS.mp4", { type: "video/mp4" }));
+        resolve(new File([bytes], res.name || "KLIPS.mp4", { type: /\.webm$/i.test(res.name || "") ? "video/webm" : /\.mov$/i.test(res.name || "") ? "video/quicktime" : "video/mp4" }));
       });
     });
   }

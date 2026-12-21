@@ -229,11 +229,15 @@ async function buildPostMenus() {
     for (const [id, key] of [["klips-post-image", "mPostImage"], ["klips-post-video", "mPostVideo"]]) {
       chrome.contextMenus.create({ id, title: KLIPS_I18N.t(key), contexts: ["all"], documentUrlPatterns: POST_MENU_PAGES }, () => void chrome.runtime.lastError);
     }
+    // any picture or video on any page (WhatsApp Web, a forum…): content/media-copy.js
+    chrome.contextMenus.create({ id: "klips-media-image", title: KLIPS_I18N.t("mCopyImage"), contexts: ["image"], documentUrlPatterns: ["http://*/*", "https://*/*"] }, () => void chrome.runtime.lastError);
+    chrome.contextMenus.create({ id: "klips-media-video", title: KLIPS_I18N.t("mCopyVideo"), contexts: ["video"], documentUrlPatterns: ["http://*/*", "https://*/*"] }, () => void chrome.runtime.lastError);
   } catch (_) {}
 }
 if (chrome.contextMenus) {
   buildPostMenus();
   chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (tab && tab.id != null && /^klips-media-(image|video)$/.test(info.menuItemId)) { copyMediaFromMenu(info, tab); return; }
     if (!tab || tab.id == null || !/^klips-post-(image|video)$/.test(info.menuItemId)) return;
     chrome.tabs.sendMessage(tab.id, { action: "POST_MENU", what: info.menuItemId.slice(11) }, { frameId: info.frameId || 0 }, () => void chrome.runtime.lastError);
   });
@@ -241,6 +245,41 @@ if (chrome.contextMenus) {
     if (area === "local" && (changes.klipsLang || changes.klipsOff)) buildPostMenus();
   });
 }
+
+/** "Copy this image / video" from the right-click menu: puts content/media-copy.js into the
+ *  frame that was clicked (the click gives access to that tab) and tells it what to copy. */
+async function copyMediaFromMenu(info, tab) {
+  const what = info.menuItemId === "klips-media-image" ? "image" : "video";
+  let host = "";
+  try { host = new URL(info.frameUrl || info.pageUrl || tab.url || "").hostname; } catch (_) {}
+  // the store copy stays away from YouTube (store rules), as everywhere else
+  if (KLIPS_HELPER.isStore && /(^|\.)(youtube\.com|youtu\.be|googlevideo\.com)$/.test(host)) return;
+  try {
+    const { klipsLang } = await chrome.storage.local.get("klipsLang");
+    if (KLIPS_I18N.languages.includes(klipsLang)) KLIPS_I18N.setLang(klipsLang);
+  } catch (_) {}
+  const T = KLIPS_I18N.t;
+  const isMac = /Mac/i.test(navigator.userAgent || "");
+  const strings = { pasteKey: isMac ? "⌘V" : "Ctrl+V" };
+  for (const k of ["mediaImageCopied", "mediaVideoCopied", "mediaVideoLite", "mediaWorking", "mediaWorkingPct",
+    "mediaFailed", "mediaStream", "mediaNone", "mediaTooBig", "mediaNeedsApp"]) strings[k] = T(k);
+  const target = { tabId: tab.id, frameIds: [info.frameId || 0] };
+  try {
+    await chrome.scripting.executeScript({ target, files: ["content/media-copy.js"] });
+  } catch (e) {
+    console.warn("[KLIPS] media copy: can't run on this page:", e && e.message);
+    return;
+  }
+  chrome.tabs.sendMessage(tab.id, { action: "MEDIA_COPY", mediaType: what, srcUrl: info.srcUrl || "", strings },
+    { frameId: info.frameId || 0 }, (r) => {
+      void chrome.runtime.lastError;
+      if (r && r.result) sendStat("media-" + r.result, /lite|image/.test(r.result) ? "web" : "app", info.pageUrl || tab.url || "");
+    });
+}
+
+// Videos sent in pieces by media-copy.js (a message can't carry a big file in one go)
+const mediaUploads = new Map();
+const MEDIA_MAX = 500 * 1024 * 1024;
 
 // LinkedIn video sources per tab: { mp4, mp4At, hls, hlsAt }
 const linkedinStreams = new Map();
@@ -1158,6 +1197,87 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ success: true, base64, mimeType: "video/mp4" });
       } catch (err) {
         sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  // ----- "Copy this image / video" (content/media-copy.js) -----
+  if (message.action === "FETCH_MEDIA") {
+    // a picture on another server than the page (no CORS for the page): read it here
+    (async () => {
+      try {
+        if (!/^https?:/i.test(String(message.url || ""))) throw new Error("bad-url");
+        const res = await fetch(message.url, { credentials: "include", signal: AbortSignal.timeout(30000) });
+        if (!res.ok) throw new Error(`http-${res.status}`);
+        const buf = new Uint8Array(await res.arrayBuffer());
+        if (buf.length > LITE_MAX) throw new Error("too-big");
+        let binary = "";
+        for (let i = 0; i < buf.length; i += 0x8000) binary += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        sendResponse({ success: true, base64: btoa(binary), type: res.headers.get("Content-Type") || "" });
+      } catch (err) {
+        sendResponse({ success: false, error: (err && err.message) || "fetch-failed" });
+      }
+    })();
+    return true;
+  }
+
+  if (message.action === "MEDIA_BEGIN") {
+    (async () => {
+      const size = Number(message.size) || 0;
+      let health = null;
+      try { health = await getHelperHealth(); } catch (_) {}
+      const app = !!(health && health.media);
+      // without the app the file waits here (as in lite mode), so it must fit in one message later
+      if (!size || size > (app ? MEDIA_MAX : LITE_MAX)) { sendResponse({ error: "too-big" }); return; }
+      const id = crypto.randomUUID();
+      for (const [k, u] of mediaUploads) if (Date.now() - u.at > 10 * 60 * 1000) mediaUploads.delete(k);
+      mediaUploads.set(id, { parts: [], got: 0, size, app, at: Date.now(),
+        ext: /^(mp4|webm|mov)$/.test(message.ext) ? message.ext : "mp4",
+        source: String(message.source || "").slice(0, 2000), marker: String(message.marker || "") });
+      sendResponse({ id, lite: !app });
+    })();
+    return true;
+  }
+
+  if (message.action === "MEDIA_CHUNK") {
+    const u = mediaUploads.get(message.id);
+    try {
+      const bin = atob(String(message.base64 || ""));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      if (!u || u.got + bytes.length > u.size) throw new Error("bad");
+      u.parts.push(bytes); u.got += bytes.length; u.at = Date.now();
+      sendResponse({ success: true });
+    } catch (_) {
+      mediaUploads.delete(message.id);
+      sendResponse({ success: false });
+    }
+    return false;
+  }
+
+  if (message.action === "MEDIA_END") {
+    const u = mediaUploads.get(message.id);
+    mediaUploads.delete(message.id);
+    (async () => {
+      try {
+        if (!u || u.got !== u.size) throw new Error("incomplete");
+        const type = u.ext === "webm" ? "video/webm" : u.ext === "mov" ? "video/quicktime" : "video/mp4";
+        const blob = new Blob(u.parts, { type });
+        if (u.app) {
+          const q = `ext=${u.ext}&source=${encodeURIComponent(u.source)}`;
+          const res = await helperFetch(`${HELPER_URL}/media?${q}`, { method: "POST", body: blob, headers: { "Content-Type": type }, signal: AbortSignal.timeout(120000) });
+          const data = res.ok ? await res.json() : null;
+          sendResponse({ success: !!(data && data.success) });
+        } else {
+          const cache = await caches.open("klips-lite");
+          await cache.put(LITE_KEY, new Response(blob, { headers: { "Content-Type": type } }));
+          await chrome.storage.local.set({ klipsPending: { marker: u.marker, name: `KLIPS_video_${Date.now()}.${u.ext}`, size: blob.size, at: Date.now() } });
+          sendResponse({ success: true, lite: true });
+        }
+      } catch (err) {
+        console.warn("[KLIPS] media copy failed:", err && err.message);
+        sendResponse({ success: false });
       }
     })();
     return true;

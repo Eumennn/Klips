@@ -1,0 +1,107 @@
+// "Copy this image / video" from the right-click menu: the video goes to the desktop app in
+// pieces, or waits in the extension (lite) when there is no app.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { test } = require("node:test");
+const vm = require("node:vm");
+
+const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+
+function worker({ app = true } = {}) {
+  const store = {};
+  const posts = [];
+  const cached = [];
+  const menus = [];
+  const event = { addListener() {} };
+  let onMessage = null;
+  let n = 0;
+  const context = vm.createContext({
+    URL, AbortSignal, TextEncoder, Blob, Response, btoa, atob, console: { log() {}, warn() {}, error() {} },
+    crypto: { randomUUID: () => "id-" + (++n) },
+    setTimeout: (f) => setImmediate(f), clearTimeout() {},
+    navigator: { platform: "Win32", language: "en", userAgent: "Windows" },
+    location: { href: "chrome-extension://id/background/background.js" },
+    fetch: async (url, opts = {}) => {
+      if (String(url).includes("/health")) return app ? { ok: true, json: async () => ({ service: "KLIPS Helper", media: true, version: "2.1.84" }) } : Promise.reject(new TypeError("refused"));
+      if (String(url).includes("/media")) {
+        posts.push({ url: String(url), body: opts.body, type: opts.headers && opts.headers["Content-Type"] });
+        return { ok: true, json: async () => ({ success: true }) };
+      }
+      return { ok: false, status: 404 };
+    },
+    caches: { open: async () => ({ put: async (k, r) => cached.push({ k, size: (await r.arrayBuffer()).byteLength }) }) },
+    chrome: {
+      runtime: {
+        onInstalled: event, onMessage: { addListener(f) { onMessage = f; } }, lastError: null,
+        getManifest: () => ({ version: "2.0.0" }), getURL: (p) => `chrome-extension://id/${p}`,
+      },
+      storage: {
+        onChanged: event,
+        local: { get(_k, cb) { const r = { ...store }; if (cb) return cb(r); return Promise.resolve(r); }, async set(o) { Object.assign(store, o); } },
+        session: { get: async () => ({}), set() {} },
+      },
+      contextMenus: { removeAll: async () => {}, create(o) { menus.push(o); }, onClicked: event },
+      tabs: { query: async () => [], onRemoved: event }, webRequest: { onBeforeRequest: event },
+    },
+  });
+  context.self = context;
+  for (const f of ["content/i18n.js", "content/helper-auth.js", "background/background.js"]) vm.runInContext(read(f), context);
+  const ask = (message) => new Promise((resolve) => { if (onMessage(message, {}, resolve) === false) {} });
+  return { ask, posts, cached, store, menus };
+}
+
+const b64 = (bytes) => Buffer.from(bytes).toString("base64");
+
+test("with the app: the pieces arrive whole and go to POST /media", async () => {
+  const w = worker();
+  const data = new Uint8Array(3000).map((_, i) => i % 251);
+  const begin = await w.ask({ action: "MEDIA_BEGIN", size: data.length, ext: "webm", source: "https://web.whatsapp.com/", marker: "https://web.whatsapp.com/" });
+  assert.equal(begin.lite, false);
+  assert.ok(begin.id);
+  assert.equal((await w.ask({ action: "MEDIA_CHUNK", id: begin.id, base64: b64(data.slice(0, 1000)) })).success, true);
+  assert.equal((await w.ask({ action: "MEDIA_CHUNK", id: begin.id, base64: b64(data.slice(1000)) })).success, true);
+  const end = await w.ask({ action: "MEDIA_END", id: begin.id });
+  assert.equal(end.success, true);
+  assert.equal(w.posts.length, 1);
+  assert.match(w.posts[0].url, /\/media\?ext=webm&source=https%3A%2F%2Fweb\.whatsapp\.com%2F$/);
+  assert.equal(w.posts[0].type, "video/webm");
+  assert.deepEqual(new Uint8Array(await w.posts[0].body.arrayBuffer()), data);
+});
+
+test("without the app: the file waits for a paste in a web chat", async () => {
+  const w = worker({ app: false });
+  const begin = await w.ask({ action: "MEDIA_BEGIN", size: 2000, ext: "mp4", source: "https://example.com/a", marker: "https://example.com/a" });
+  assert.equal(begin.lite, true);
+  await w.ask({ action: "MEDIA_CHUNK", id: begin.id, base64: b64(new Uint8Array(2000)) });
+  const end = await w.ask({ action: "MEDIA_END", id: begin.id });
+  assert.deepEqual([end.success, end.lite], [true, true]);
+  assert.equal(w.cached[0].size, 2000);
+  assert.equal(w.store.klipsPending.marker, "https://example.com/a");
+  assert.equal(w.posts.length, 0);
+});
+
+test("too big, too much, or a missing piece is refused", async () => {
+  const lite = worker({ app: false });
+  assert.equal((await lite.ask({ action: "MEDIA_BEGIN", size: 41 * 1024 * 1024, ext: "mp4" })).error, "too-big");
+  const w = worker();
+  const begin = await w.ask({ action: "MEDIA_BEGIN", size: 10, ext: "exe" });
+  assert.equal((await w.ask({ action: "MEDIA_CHUNK", id: begin.id, base64: b64(new Uint8Array(11)) })).success, false);
+  assert.equal((await w.ask({ action: "MEDIA_END", id: begin.id })).success, false);
+  const b2 = await w.ask({ action: "MEDIA_BEGIN", size: 10, ext: "exe" });
+  await w.ask({ action: "MEDIA_CHUNK", id: b2.id, base64: b64(new Uint8Array(5)) });
+  assert.equal((await w.ask({ action: "MEDIA_END", id: b2.id })).success, false);
+  assert.equal(w.posts.length, 0);
+});
+
+test("the right-click menu has copy image and copy video for every page", async () => {
+  const w = worker();
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const ids = w.menus.map((m) => m.id);
+  assert.ok(ids.includes("klips-media-image") && ids.includes("klips-media-video"));
+  const video = w.menus.find((m) => m.id === "klips-media-video");
+  assert.equal(JSON.stringify(video.contexts), JSON.stringify(["video"]));
+  assert.equal(JSON.stringify(video.documentUrlPatterns), JSON.stringify(["http://*/*", "https://*/*"]));
+  assert.equal(video.title, "KLIPS: Copy this video");
+});
