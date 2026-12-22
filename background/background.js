@@ -249,7 +249,7 @@ if (chrome.contextMenus) {
 /** "Copy this image / video" from the right-click menu: puts content/media-copy.js into the
  *  frame that was clicked (the click gives access to that tab) and tells it what to copy. */
 async function copyMediaFromMenu(info, tab) {
-  const what = info.menuItemId === "klips-media-image" ? "image" : "video";
+  const what = info.menuItemId === "klips-media-image" ? "image" : info.menuItemId === "klips-media-auto" ? "auto" : "video";
   let host = "";
   try { host = new URL(info.frameUrl || info.pageUrl || tab.url || "").hostname; } catch (_) {}
   // the store copy stays away from YouTube (store rules), as everywhere else
@@ -262,7 +262,7 @@ async function copyMediaFromMenu(info, tab) {
   const isMac = /Mac/i.test(navigator.userAgent || "");
   const strings = { pasteKey: isMac ? "⌘V" : "Ctrl+V" };
   for (const k of ["mediaImageCopied", "mediaVideoCopied", "mediaVideoLite", "mediaWorking", "mediaWorkingPct",
-    "mediaFailed", "mediaStream", "mediaNone", "mediaTooBig", "mediaNeedsApp"]) strings[k] = T(k);
+    "mediaFailed", "mediaStream", "mediaNone", "mediaTooBig", "mediaNeedsApp", "mediaNothing"]) strings[k] = T(k);
   const target = { tabId: tab.id, frameIds: [info.frameId || 0] };
   try {
     await chrome.scripting.executeScript({ target, files: ["content/media-copy.js"] });
@@ -275,6 +275,17 @@ async function copyMediaFromMenu(info, tab) {
       void chrome.runtime.lastError;
       if (r && r.result) sendStat("media-" + r.result, /lite|image/.test(r.result) ? "web" : "app", info.pageUrl || tab.url || "");
     });
+}
+
+// Alt+Shift+C: the same for the video or picture on screen. For sites with their own right-click
+// menu (Discord, WhatsApp Web), where the browser's menu, and so KLIPS's item, doesn't show.
+if (chrome.commands && chrome.commands.onCommand) {
+  chrome.commands.onCommand.addListener(async (command, tab) => {
+    if (command !== "copy-media") return;
+    if (!tab) [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || tab.id == null || !/^https?:/i.test(tab.url || "")) return;
+    copyMediaFromMenu({ menuItemId: "klips-media-auto", frameId: 0, pageUrl: tab.url, srcUrl: "" }, tab);
+  });
 }
 
 // Videos sent in pieces by media-copy.js (a message can't carry a big file in one go)

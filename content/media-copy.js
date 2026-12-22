@@ -64,6 +64,31 @@
     return all.sort((a, b) => visibleArea(b) - visibleArea(a))[0] || null;
   }
 
+  /** Alt+Shift+C: what is under the mouse, else the biggest video on screen, else the biggest
+   *  picture (small ones, like avatars and emoji, don't count). */
+  function pickOnScreen() {
+    const imgSrc = (i) => i.currentSrc || i.src;
+    const bigImg = (i) => i.naturalWidth >= 120 && i.naturalHeight >= 120 && visibleArea(i) >= 120 * 120 && imgSrc(i);
+    const hovered = Array.from(document.querySelectorAll(":hover")).pop();
+    for (let el = hovered; el && el !== document.body; el = el.parentElement) {
+      if (el.tagName === "VIDEO" && (el.currentSrc || el.src)) return { type: "video", src: el.currentSrc || el.src };
+      if (el.tagName === "IMG" && bigImg(el)) return { type: "image", src: imgSrc(el) };
+      // the mouse is on a player's controls or a picture's frame: look inside that box
+      const v = el.querySelector && el.querySelector("video");
+      if (v && visibleArea(v) && (v.currentSrc || v.src)) return { type: "video", src: v.currentSrc || v.src };
+      const imgs = el.querySelectorAll ? Array.from(el.querySelectorAll("img")).filter(bigImg) : [];
+      if (imgs.length === 1) return { type: "image", src: imgSrc(imgs[0]) };
+      if (imgs.length > 1) break;
+    }
+    const videos = Array.from(document.querySelectorAll("video")).filter((v) => visibleArea(v) && (v.currentSrc || v.src));
+    if (videos.length) {
+      const v = videos.sort((a, b) => visibleArea(b) - visibleArea(a))[0];
+      return { type: "video", src: v.currentSrc || v.src };
+    }
+    const imgs = Array.from(document.images).filter(bigImg).sort((a, b) => visibleArea(b) - visibleArea(a));
+    return imgs.length ? { type: "image", src: imgSrc(imgs[0]) } : null;
+  }
+
   /* ---------- reading the file ---------- */
   async function readHere(url) {
     const res = await fetch(url, { credentials: "include" });
@@ -164,7 +189,13 @@
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     if (!msg || msg.action !== "MEDIA_COPY") return;
     S = msg.strings || {};
-    const run = msg.mediaType === "image" ? copyImage(msg.srcUrl) : copyVideo(msg.srcUrl);
+    let type = msg.mediaType, src = msg.srcUrl;
+    if (type === "auto") {
+      const found = pickOnScreen();
+      if (!found) { toast(t("mediaNothing"), "bad"); reply({ result: "auto-none" }); return; }
+      type = found.type; src = found.src;
+    }
+    const run = type === "image" ? copyImage(src) : copyVideo(src);
     run.then((result) => reply({ result }), () => reply({ result: "error" }));
     return true;
   });

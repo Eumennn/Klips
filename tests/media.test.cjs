@@ -94,6 +94,14 @@ test("too big, too much, or a missing piece is refused", async () => {
   assert.equal(w.posts.length, 0);
 });
 
+test("Alt+Shift+C is declared, and its text exists in every language", () => {
+  const m = JSON.parse(read("manifest.json"));
+  assert.equal(m.commands["copy-media"].suggested_key.default, "Alt+Shift+C");
+  const i18n = read("content/i18n.js");
+  assert.equal((i18n.match(/mediaNothing:/g) || []).length, 5);   // en/tr pair + es, it, fr, de
+  assert.match(read("background/background.js"), /onCommand\.addListener[\s\S]{0,300}"copy-media"[\s\S]{0,400}klips-media-auto/);
+});
+
 test("the right-click menu has copy image and copy video for every page", async () => {
   const w = worker();
   await new Promise((r) => setImmediate(r));

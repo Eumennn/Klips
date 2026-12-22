@@ -26,6 +26,12 @@
       "128": "icons/icon128.png"
     }
   },
+  "commands": {
+    "copy-media": {
+      "suggested_key": { "default": "Alt+Shift+C" },
+      "description": "Copy the video or image on screen (or under the mouse)"
+    }
+  },
   "options_ui": {
     "page": "popup/settings.html",
     "open_in_tab": true
