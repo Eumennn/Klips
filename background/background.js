@@ -288,6 +288,41 @@ if (chrome.commands && chrome.commands.onCommand) {
   });
 }
 
+/** Runs in the page (world MAIN, so through the page's own service worker): reads a file the way
+ *  a video player does, in byte ranges, and posts it to media-copy.js. Self-contained: it is
+ *  sent to the page as source text. */
+function readByRangesInPage(url, nonce, max) {
+  const post = (data, transfer) => window.postMessage(Object.assign({ klipsMediaNonce: nonce }, data), location.origin, transfer || []);
+  (async () => {
+    const parts = [];
+    let at = 0, total = null, type = "";
+    for (let round = 0; round < 5000; round++) {
+      const res = await fetch(url, { headers: { Range: `bytes=${at}-` }, credentials: "include" });
+      if (res.status === 200 && at === 0) {          // the whole file at once
+        const buf = await res.arrayBuffer();
+        post({ buf, type: res.headers.get("Content-Type") || "" }, [buf]);
+        return;
+      }
+      if (res.status !== 206) throw new Error(`http-${res.status}`);
+      type = type || res.headers.get("Content-Type") || "";
+      const range = /bytes\s+(\d+)-(\d+)\/(\d+|\*)/i.exec(res.headers.get("Content-Range") || "");
+      const buf = await res.arrayBuffer();
+      if (!buf.byteLength) break;
+      if (range && Number(range[1]) !== at) throw new Error("range-mismatch");
+      parts.push(buf);
+      at += buf.byteLength;
+      if (at > max) throw new Error("too-big");
+      if (range && range[3] !== "*") total = Number(range[3]);
+      if (!range || (total !== null && at >= total)) break;
+      if (total) post({ progress: Math.round((at / total) * 100) });
+    }
+    const whole = new Uint8Array(at);
+    let o = 0;
+    for (const p of parts) { whole.set(new Uint8Array(p), o); o += p.byteLength; }
+    post({ buf: whole.buffer, type }, [whole.buffer]);
+  })().catch((e) => post({ error: String((e && e.message) || e).slice(0, 40) }));
+}
+
 // Videos sent in pieces by media-copy.js (a message can't carry a big file in one go)
 const mediaUploads = new Map();
 const MEDIA_MAX = 500 * 1024 * 1024;
@@ -1230,6 +1265,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ success: false, error: (err && err.message) || "fetch-failed" });
       }
     })();
+    return true;
+  }
+
+  if (message.action === "FETCH_IN_PAGE") {
+    // a same-site address only the page can read (WhatsApp Web's /stream/video): read it there
+    const tabId = sender.tab && sender.tab.id;
+    let sameSite = false;
+    try { sameSite = new URL(message.url).origin === new URL(sender.url || sender.tab.url).origin; } catch (_) {}
+    if (tabId == null || !sameSite || !/^[\w-]{8,64}$/.test(String(message.nonce || ""))) { sendResponse({ success: false, error: "page-refused" }); return false; }
+    chrome.scripting.executeScript({
+      target: { tabId, frameIds: [sender.frameId || 0] }, world: "MAIN",
+      func: readByRangesInPage, args: [message.url, message.nonce, MEDIA_MAX],
+    }).then(() => sendResponse({ success: true }), (e) => sendResponse({ success: false, error: "page-" + ((e && e.message) || "error").slice(0, 30) }));
     return true;
   }
 

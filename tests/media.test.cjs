@@ -13,6 +13,7 @@ function worker({ app = true } = {}) {
   const posts = [];
   const cached = [];
   const menus = [];
+  const scripts = [];
   const event = { addListener() {} };
   let onMessage = null;
   let n = 0;
@@ -43,12 +44,14 @@ function worker({ app = true } = {}) {
       },
       contextMenus: { removeAll: async () => {}, create(o) { menus.push(o); }, onClicked: event },
       tabs: { query: async () => [], onRemoved: event }, webRequest: { onBeforeRequest: event },
+      scripting: { executeScript: async (o) => { scripts.push(o); return []; } },
     },
   });
   context.self = context;
   for (const f of ["content/i18n.js", "content/helper-auth.js", "background/background.js"]) vm.runInContext(read(f), context);
   const ask = (message) => new Promise((resolve) => { if (onMessage(message, {}, resolve) === false) {} });
-  return { ask, posts, cached, store, menus };
+  const raw = (message, sender, reply) => onMessage(message, sender, reply);
+  return { ask, raw, posts, cached, store, menus, scripts };
 }
 
 const b64 = (bytes) => Buffer.from(bytes).toString("base64");
@@ -92,6 +95,21 @@ test("too big, too much, or a missing piece is refused", async () => {
   await w.ask({ action: "MEDIA_CHUNK", id: b2.id, base64: b64(new Uint8Array(5)) });
   assert.equal((await w.ask({ action: "MEDIA_END", id: b2.id })).success, false);
   assert.equal(w.posts.length, 0);
+});
+
+test("reading inside the page is only for the page's own site", async () => {
+  const w = worker();
+  const ask = (message, sender) => new Promise((resolve) => w.raw(message, sender, resolve));
+  const tab = { id: 7, url: "https://web.whatsapp.com/" };
+  const other = await ask({ action: "FETCH_IN_PAGE", url: "https://evil.example/a.mp4", nonce: "abcdefgh12" }, { tab, url: tab.url, frameId: 0 });
+  assert.deepEqual([other.success, other.error], [false, "page-refused"]);
+  const badNonce = await ask({ action: "FETCH_IN_PAGE", url: "https://web.whatsapp.com/stream/video?key=1", nonce: "x" }, { tab, url: tab.url, frameId: 0 });
+  assert.equal(badNonce.success, false);
+  const ok = await ask({ action: "FETCH_IN_PAGE", url: "https://web.whatsapp.com/stream/video?key=1", nonce: "abcdefgh12" }, { tab, url: tab.url, frameId: 0 });
+  assert.equal(ok.success, true);
+  assert.equal(w.scripts[0].world, "MAIN");
+  assert.equal(w.scripts[0].target.tabId, 7);
+  assert.equal(w.scripts[0].args[0], "https://web.whatsapp.com/stream/video?key=1");
 });
 
 test("Alt+Shift+C is declared, and its text exists in every language", () => {

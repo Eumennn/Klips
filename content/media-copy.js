@@ -39,6 +39,12 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { box.className = (kind || "") + " hide"; }, kind === "busy" ? 60000 : 4500);
   }
+  /** "This one couldn't be copied." with a short reason, so a report can say what went wrong. */
+  function failed(code) {
+    console.warn("[KLIPS] media copy failed:", code);
+    toast(t("mediaFailed") + " (" + String(code).slice(0, 40) + ")", "bad");
+    return String(code);
+  }
   const t = (k, v) => { let s = S[k] || k; for (const a in (v || {})) s = s.replace("{" + a + "}", v[a]); return s; };
 
   /* ---------- which element ---------- */
@@ -104,10 +110,33 @@
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return new Blob([bytes], { type: r.type || "" });
   }
+  /** Read by the page itself, the way its player asks (byte ranges). WhatsApp Web plays videos
+   *  from an address its own service worker makes up (/stream/video?key=…); asked plainly, that
+   *  address is a 404. The file comes back through window messages. */
+  function readInPage(url) {
+    return new Promise((ok, no) => {
+      const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      let timer = null;
+      const onMsg = (e) => {
+        if (e.source !== window || !e.data || e.data.klipsMediaNonce !== nonce) return;
+        if (e.data.progress) { toast(t("mediaWorkingPct", { pct: Math.min(99, e.data.progress) }), "busy"); return; }
+        window.removeEventListener("message", onMsg);
+        clearTimeout(timer);
+        if (e.data.error) no(new Error(e.data.error));
+        else ok(new Blob([e.data.buf], { type: e.data.type || "" }));
+      };
+      window.addEventListener("message", onMsg);
+      timer = setTimeout(() => { window.removeEventListener("message", onMsg); no(new Error("page-timeout")); }, 5 * 60 * 1000);
+      chrome.runtime.sendMessage({ action: "FETCH_IN_PAGE", url, nonce }).then((r) => {
+        if (!r || !r.success) { window.removeEventListener("message", onMsg); clearTimeout(timer); no(new Error((r && r.error) || "page-refused")); }
+      }, (e) => { window.removeEventListener("message", onMsg); clearTimeout(timer); no(e); });
+    });
+  }
   async function readMedia(url) {
     try { return await readHere(url); } catch (e) {
-      if (/^https?:/i.test(url)) return readThroughExtension(url);
-      throw e;
+      if (!/^https?:/i.test(url)) throw e;
+      if (new URL(url, location.href).origin === location.origin) return readInPage(url);
+      return readThroughExtension(url);
     }
   }
 
@@ -138,9 +167,7 @@
       toast(t("mediaImageCopied", { key: S.pasteKey }), "ok");
       return "image";
     } catch (e) {
-      console.warn("[KLIPS] image copy failed:", e);
-      toast(t("mediaFailed"), "bad");
-      return "image-failed";
+      return failed("image-" + ((e && (e.name || e.message)) || "error"));
     }
   }
 
@@ -161,10 +188,10 @@
     let blob;
     try { blob = await readMedia(url); } catch (e) {
       // a blob: that can't be read is a MediaSource stream (pieces), not a file
-      toast(t(/^blob:/.test(url) ? "mediaStream" : "mediaFailed"), "bad");
-      return /^blob:/.test(url) ? "video-stream" : "video-fetch-failed";
+      if (/^blob:/.test(url)) { toast(t("mediaStream"), "bad"); return "video-stream"; }
+      return failed("fetch-" + ((e && e.message) || "error"));
     }
-    if (!blob.size || /^(text|application\/(json|xml))/i.test(blob.type)) { toast(t("mediaFailed"), "bad"); return "video-not-video"; }
+    if (!blob.size || /^(text|application\/(json|xml))/i.test(blob.type)) { return failed("not-video-" + (blob.type || blob.size)); }
     const ext = (/video\/(mp4|webm|quicktime)/.exec(blob.type) || [])[1] || "mp4";
     const begin = await chrome.runtime.sendMessage({
       action: "MEDIA_BEGIN", size: blob.size, ext: ext === "quicktime" ? "mov" : ext,
@@ -177,11 +204,11 @@
     }
     for (let at = 0; at < blob.size; at += CHUNK) {
       const ok = await chrome.runtime.sendMessage({ action: "MEDIA_CHUNK", id: begin.id, base64: await blobToBase64(blob.slice(at, at + CHUNK)) });
-      if (!ok || !ok.success) { toast(t("mediaFailed"), "bad"); return "video-send-failed"; }
+      if (!ok || !ok.success) return failed("send");
       toast(t("mediaWorkingPct", { pct: Math.min(99, Math.round(((at + CHUNK) / blob.size) * 100)) }), "busy");
     }
     const done = await chrome.runtime.sendMessage({ action: "MEDIA_END", id: begin.id });
-    if (!done || !done.success) { toast(t("mediaFailed"), "bad"); return "video-app-failed"; }
+    if (!done || !done.success) return failed("save-" + ((done && done.error) || (begin.lite ? "lite" : "app")));
     toast(t(done.lite ? "mediaVideoLite" : "mediaVideoCopied", { key: S.pasteKey }), "ok");
     return done.lite ? "video-lite" : "video";
   }
@@ -196,7 +223,7 @@
       type = found.type; src = found.src;
     }
     const run = type === "image" ? copyImage(src) : copyVideo(src);
-    run.then((result) => reply({ result }), () => reply({ result: "error" }));
+    run.then((result) => reply({ result }), (e) => reply({ result: failed((e && (e.name || e.message)) || "error") }));
     return true;
   });
 })();
