@@ -260,8 +260,41 @@ document.addEventListener("DOMContentLoaded", async () => {
         urlInput.value = tab.url;
         if (clearInputBtn) clearInputBtn.style.display = "block";
       }
+      // A site without a KLIPS button (WhatsApp Web, Discord, a forum…): copy what it shows
+      if (!p && /^https?:/i.test(tab.url) && !/^https?:\/\/([^/]*\.)?(youtube\.com|youtu\.be)\//i.test(tab.url)) setupPageCopy(tab);
     }
   } catch (_) {}
+
+  async function setupPageCopy(tab) {
+    const box = document.getElementById("page-copy");
+    const btn = document.getElementById("page-copy-btn");
+    if (!box || !btn) return;
+    box.hidden = false;
+    btn.addEventListener("click", () => {
+      // the popup closes first, so the page has the focus again (the clipboard needs it)
+      chrome.runtime.sendMessage({ action: "COPY_MEDIA_TAB", tabId: tab.id }).catch(() => {});
+      window.close();
+    });
+    // the shortcut, or a way to set one (browsers don't always give it the suggested keys)
+    let shortcut = "";
+    try {
+      const cmd = (await chrome.commands.getAll()).find((c) => c.name === "copy-media");
+      shortcut = (cmd && cmd.shortcut) || "";
+    } catch (_) {}
+    const kbd = document.getElementById("page-copy-kbd");
+    const set = document.getElementById("page-copy-set");
+    if (shortcut) {
+      kbd.textContent = shortcut;
+      kbd.title = T("pShortcutTitle");
+      kbd.hidden = false;
+    } else if (chrome.commands && chrome.commands.openShortcutSettings) {
+      set.hidden = false;   // Firefox
+      set.addEventListener("click", () => { chrome.commands.openShortcutSettings(); window.close(); });
+    } else if (!/firefox/i.test(navigator.userAgent)) {
+      set.hidden = false;   // Chromium: chrome://extensions/shortcuts (Brave, Edge and Opera open their own)
+      set.addEventListener("click", () => { chrome.tabs.create({ url: "chrome://extensions/shortcuts" }); window.close(); });
+    }
+  }
 
   // Paste shortcut
   pasteBtn.addEventListener("click", async () => {

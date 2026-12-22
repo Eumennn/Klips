@@ -43,7 +43,8 @@ function worker({ app = true } = {}) {
         session: { get: async () => ({}), set() {} },
       },
       contextMenus: { removeAll: async () => {}, create(o) { menus.push(o); }, onClicked: event },
-      tabs: { query: async () => [], onRemoved: event }, webRequest: { onBeforeRequest: event },
+      tabs: { query: async () => [], onRemoved: event, get: async (id) => ({ id, url: "https://web.whatsapp.com/" }), sendMessage() {} },
+      webRequest: { onBeforeRequest: event },
       scripting: { executeScript: async (o) => { scripts.push(o); return []; } },
     },
   });
@@ -110,6 +111,19 @@ test("reading inside the page is only for the page's own site", async () => {
   assert.equal(w.scripts[0].world, "MAIN");
   assert.equal(w.scripts[0].target.tabId, 7);
   assert.equal(w.scripts[0].args[0], "https://web.whatsapp.com/stream/video?key=1");
+});
+
+test("the popup's button copies what the active tab shows; a page can't ask for it", async () => {
+  const w = worker();
+  const ask = (message, sender) => new Promise((resolve) => { w.raw(message, sender, resolve); setImmediate(resolve); });
+  await ask({ action: "COPY_MEDIA_TAB", tabId: 42 }, { tab: { id: 9, url: "https://evil.example/" } });
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(w.scripts.length, 0);
+  await ask({ action: "COPY_MEDIA_TAB", tabId: 42 }, {});
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(w.scripts.length, 1);
+  assert.equal(w.scripts[0].target.tabId, 42);
+  assert.equal(w.scripts[0].files[0], "content/media-copy.js");
 });
 
 test("Alt+Shift+C is declared, and its text exists in every language", () => {

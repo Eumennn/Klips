@@ -1268,6 +1268,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.action === "COPY_MEDIA_TAB") {
+    // the popup's "Copy the video on this page"; it has closed by now, give the page its focus back
+    if (sender.tab || typeof message.tabId !== "number") return false;
+    chrome.tabs.get(message.tabId).then((tab) => {
+      if (!tab || !/^https?:/i.test(tab.url || "")) return;
+      setTimeout(() => copyMediaFromMenu({ menuItemId: "klips-media-auto", frameId: 0, pageUrl: tab.url, srcUrl: "" }, tab), 150);
+    }, () => {});
+    return false;
+  }
+
   if (message.action === "FETCH_IN_PAGE") {
     // a same-site address only the page can read (WhatsApp Web's /stream/video): read it there
     const tabId = sender.tab && sender.tab.id;

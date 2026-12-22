@@ -63,6 +63,18 @@
         <button type="button" class="upd-x" id="upd-x" data-i18n-aria="updDismiss" aria-label="Dismiss">×</button>
       </div>
 
+      <!-- Sites without a KLIPS button (WhatsApp Web, Discord, forums…): copy what the page shows -->
+      <div class="page-copy" id="page-copy" hidden>
+        <button type="button" class="page-copy-btn" id="page-copy-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="14" height="14" rx="3"></rect><path d="M16.5 10l5-3v10l-5-3"></path></svg>
+          <span data-i18n="pCopyPage">Copy the video on this page</span>
+        </button>
+        <div class="page-copy-hint">
+          <kbd id="page-copy-kbd" hidden></kbd>
+          <button type="button" class="setup-link" id="page-copy-set" data-i18n="pSetShortcut" hidden>Set a shortcut</button>
+        </div>
+      </div>
+
       <!-- URL Input Card -->
       <div class="cmd-bar" id="input-section">
         <div class="input-field-wrap">
