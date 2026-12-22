@@ -56,6 +56,9 @@ has=$(python3 -c 'import sys, zipfile, re; print(re.search(r"__version__ = .([0-
 newest=$(curl -sI https://github.com/yt-dlp/yt-dlp/releases/latest | tr -d '\r' | sed -n 's|^location:.*/tag/||Ip')
 [[ -n "$newest" && "$has" = "$newest" ]] && ok "yt-dlp updates itself" "$has" || no "yt-dlp updates itself" "has '$has', newest '$newest'"
 
+# KLIPS in the top row of the share sheet (Direct Share): the shortcut the app publishes on start
+adb shell dumpsys shortcut "$PKG" | tr -d '\r' | grep -q "id=klips_share" && ok "KLIPS in the share sheet's top row" "shortcut published" || no "KLIPS in the share sheet's top row" "no shortcut"
+
 buddy share "$TIKTOK"
 pick KLIPS 2-share-menu && ok "KLIPS in the share menu" "picked" || no "KLIPS in the share menu" "not found"
 ready && ok "shared link" "video ready" || no "shared link" "not ready"

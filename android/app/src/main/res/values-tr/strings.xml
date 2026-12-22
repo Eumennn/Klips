@@ -35,4 +35,5 @@
     <string name="sound_off">Sesi kapat</string>
     <string name="update">Yeni sürüm</string>
     <string name="no_browser">Tarayıcı bulunamadı.</string>
+    <string name="share_target">Videoyu kopyala</string>
 </resources>

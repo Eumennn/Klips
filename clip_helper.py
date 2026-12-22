@@ -879,7 +879,7 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False, long_side=128
             cmd = [
                 FFMPEG_PATH, "-y", "-i", file_path,
                 "-c:v", "copy",
-                "-c:a", "aac", "-b:a", "128k",
+                "-c:a", "aac", "-b:a", "192k",
                 "-movflags", "+faststart",
                 out_path
             ]
@@ -888,7 +888,7 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False, long_side=128
             cmd = [
                 FFMPEG_PATH, "-y", "-i", file_path,
                 *_x264_args(stderr, long_side),
-                "-c:a", "aac", "-b:a", "128k",
+                "-c:a", "aac", "-b:a", "192k",
                 "-movflags", "+faststart",
                 out_path
             ]
@@ -970,7 +970,7 @@ def trim_clip(file_path, start_sec, end_sec):
         run_ffmpeg([
             FFMPEG_PATH, "-y", "-ss", f"{start_sec:.3f}", "-i", file_path, "-t", f"{end_sec - start_sec:.3f}",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out,
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out,
         ], timeout=900, duration=end_sec - start_sec, span=(66, 80))
         if os.path.exists(out) and os.path.getsize(out) > 5000:
             print(f"⚡ [KLIPS] Cut {start_sec:.1f}s-{end_sec:.1f}s")
@@ -1088,7 +1088,7 @@ def change_speed(file_path, speed):
         fps = min(30.0, float(fps_m.group(1)) * max(1.0, speed)) if fps_m and float(fps_m.group(1)) > 0 else 30.0
         cmd = [FFMPEG_PATH, "-y", "-i", file_path, "-map", "0:v:0", "-vf", f"setpts=PTS/{speed:g},fps={fps:g}"]
         if " Audio:" in probe:
-            cmd += ["-map", "0:a:0", "-af", f"atempo={speed:g}", "-c:a", "aac", "-b:a", "128k"]
+            cmd += ["-map", "0:a:0", "-af", f"atempo={speed:g}", "-c:a", "aac", "-b:a", "192k"]
         cmd += ["-c:v", "libx264", "-preset", POST_PRESET, "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]
         run_ffmpeg(cmd, timeout=900, duration=_probe_duration(probe) / speed, span=(80, 88))
         if os.path.exists(out) and os.path.getsize(out) > 15000:
@@ -1127,7 +1127,7 @@ def add_post_card(file_path, card_id):
                  f"[0:v]fps={fps:g},scale={w}:-2:flags=lanczos,setsar=1,format=yuv420p[v];"
                  f"[c][v]vstack=inputs=2:shortest=1,pad=ceil(iw/2)*2:ceil(ih/2)*2[o]")
         cmd = [FFMPEG_PATH, "-y", "-i", file_path, "-loop", "1", "-framerate", f"{fps:g}", "-i", card, "-filter_complex", graph, "-map", "[o]"]
-        audio_kbps = 128
+        audio_kbps = 160
         if has_audio:
             cmd += ["-map", "0:a:0", "-c:a", "aac", "-b:a", f"{audio_kbps}k"]
         cmd += ["-c:v", "libx264", "-preset", POST_PRESET, "-pix_fmt", "yuv420p"]
@@ -1173,7 +1173,7 @@ def fit_for_chat(file_path):
         duration = _probe_duration(probe)
         if duration <= 0 or duration > CHAT_FIT_MAX_SECONDS:
             return file_path
-        audio_kbps = 96
+        audio_kbps = 128
         total_kbps = (CHAT_LIMIT_MB * 8192) / duration * 0.92   # 8% headroom for container overhead
         video_kbps = int(max(300, min(5000, total_kbps - audio_kbps)))
         out = os.path.join(os.path.dirname(file_path), f"chat_{os.path.basename(file_path)}")
@@ -1228,7 +1228,7 @@ def merge_audio_track(video_file, audio_url, headers):
         subprocess.run([
             FFMPEG_PATH, "-y", "-i", video_file, "-i", audio_file,
             "-map", "0:v:0", "-map", "1:a:0",
-            "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
             "-shortest", "-movflags", "+faststart", merged,
         ], capture_output=True, check=True, **_SUBPROCESS_FLAGS)
         if os.path.exists(merged) and os.path.getsize(merged) > 15000:
