@@ -25,13 +25,13 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -365,7 +365,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun clear() {
-        AlertDialog.Builder(this).setMessage(R.string.clear_ask)
+        MaterialAlertDialogBuilder(this).setMessage(R.string.clear_ask)
             .setPositiveButton(R.string.clear) { _, _ -> History.clear(this); showRecent() }
             .setNegativeButton(R.string.cancel, null)
             .show()
