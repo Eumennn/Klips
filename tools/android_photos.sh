@@ -33,7 +33,7 @@ gallery() { adb shell "ls /sdcard/Pictures/KLIPS 2>/dev/null" | tr -d '\r' | gre
 adb install -r -g apks/klips.apk || exit 1
 adb install -r -g apks/buddy.apk || exit 1
 adb shell wm size 886x1920; adb shell wm density 345; sleep 5
-W=886; H=1920
+read -r W H <<< "$(adb exec-out screencap -p | python3 -c 'import sys, struct; print(*struct.unpack(">II", sys.stdin.buffer.read()[16:24]))')"   # an old emulator may stay smaller
 adb logcat -c
 echo "| Android $(adb shell getprop ro.build.version.release | tr -d '\r') | |" > "$SUMMARY"; echo "|---|---|" >> "$SUMMARY"
 open; sleep 25; shot 0-empty
@@ -53,7 +53,7 @@ tiktok 16 https://www.tiktok.com/@chillezy/photo/7240568259186019630
 LINKS
 
 # the TikTok post is open: next photo, send one, send all, copy, save
-adb shell input swipe 700 700 150 700 200; sleep 2; shot 2-second-photo
+adb shell input swipe $((W * 4 / 5)) $((H * 2 / 5)) $((W / 5)) $((H * 2 / 5)) 200; sleep 2; shot 2-second-photo
 ui | grep -q '2/16' && ok "swipe" "2/16" || no "swipe" "no 2/16"
 button send_one; pick Buddy; g=$(got); [[ "$g" = "Got 1 item"*"image/jpeg"* ]] && ok "Send only this one" "$g" || no "Send only this one" "$g"
 open; button send; sleep 3; shot 3-send-all; pick Buddy; g=$(got); [[ "$g" = "Got 16 item"*"image/jpeg"* ]] && ok "Send all" "$g" || no "Send all" "$g"
