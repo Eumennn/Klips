@@ -31,6 +31,33 @@
             android:layout_width="0dp"
             android:layout_weight="1" />
 
+        <TextView
+            android:id="@+id/clear"
+            style="@style/Klips.Label"
+            android:layout_height="44dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/clear"
+            android:textColor="@color/ink2"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/recents"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="4dp"
+            android:clickable="true"
+            android:contentDescription="@string/recent"
+            android:focusable="true"
+            android:padding="11dp"
+            android:src="@drawable/ic_history"
+            android:stateListAnimator="@animator/press"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/update"
             style="@style/Klips.Update"
@@ -138,6 +165,15 @@
                 android:text="@string/idle_hint" />
         </LinearLayout>
 
+        <!-- opened from the launcher again: the last clips -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recent"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingBottom="8dp"
+            android:visibility="gone" />
+
         <!-- one card: it fills up while the video comes, then it is the video -->
         <FrameLayout
             android:id="@+id/card"
@@ -151,6 +187,14 @@
                 android:id="@+id/preview"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
+
+            <!-- a photo post: its photos, side by side -->
+            <androidx.viewpager2.widget.ViewPager2
+                android:id="@+id/pages"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#111113"
+                android:visibility="gone" />
 
             <FrameLayout
                 android:id="@+id/loading"
@@ -206,6 +250,22 @@
                     android:layout_gravity="top|end"
                     android:contentDescription="@string/delete"
                     android:src="@drawable/ic_delete" />
+
+                <TextView
+                    android:id="@+id/count"
+                    style="@style/Klips.Over"
+                    android:layout_gravity="top|center_horizontal"
+                    android:layout_marginStart="0dp"
+                    android:visibility="gone" />
+
+                <!-- sends only the photo on the screen -->
+                <ImageView
+                    android:id="@+id/send_one"
+                    style="@style/Klips.OverRound"
+                    android:layout_gravity="bottom|end"
+                    android:contentDescription="@string/send_one"
+                    android:src="@drawable/ic_send"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/meta"
@@ -323,6 +383,7 @@
             android:src="@drawable/ic_send" />
 
         <TextView
+            android:id="@+id/send_label"
             style="@style/Klips.Label.Dark"
             android:text="@string/send" />
     </LinearLayout>

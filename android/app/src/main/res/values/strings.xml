@@ -2,13 +2,13 @@
 <resources>
     <string name="app_name">KLIPS</string>
     <string name="idle_title">Tap Share, pick KLIPS</string>
-    <string name="idle_hint">Do it on a video in TikTok, Instagram, X or Reddit. Your friends get the video itself, not a link.</string>
-    <string name="loading_title">Getting the video…</string>
+    <string name="idle_hint">Do it on a video or photo in TikTok, Instagram, X or Reddit. Your friends get the video itself, not a link.</string>
+    <string name="loading_title">Getting it…</string>
     <string name="preparing">Preparing…</string>
     <string name="downloading">Downloading</string>
     <string name="ready_title">Ready</string>
-    <string name="error_title">Couldn\'t get this video</string>
-    <string name="failed">It may be private, removed, or not a video. Try again in a moment.</string>
+    <string name="error_title">Couldn\'t get this one</string>
+    <string name="failed">It may be private, removed, or have no video or photo. Try again in a moment.</string>
     <string name="reddit_blocked">Reddit is not letting this connection in. Try again later.</string>
     <string name="no_link">There was no link in what you shared.</string>
     <string name="retry">Try again</string>
@@ -16,11 +16,11 @@
     <string name="copy">Copy</string>
     <string name="save">Save</string>
     <string name="delete">Delete</string>
-    <string name="copied">Video copied</string>
-    <string name="saved">Saved to Movies/KLIPS</string>
+    <string name="copied">Copied</string>
+    <string name="saved">Saved to your gallery</string>
     <string name="save_failed">Couldn\'t save</string>
     <string name="deleted">Deleted</string>
-    <string name="finding">Finding the video…</string>
+    <string name="finding">Looking for it…</string>
     <string name="pct">%1$d%%</string>
     <string name="copied_short">Copied</string>
     <string name="saved_short">Saved</string>
@@ -36,5 +36,15 @@
     <string name="sound_off">Turn sound off</string>
     <string name="update">New version</string>
     <string name="no_browser">No browser found.</string>
-    <string name="share_target">Copy the video</string>
+    <string name="share_target">Copy with KLIPS</string>
+    <string name="send_photo">Send photo</string>
+    <string name="send_all">Send all %1$d</string>
+    <string name="send_one">Send only this one</string>
+    <string name="recent">Recent clips</string>
+    <string name="clear">Clear</string>
+    <string name="clear_ask">Clear the list of recent clips? Clips you saved stay in your gallery.</string>
+    <string name="just_now">Just now</string>
+    <string name="copy_link">Copy link</string>
+    <string name="open_post">Open the post</string>
+    <string name="remove">Remove from the list</string>
 </resources>

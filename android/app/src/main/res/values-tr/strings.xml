@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="idle_title">Paylaş\'a dokun, KLIPS\'i seç</string>
-    <string name="idle_hint">TikTok, Instagram, X ya da Reddit\'te dene. Bağlantı değil, videonun kendisi gider.</string>
-    <string name="loading_title">Video alınıyor…</string>
+    <string name="idle_hint">TikTok, Instagram, X ya da Reddit\'te bir videoda veya fotoğrafta dene. Bağlantı değil, kendisi gider.</string>
+    <string name="loading_title">Alınıyor…</string>
     <string name="preparing">Hazırlanıyor…</string>
     <string name="downloading">İndiriliyor</string>
     <string name="ready_title">Hazır</string>
-    <string name="error_title">Bu video alınamadı</string>
-    <string name="failed">Gizli, kaldırılmış ya da video olmayabilir. Biraz sonra tekrar dene.</string>
+    <string name="error_title">Bu alınamadı</string>
+    <string name="failed">Gizli ya da kaldırılmış olabilir, içinde video ya da fotoğraf olmayabilir. Biraz sonra tekrar dene.</string>
     <string name="reddit_blocked">Reddit bu bağlantıya izin vermiyor. Daha sonra tekrar dene.</string>
     <string name="no_link">Paylaştığın şeyde bağlantı yoktu.</string>
     <string name="retry">Tekrar dene</string>
@@ -15,19 +15,19 @@
     <string name="copy">Kopyala</string>
     <string name="save">Kaydet</string>
     <string name="delete">Sil</string>
-    <string name="copied">Video kopyalandı</string>
-    <string name="saved">Filmler/KLIPS klasörüne kaydedildi</string>
+    <string name="copied">Kopyalandı</string>
+    <string name="saved">Galeriye kaydedildi</string>
     <string name="save_failed">Kaydedilemedi</string>
     <string name="deleted">Silindi</string>
-    <string name="finding">Video aranıyor…</string>
+    <string name="finding">Aranıyor…</string>
     <string name="pct">%%%1$d</string>
     <string name="copied_short">Kopyalandı</string>
     <string name="saved_short">Kaydedildi</string>
     <!-- the hard spaces keep the last letter off the edge, where it was cut -->
     <string name="from_site">\u00A0%1$s\u00A0</string>
     <string name="cancel">Vazgeç</string>
-    <string name="expired_title">Bu video silindi</string>
-    <string name="expired">Videolar 10 dakika sonra kendiliğinden silinir. Yeniden almak için Tekrar dene\'ye dokun.</string>
+    <string name="expired_title">Bu klip silindi</string>
+    <string name="expired">Klipler 10 dakika sonra kendiliğinden silinir. Yeniden almak için Tekrar dene\'ye dokun.</string>
     <string name="meta">%1$d dk sonra silinir</string>
     <string name="paste">Bağlantı yapıştır</string>
     <string name="paste_none">Panoda bağlantı yok. Önce bir bağlantı kopyala.</string>
@@ -35,5 +35,15 @@
     <string name="sound_off">Sesi kapat</string>
     <string name="update">Yeni sürüm</string>
     <string name="no_browser">Tarayıcı bulunamadı.</string>
-    <string name="share_target">Videoyu kopyala</string>
+    <string name="share_target">KLIPS ile kopyala</string>
+    <string name="send_photo">Fotoğrafı gönder</string>
+    <string name="send_all">%1$d tanesini de gönder</string>
+    <string name="send_one">Yalnızca bunu gönder</string>
+    <string name="recent">Son klipler</string>
+    <string name="clear">Temizle</string>
+    <string name="clear_ask">Son klipler listesi temizlensin mi? Kaydettiklerin galerinde kalır.</string>
+    <string name="just_now">Az önce</string>
+    <string name="copy_link">Bağlantıyı kopyala</string>
+    <string name="open_post">Gönderiyi aç</string>
+    <string name="remove">Listeden kaldır</string>
 </resources>

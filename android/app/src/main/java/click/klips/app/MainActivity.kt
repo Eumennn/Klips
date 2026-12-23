@@ -21,11 +21,17 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,8 +64,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var actions: View
     private lateinit var retry: View
     private lateinit var update: View
+    private lateinit var recent: RecyclerView
+    private lateinit var recents: View
+    private lateinit var clear: View
+    private lateinit var pages: ViewPager2
+    private lateinit var count: TextView
+    private lateinit var sendOne: View
+    private lateinit var sendLabel: TextView
 
-    private var clip: File? = null
+    private val photos = PhotoPages(lifecycleScope) { watch(it) }
+    private val recentClips = RecentClips(lifecycleScope, { reopen(it) }, { view, entry -> more(view, entry) })
+
+    /** One video, or the photos of a post in their order. */
+    private var clip: List<File> = emptyList()
+    private var state = State.IDLE
+    /** Opened from KLIPS itself (a recent clip, a pasted link), not from another app's Share. */
+    private var fromHere = false
     private var lastUrl: String? = null
     private var job: Job? = null
     private var player: MediaPlayer? = null
@@ -92,15 +112,33 @@ class MainActivity : AppCompatActivity() {
         actions = findViewById(R.id.actions)
         retry = findViewById(R.id.retry)
         update = findViewById(R.id.update)
+        recent = findViewById(R.id.recent)
+        recents = findViewById(R.id.recents)
+        clear = findViewById(R.id.clear)
+        pages = findViewById(R.id.pages)
+        count = findViewById(R.id.count)
+        sendOne = findViewById(R.id.send_one)
+        sendLabel = findViewById(R.id.send_label)
+
+        recent.layoutManager = GridLayoutManager(this, 3)
+        recent.adapter = recentClips
+        pages.adapter = photos
+        pages.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) { countPages() }
+        })
+        onBackPressedDispatcher.addCallback(this, back)
 
         // rounded corners for the video too (a TextureView follows the card's outline)
         card.outlineProvider = ViewOutlineProvider.BACKGROUND
         card.clipToOutline = true
 
-        findViewById<View>(R.id.send).setOnClickListener { send() }
+        findViewById<View>(R.id.send).setOnClickListener { send(current() ?: return@setOnClickListener) }
         findViewById<View>(R.id.copy).setOnClickListener { copy() }
         findViewById<View>(R.id.save).setOnClickListener { save() }
         findViewById<View>(R.id.delete).setOnClickListener { delete() }
+        sendOne.setOnClickListener { shown()?.let { send(listOf(it)) } }
+        recents.setOnClickListener { home() }
+        clear.setOnClickListener { clear() }
         cancel.setOnClickListener { cancel() }
         paste.setOnClickListener { paste() }
         sound.setOnClickListener { listen(!loud) }
@@ -114,7 +152,10 @@ class MainActivity : AppCompatActivity() {
         Engine.deleteOld(this)
         val url = savedInstanceState?.getString("url")
         when {
-            url != null -> comeBack(url, savedInstanceState.getString("clip"))
+            url != null -> {
+                fromHere = savedInstanceState.getBoolean("fromHere")
+                comeBack(url, savedInstanceState.getStringArrayList("clip").orEmpty())
+            }
             // reopened from the recent apps after Delete or Cancel: that link is done with
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> show(State.IDLE)
             else -> handle(intent)
@@ -124,20 +165,22 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("url", lastUrl)
-        outState.putString("clip", clip?.path)
+        outState.putStringArrayList("clip", ArrayList(clip.map { it.path }))
+        outState.putBoolean("fromHere", fromHere)
     }
 
-    /** The phone closed KLIPS in the background (it needed the memory): the same video is still there. */
-    private fun comeBack(url: String, path: String?) {
-        if (path == null) return start(url)
+    /** The phone closed KLIPS in the background (it needed the memory): the same clip is still there. */
+    private fun comeBack(url: String, paths: List<String>) {
+        if (paths.isEmpty()) return start(url)
         lastUrl = url
         site.text = getString(R.string.from_site, siteName(url))
-        val file = File(path)
-        if (file.exists()) ready(file) else show(State.ERROR, getString(R.string.expired))
+        val files = paths.map { File(it) }
+        if (files.all { it.exists() }) ready(files) else show(State.ERROR, getString(R.string.expired))
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handle(intent)
     }
 
@@ -148,7 +191,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (clip != null && current() == null) return   // deleted while KLIPS was in the background
+        if (state == State.IDLE) showRecent()   // "5 min ago" is not true for long
+        if (clip.isNotEmpty() && current() == null) return   // deleted while KLIPS was in the background
         runCatching { player?.start() }
     }
 
@@ -161,18 +205,18 @@ class MainActivity : AppCompatActivity() {
         val text = if (intent?.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else null
         val url = text?.let { linkIn(it) }
         when {
-            url != null -> start(url)
-            text != null -> show(State.ERROR, getString(R.string.no_link))
-            clip == null -> show(State.IDLE)
+            url != null -> { fromHere = false; start(url) }
+            text != null -> { forget(); show(State.ERROR, getString(R.string.no_link)) }
+            // opened from the launcher: what is there or on its way stays
+            clip.isEmpty() && job?.isActive != true -> show(State.IDLE)
         }
     }
 
     private fun start(url: String, forceUpdate: Boolean = false) {
         job?.cancel()
-        Engine.cancel()   // a new share while the last one is still downloading
+        Engine.cancel(this)   // a new share while the last one is still downloading
         stopPreview()
-        clip?.parentFile?.deleteRecursively()
-        clip = null
+        clip = emptyList()    // the last one stays among the recent clips until its 10 minutes are over
         lastUrl = url
         site.text = getString(R.string.from_site, siteName(url))
         show(State.LOADING, getString(R.string.preparing))
@@ -186,40 +230,68 @@ class MainActivity : AppCompatActivity() {
                 fetch(url)
             }.onFailure {
                 if (it is CancellationException) throw it
-                Log.w(TAG, "could not get the video from ${siteName(url)}", it)
+                Log.w(TAG, "could not get the clip from ${siteName(url)}", it)
             }
-            val file = result.getOrNull()
-            if (file != null) ready(file)
-            else show(State.ERROR, getString(if (result.exceptionOrNull() is Reddit.Blocked) R.string.reddit_blocked else R.string.failed))
+            val files = result.getOrNull()
+            if (files != null) {
+                withContext(Dispatchers.IO) { History.add(this@MainActivity, url, files) }
+                ready(files)
+            } else show(State.ERROR, getString(if (result.exceptionOrNull() is Reddit.Blocked) R.string.reddit_blocked else R.string.failed))
         }
     }
 
-    /** Reddit: the post page names the file (see Reddit.kt); everything else goes to yt-dlp as it is. */
-    private suspend fun fetch(url: String): File {
-        var target = url
+    /** Photo posts: see Photos.kt. Reddit: the post page names the file (see Reddit.kt). The rest goes to yt-dlp. */
+    private suspend fun fetch(url: String): List<File> {
+        var target = withContext(Dispatchers.IO) { Photos.resolve(url) }
+        withContext(Dispatchers.IO) { Photos.find(target) }?.let { return photos(it) }
+        target = target.replace("/photo/", "/video/").takeIf { "tiktok.com/" in target } ?: target
         var referer: String? = null
         if (Reddit.matches(url)) {
             loadingStatus.setText(R.string.finding)
             Reddit.findVideo(this, url)?.let { target = it; referer = "https://www.reddit.com/" }
             Log.i(TAG, "reddit: " + if (target == url) "no player found, trying yt-dlp" else "player found")
         }
-        return withContext(Dispatchers.IO) {
-            Engine.download(this@MainActivity, target, referer, stopped = { !isActive }) { p ->
-                runOnUiThread {
-                    realProgress = true
-                    fill.set(maxOf(p, fill.progress))
-                    pct.text = getString(R.string.pct, p)
-                    if (p >= fill.progress) pct.visibility = View.VISIBLE   // the number and the filling agree
-                    loadingStatus.setText(R.string.downloading)
-                }
+        return try {
+            withContext(Dispatchers.IO) {
+                listOf(Engine.download(this@MainActivity, target, referer, stopped = { !isActive }) { progress(it) })
             }
+        } catch (e: Exception) {
+            if (e is CancellationException || !Photos.isX(target)) throw e
+            photos(Photos.findOnX(this, target) ?: throw e)   // a post on X without a video
         }
     }
 
-    private fun ready(file: File) {
-        clip = file
+    private suspend fun photos(items: List<Photos.Item>): List<File> = withContext(Dispatchers.IO) {
+        Log.i(TAG, "photo post, ${items.size} files")
+        Engine.photos(this@MainActivity, items, stopped = { !isActive }) { progress(it) }
+    }
+
+    private fun progress(p: Int) = runOnUiThread {
+        if (state != State.LOADING) return@runOnUiThread
+        realProgress = true
+        fill.set(maxOf(p, fill.progress))
+        pct.text = getString(R.string.pct, p)
+        if (p >= fill.progress) pct.visibility = View.VISIBLE   // the number and the filling agree
+        loadingStatus.setText(R.string.downloading)
+    }
+
+    private fun ready(files: List<File>) {
+        clip = files
+        val video = files.singleOrNull()?.takeIf { History.isVideo(it) }
+        photos.files = if (video == null) files else emptyList()
+        pages.setCurrentItem(0, false)
         show(State.READY)
-        val until = (file.parentFile ?: file).lastModified() + Engine.MAX_AGE_MS
+        pages.visibility = if (video == null) View.VISIBLE else View.GONE
+        sound.visibility = if (video != null) View.VISIBLE else View.GONE
+        count.visibility = if (files.size > 1) View.VISIBLE else View.GONE
+        sendOne.visibility = count.visibility
+        countPages()
+        sendLabel.text = when {
+            files.size > 1 -> getString(R.string.send_all, files.size)
+            video != null -> getString(R.string.send)
+            else -> getString(R.string.send_photo)
+        }
+        val until = (files[0].parentFile ?: files[0]).lastModified() + Engine.MAX_AGE_MS
         clock = lifecycleScope.launch {
             while (true) {
                 val left = until - System.currentTimeMillis()
@@ -230,7 +302,92 @@ class MainActivity : AppCompatActivity() {
             }
         }
         listen(false)
-        play(file)
+        if (video != null) play(video)
+    }
+
+    private fun countPages() {
+        count.text = getString(R.string.from_site, "${pages.currentItem + 1}/${maxOf(1, clip.size)}")
+    }
+
+    /** What Copy and "Send only this one" are about: the photo on the screen, or the video. */
+    private fun shown(): File? = current()?.let { it.getOrNull(pages.currentItem) ?: it[0] }
+
+    /** A video between the photos of a post, in the phone's own player. */
+    private fun watch(file: File) {
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri(file), type(file)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { startActivity(view) }.onFailure { Toast.makeText(this, R.string.failed, Toast.LENGTH_SHORT).show() }
+    }
+
+    // --- recent clips ---
+
+    private fun showRecent() {
+        lifecycleScope.launch {
+            val entries = withContext(Dispatchers.IO) { History.all(this@MainActivity) }
+            if (state != State.IDLE) return@launch
+            recentClips.entries = entries
+            fun View.on(shown: Boolean) { visibility = if (shown) View.VISIBLE else View.GONE }
+            title.setText(if (entries.isEmpty()) R.string.app_name else R.string.recent)
+            idle.on(entries.isEmpty())
+            recent.on(entries.isNotEmpty())
+            clear.on(entries.isNotEmpty())
+        }
+    }
+
+    /** Still inside its 10 minutes: at once. Later: gets it again. */
+    private fun reopen(entry: History.Entry) {
+        fromHere = true
+        Engine.deleteOld(this)
+        val files = History.clip(this, entry) ?: return start(entry.url)
+        lastUrl = entry.url
+        site.text = getString(R.string.from_site, siteName(entry.url))
+        ready(files)
+    }
+
+    private fun more(view: View, entry: History.Entry) {
+        PopupMenu(this, view).apply {
+            menu.add(0, 1, 0, R.string.open_post)
+            menu.add(0, 2, 1, R.string.copy_link)
+            menu.add(0, 3, 2, R.string.remove)
+            setOnMenuItemClickListener {
+                when (it.itemId) {
+                    1 -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.url))) }
+                        .onFailure { Toast.makeText(this@MainActivity, R.string.no_browser, Toast.LENGTH_SHORT).show() }
+                    2 -> {
+                        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("KLIPS", entry.url))
+                        if (Build.VERSION.SDK_INT < 33) Toast.makeText(this@MainActivity, R.string.copied, Toast.LENGTH_SHORT).show()
+                    }
+                    3 -> { History.remove(this@MainActivity, entry.id); showRecent() }
+                }
+                true
+            }
+            show()
+        }
+    }
+
+    private fun clear() {
+        AlertDialog.Builder(this).setMessage(R.string.clear_ask)
+            .setPositiveButton(R.string.clear) { _, _ -> History.clear(this); showRecent() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Back from a clip that was opened here goes to the start screen; a shared one goes back to its app. */
+    private val back = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = home()
+    }
+
+    /** Nothing open any more, also not after the phone closes KLIPS in the background. */
+    private fun forget() {
+        job?.cancel()
+        Engine.cancel(this)
+        clip = emptyList()
+        lastUrl = null
+        setIntent(Intent(this, MainActivity::class.java))
+    }
+
+    private fun home() {
+        forget()
+        show(State.IDLE)
     }
 
     /** Looping preview that is the card, silent until the sound button is pressed. */
@@ -288,7 +445,7 @@ class MainActivity : AppCompatActivity() {
         val clips = getSystemService(ClipboardManager::class.java).primaryClip
         val text = clips?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
         val url = linkIn(text)
-        if (url != null) start(url) else Toast.makeText(this, R.string.paste_none, Toast.LENGTH_SHORT).show()
+        if (url != null) { fromHere = true; start(url) } else Toast.makeText(this, R.string.paste_none, Toast.LENGTH_SHORT).show()
     }
 
     private fun stopPreview() {
@@ -297,32 +454,40 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** The clip, or null (and a word about it) when its 10 minutes are over. */
-    private fun current(): File? {
-        val file = clip ?: return null
-        if (file.exists()) return file
-        clip = null
+    private fun current(): List<File>? {
+        if (clip.isEmpty()) return null
+        if (clip.all { it.exists() }) return clip
+        clip = emptyList()
         show(State.ERROR, getString(R.string.expired))
         return null
     }
 
     private fun uri(file: File): Uri = FileProvider.getUriForFile(this, "$packageName.files", file)
 
-    /** Main action: hand the video FILE to the share sheet — works in every chat app. */
-    private fun send() {
-        val file = current() ?: return
-        val u = uri(file)
-        val share = Intent(Intent.ACTION_SEND).apply {
-            type = "video/mp4"
-            putExtra(Intent.EXTRA_STREAM, u)
-            clipData = ClipData.newRawUri("", u)
+    private fun type(file: File) = when (file.extension.lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "gif" -> "image/gif"
+        else -> "video/mp4"
+    }
+
+    /** Main action: hand the FILES to the share sheet — works in every chat app. */
+    private fun send(files: List<File>) {
+        val uris = files.map { uri(it) }
+        val types = files.map { type(it) }.distinct()
+        val share = Intent(if (files.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
+            type = types.singleOrNull() ?: if (types.all { it.startsWith("image/") }) "image/*" else "*/*"
+            if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris[0])
+            else putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            clipData = ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(share, getString(R.string.send)))
     }
 
-    /** Puts the video on the clipboard. Some chat apps accept pasting it, some don't. */
+    /** Puts the video, or the photo on the screen, on the clipboard. Some chat apps accept pasting it, some don't. */
     private fun copy() {
-        val file = current() ?: return
+        val file = shown() ?: return
         val cm = getSystemService(ClipboardManager::class.java)
         cm.setPrimaryClip(ClipData.newUri(contentResolver, "KLIPS", uri(file)))
         // Android 13+ shows its own "copied" bubble
@@ -331,25 +496,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun save() {
-        val file = current() ?: return
+        val files = current() ?: return
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val values = ContentValues().apply {
-                        put(MediaStore.Video.Media.DISPLAY_NAME, "KLIPS_${System.currentTimeMillis()}.mp4")
-                        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                        put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/KLIPS")
-                        put(MediaStore.Video.Media.IS_PENDING, 1)
-                    }
-                    val target = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)!!
-                    contentResolver.openOutputStream(target)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
-                    values.clear()
-                    values.put(MediaStore.Video.Media.IS_PENDING, 0)
-                    contentResolver.update(target, values, null, null)
-                }.isSuccess
+                    val now = System.currentTimeMillis()
+                    files.forEachIndexed { i, file -> toGallery(file, "KLIPS_$now" + if (files.size > 1) "_${i + 1}" else "") }
+                }.onFailure { Log.w(TAG, "could not save", it) }.isSuccess
             }
             Toast.makeText(this@MainActivity, if (ok) R.string.saved else R.string.save_failed, Toast.LENGTH_SHORT).show()
             if (ok) flash(R.id.save_icon, R.id.save_label, R.drawable.ic_download, R.string.save, R.string.saved_short)
+        }
+    }
+
+    /** Movies/KLIPS or Pictures/KLIPS. */
+    private fun toGallery(file: File, name: String) {
+        val video = History.isVideo(file)
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.${if (video) "mp4" else file.extension}")
+            put(MediaStore.MediaColumns.MIME_TYPE, type(file))
+            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/KLIPS")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val place = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val target = contentResolver.insert(place, values)!!
+        try {
+            contentResolver.openOutputStream(target)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+            contentResolver.update(target, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        } catch (e: Exception) {
+            contentResolver.delete(target, null, null)   // no half photo in the gallery
+            throw e
         }
     }
 
@@ -366,21 +542,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Stops getting the video and closes, back to the app the link came from. */
+    /** Stops getting the clip and goes back: to the app the link came from, or to the start screen. */
     private fun cancel() {
-        job?.cancel()
-        Engine.cancel()
-        Engine.deleteAll(this)
-        clip = null
-        finish()
+        forget()
+        if (fromHere) show(State.IDLE) else finish()
     }
 
     private fun delete() {
         stopPreview()
-        clip?.parentFile?.deleteRecursively()
-        clip = null
+        clip.firstOrNull()?.parentFile?.let {
+            it.deleteRecursively()
+            History.remove(this, it.name)
+        }
+        forget()
         Toast.makeText(this, R.string.deleted, Toast.LENGTH_SHORT).show()
-        finish()
+        if (fromHere) show(State.IDLE) else finish()
     }
 
     private fun offerUpdate() {
@@ -397,9 +573,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun show(state: State, message: String? = null) {
         fun View.on(shown: Boolean) { visibility = if (shown) View.VISIBLE else View.GONE }
+        this.state = state
+        back.isEnabled = fromHere && state != State.IDLE
         val showsCard = state == State.LOADING || state == State.READY
         title.setText(when (state) { State.LOADING -> R.string.loading_title; State.READY -> R.string.ready_title; else -> R.string.app_name })
-        idle.on(state == State.IDLE)
+        recents.on(state == State.READY || state == State.ERROR)
+        if (state == State.IDLE) showRecent()
+        else { idle.on(false); recent.on(false); clear.on(false) }
+        if (state != State.READY) pages.on(false)
         card.on(showsCard)
         loading.on(state == State.LOADING)
         offerUpdate()
@@ -427,7 +608,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (state == State.ERROR) errorMsg.text = message
-        if (state != State.READY) stopPreview()
+        if (state != State.READY) {
+            stopPreview()
+            preview.surfaceTextureListener = null   // or it would start the last video again
+        }
     }
 
     companion object {
