@@ -53,7 +53,8 @@ object Photos {
 
     private fun tiktok(url: String): List<Item>? {
         // the page of a photo post carries its data only when it is asked for as a video
-        val page = text(url.substringBefore('?').replace("/photo/", "/video/"))
+        // (and not by an Android phone: the page for phones leaves the photos out)
+        val page = text(url.substringBefore('?').replace("/photo/", "/video/"), client = "photo-client/1.0")
         val at = page.indexOf("__UNIVERSAL_DATA_FOR_REHYDRATION__")
         val from = if (at < 0) -1 else page.indexOf('{', at)
         if (from < 0) throw IOException("TikTok page without data")
@@ -136,8 +137,9 @@ object Photos {
         readTimeout = 20_000
     }
 
-    private fun text(url: String): String {
+    private fun text(url: String, client: String? = null): String {
         val page = open(url)
+        if (client != null) page.setRequestProperty("User-Agent", client)
         try { return page.inputStream.use { it.readBytes().decodeToString() } } finally { page.disconnect() }
     }
 }
