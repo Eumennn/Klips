@@ -1,6 +1,8 @@
 package click.klips.app
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -20,6 +22,7 @@ object Engine {
     const val MAX_AGE_MS = 10 * 60 * 1000L        // clips delete themselves after 10 minutes
     private const val UPDATE_EVERY_MS = 24 * 60 * 60 * 1000L
 
+    private const val MAX_BYTES = 300L * 1024 * 1024
     private const val YTDLP = "https://github.com/yt-dlp/yt-dlp/releases"
 
     /** Downloads read yt-dlp, an update replaces it: never while a download runs. */
@@ -28,10 +31,12 @@ object Engine {
     @Volatile private var ready = false
     @Volatile private var running: String? = null
 
-    /** Stops the download in progress (Cancel). */
-    fun cancel() {
-        running?.let { runCatching { YoutubeDL.getInstance().destroyProcessById(it) } }
+    /** Stops the download in progress (Cancel) and removes what it has so far. */
+    fun cancel(context: Context) {
+        val id = running ?: return
+        runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
         running = null
+        File(clipsDir(context), id.removePrefix("klips-")).deleteRecursively()
     }
 
     @Synchronized
@@ -110,8 +115,65 @@ object Engine {
 
     fun hasClips(context: Context) = !clipsDir(context).listFiles().isNullOrEmpty()
 
-    fun deleteAll(context: Context) {
-        clipsDir(context).listFiles()?.forEach { it.deleteRecursively() }
+    /** Downloads the photos (and videos between them) of a post into a fresh folder, in their order. */
+    fun photos(context: Context, items: List<Photos.Item>, stopped: () -> Boolean, onProgress: (Int) -> Unit): List<File> {
+        if (stopped()) throw CancellationException("cancelled")
+        val dir = File(clipsDir(context), System.currentTimeMillis().toString()).apply { mkdirs() }
+        val id = "klips-${dir.name}"
+        running = id
+        CleanupJob.schedule(context)
+        var done = false
+        try {
+            val files = items.mapIndexed { i, item ->
+                var problem: Exception? = null
+                val file = item.urls.firstNotNullOfOrNull { url ->
+                    if (stopped()) throw CancellationException("cancelled")
+                    try { fetch(url, dir, "%02d".format(i + 1), item.video, stopped) }
+                    catch (e: IOException) { problem = e; null }
+                } ?: throw IOException("photo ${i + 1} of ${items.size}", problem)
+                onProgress((i + 1) * 100 / items.size)
+                file
+            }
+            if (stopped()) throw CancellationException("cancelled")
+            CleanupJob.schedule(context)
+            done = true
+            return files
+        } finally {
+            if (running == id) running = null
+            if (!done) dir.deleteRecursively()
+        }
+    }
+
+    private fun fetch(url: String, dir: File, name: String, video: Boolean, stopped: () -> Boolean): File {
+        val file = File(dir, "$name.part")
+        val page = open(url)
+        try {
+            page.inputStream.use { from ->
+                file.outputStream().use { to ->
+                    val buffer = ByteArray(64 * 1024)
+                    var size = 0L
+                    while (true) {
+                        val n = from.read(buffer)
+                        if (n < 0) break
+                        size += n
+                        if (stopped()) throw CancellationException("cancelled")
+                        if (size > MAX_BYTES) throw IOException("too big")
+                        to.write(buffer, 0, n)
+                    }
+                }
+            }
+        } finally { page.disconnect() }
+        if (video) return File(dir, "$name.mp4").also { if (!file.renameTo(it)) throw IOException("could not name $name") }
+        val info = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, info)
+        val ending = when (info.outMimeType) { "image/jpeg" -> "jpg"; "image/png" -> "png"; "image/gif" -> "gif"; else -> null }
+        if (ending != null) return File(dir, "$name.$ending").also { if (!file.renameTo(it)) throw IOException("could not name $name") }
+        // WebP and HEIC: chat apps take them for stickers or files, a JPEG is a photo everywhere
+        val picture = BitmapFactory.decodeFile(file.path) ?: throw IOException("not a photo")
+        return File(dir, "$name.jpg").also { out ->
+            out.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            file.delete()
+        }
     }
 
     /**
@@ -134,6 +196,7 @@ object Engine {
         val id = "klips-${dir.name}"
         running = id
         CleanupJob.schedule(context)   // also covers a download that is cut off
+        var done = false
         try {
             ytdlpInUse.read {
                 YoutubeDL.getInstance().execute(request, id) { progress, _, _ ->
@@ -141,9 +204,10 @@ object Engine {
                     else if (progress >= 0) onProgress(progress.toInt().coerceIn(0, 100))
                 }
             }
+            done = true
         } finally {
             if (running == id) running = null
-            if (stopped()) dir.deleteRecursively()
+            if (!done || stopped()) dir.deleteRecursively()
         }
         CleanupJob.schedule(context)   // 10 minutes from now
         return dir.listFiles()

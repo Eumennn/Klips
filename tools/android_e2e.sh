@@ -70,7 +70,7 @@ while read -r name url <&3; do
     sleep 5
     screen=$(ui)
     if echo "$screen" | grep -q 'text="Ready"'; then result="ok"; break; fi
-    if echo "$screen" | grep -q "get this video"; then result="failed"; break; fi
+    if echo "$screen" | grep -q "get this one"; then result="failed"; break; fi
   done
   took=$(( $(date +%s) - began ))
   shot "$name"

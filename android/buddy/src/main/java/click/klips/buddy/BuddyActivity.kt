@@ -33,11 +33,20 @@ class BuddyActivity : Activity() {
                 .putExtra(Intent.EXTRA_TEXT, "Look at this $link"), null))
             "copy" -> { clipboard.setPrimaryClip(ClipData.newPlainText("link", link)); out.text = "Link copied" }
             "paste" -> receive(clipboard.primaryClip?.getItemAt(0)?.uri)
-            else -> @Suppress("DEPRECATION") receive(intent.getParcelableExtra(Intent.EXTRA_STREAM))
+            else -> if (intent.action == Intent.ACTION_SEND_MULTIPLE) @Suppress("DEPRECATION") photos(intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty())
+                else @Suppress("DEPRECATION") receive(intent.getParcelableExtra(Intent.EXTRA_STREAM))
         }
     }
 
+    private fun photos(uris: List<Uri>) {
+        out.text = runCatching {
+            val size = uris.sumOf { uri -> contentResolver.openInputStream(uri)!!.use { it.readBytes().size } }
+            "Got ${uris.size} items, $size bytes, ${uris.map { contentResolver.getType(it) }.distinct().joinToString()}"
+        }.getOrElse { "Failed: $it" }
+    }
+
     private fun receive(uri: Uri?) {
+        if (uri != null && contentResolver.getType(uri).orEmpty().startsWith("image/")) return photos(listOf(uri))
         out.text = runCatching {
             val size = contentResolver.openInputStream(uri!!)!!.use { it.readBytes().size }
             val info = MediaMetadataRetriever().apply { setDataSource(this@BuddyActivity, uri) }

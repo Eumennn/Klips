@@ -13,6 +13,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import kotlin.coroutines.resume
 
+/** What [js] answers on the page, "" when it answers nothing. */
+internal suspend fun WebView.ask(js: String): String {
+    val raw = suspendCancellableCoroutine<String?> { c -> evaluateJavascript(js) { c.resume(it) } }
+    return raw?.let { runCatching { JSONArray("[$it]").optString(0) }.getOrNull() }.orEmpty()
+}
+
 /**
  * Reddit gives yt-dlp no video without a login, but its post page (as any browser opens it)
  * names the video file in its player. The post is opened in a WebView that is never shown,
@@ -50,11 +56,6 @@ object Reddit {
       return /blocked by network security|whoa there, pardner/i.test(t) ? 'yes' : '';
     })()"""
 
-    private suspend fun ask(web: WebView, js: String): String {
-        val raw = suspendCancellableCoroutine<String?> { c -> web.evaluateJavascript(js) { c.resume(it) } }
-        return raw?.let { runCatching { JSONArray("[$it]").optString(0) }.getOrNull() }.orEmpty()
-    }
-
     /** The video's address, or null when the page shows none within [timeoutMs]. Throws [Blocked]. */
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun findVideo(context: Context, url: String, timeoutMs: Long = 25_000): String? = withContext(Dispatchers.Main) {
@@ -69,8 +70,8 @@ object Reddit {
                 var found: String? = null
                 while (found == null) {
                     delay(1000)
-                    found = ask(web, FIND).takeIf { it.startsWith("https://") }
-                    if (found == null && ask(web, REFUSED) == "yes") throw Blocked()
+                    found = web.ask(FIND).takeIf { it.startsWith("https://") }
+                    if (found == null && web.ask(REFUSED) == "yes") throw Blocked()
                 }
                 found
             }
