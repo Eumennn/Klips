@@ -485,7 +485,8 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   // Filter out invalid/segmented/audio domSrc
   if (effectiveDomSrc) {
     const low = effectiveDomSrc.toLowerCase();
-    if (low.includes(".m4s") || low.includes(".m3u8") || low.includes(".mpd") || low.includes("audio") || low.includes("dash_ln_heaac")) {
+    // the kind of file is in the path: Reddit's plain MP4s carry "?m=DASHPlaylist.mpd"
+    if (/\.(m4s|m3u8|mpd)/.test(low.split("?")[0]) || low.includes("audio") || low.includes("dash_ln_heaac")) {
       effectiveDomSrc = null;
     }
   }

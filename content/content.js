@@ -3654,15 +3654,45 @@
     } catch (_) {}
   }
 
+  /** Reddit streams picture and sound apart, which only the app can join. Its player also names
+   *  ready MP4 files with sound: the largest up to 720p of the player showing this very video. */
+  function redditMp4(videoEl, url) {
+    const id = (String(url || "").match(/v\.redd\.it\/([a-z0-9]+)/i) || [])[1];
+    const root = videoEl && videoEl.getRootNode && videoEl.getRootNode();
+    const own = (root && root.host) || (videoEl && videoEl.closest && videoEl.closest("shreddit-player-2, shreddit-player"));
+    const isIt = (p) => {
+      const post = p.closest("shreddit-post");
+      return [p.getAttribute("src"), p.getAttribute("preview"), post && post.getAttribute("content-href")]
+        .some((a) => (String(a || "").match(/v\.redd\.it\/([a-z0-9]+)/i) || [])[1] === id);
+    };
+    const player = own && own.getAttribute("packaged-media-json") ? own
+      : id ? Array.from(document.querySelectorAll("shreddit-player-2, shreddit-player")).find(isIt) : null;
+    let best = null;
+    try {
+      const list = JSON.parse(player.getAttribute("packaged-media-json")).playbackMp4s.permutations;
+      for (const { source } of list) {
+        if (!/^https:\/\/([a-z0-9-]+\.)*redd\.it\//i.test(source.url)) continue;
+        const side = Math.min(source.dimensions.width, source.dimensions.height);
+        const better = !best || (best.side > 720 ? side < best.side : side <= 720 && side > best.side);
+        if (better) best = { side, url: source.url };
+      }
+    } catch (_) {}
+    return best && best.url;
+  }
+
   /** Lite mode, no desktop app: the video's link goes on the clipboard right away (still inside
    *  the click, so the browser allows it) and the file waits in the extension. Ctrl+V in a web
    *  chat pastes the file in place of that link (drop-bridge.js); anywhere else, the link. */
   async function liteCapture(targetWrapper, videoEl, exactUrl) {
     if (targetWrapper.getAttribute("data-loading") === "true") return;
     const isCdn = (u) => /cdninstagram\.com|fbcdn\.net|licdn\.com|tiktokcdn|twimg\.com/i.test(u || "");
-    const link = exactUrl && /^https?:/i.test(exactUrl) && !isCdn(exactUrl) ? exactUrl : location.href;
+    let link = exactUrl && /^https?:/i.test(exactUrl) && !isCdn(exactUrl) ? exactUrl : location.href;
     let domSrc = videoEl ? (videoEl.currentSrc || videoEl.src || null) : null;
     if (!domSrc && isCdn(exactUrl)) domSrc = exactUrl;
+    if (/(^|\.)reddit\.com$/.test(location.hostname)) {
+      domSrc = redditMp4(videoEl, exactUrl) || domSrc;
+      link = link.replace(/\/DASHPlaylist\.mpd$/, "");   // pasted where no file fits, this opens the post
+    }
     // TikTok plays from blob: and the store copy has no look-up service: without the app there is
     // no file to get (only messages and stories show their stream). Say so now instead of
     // "preparing…", and leave the clipboard alone.

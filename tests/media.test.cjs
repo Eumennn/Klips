@@ -19,13 +19,16 @@ function worker({ app = true, copyWorks = true } = {}) {
   let onMessage = null;
   let n = 0;
   const context = vm.createContext({
-    URL, AbortSignal, TextEncoder, Blob, Response, btoa, atob, console: { log() {}, warn() {}, error() {} },
+    URL, AbortSignal, AbortController, TextEncoder, Blob, Response, btoa, atob, console: { log() {}, warn() {}, error() {} },
     crypto: { randomUUID: () => "id-" + (++n) },
     setTimeout: (f) => setImmediate(f), clearTimeout() {},
     navigator: { platform: "Win32", language: "en", userAgent: "Windows" },
     location: { href: "chrome-extension://id/background/background.js" },
     fetch: async (url, opts = {}) => {
       if (String(url).includes("/health")) return app ? { ok: true, json: async () => ({ service: "KLIPS Helper", media: true, version: "2.1.84" }) } : Promise.reject(new TypeError("refused"));
+      if (String(url).startsWith("https://packaged-media.redd.it/")) {
+        return new Response(new Uint8Array(30000), { headers: { "Content-Type": "video/mp4" } });
+      }
       if (String(url).includes("/copy?")) {
         copies.push(String(url));
         return copyWorks ? { ok: true, json: async () => ({ success: true }) } : { ok: false, status: 404 };
@@ -191,4 +194,36 @@ test("the page says 'copied again' only after a copy that worked", async () => {
   c.remember("lite", null); answer = { success: true };
   assert.equal(await c.again("lite", "https://x.com/a"), true);
   assert.deepEqual(links, ["https://x.com/a"]);
+});
+
+const REDDIT_MP4 = "https://packaged-media.redd.it/abc123/pb/m2-res_720p.mp4?m=DASHPlaylist.mpd&v=1&e=1&s=x";
+
+test("Reddit without the app: the player's own MP4 is taken", async () => {
+  const w = worker({ app: false });
+  const r = await w.ask({ action: "LITE_CLIP", url: "https://v.redd.it/abc123", domSrc: REDDIT_MP4, marker: "https://v.redd.it/abc123" });
+  assert.equal(r.success, true, r.error);
+  assert.equal(w.cached[0].size, 30000);
+  assert.equal(w.store.klipsPending.marker, "https://v.redd.it/abc123");
+  // a real playlist is still no plain file
+  assert.equal((await w.ask({ action: "LITE_CLIP", url: "https://v.redd.it/abc123", domSrc: "https://v.redd.it/abc123/DASHPlaylist.mpd" })).success, false);
+});
+
+test("Reddit: the MP4 comes from the player that shows this video, up to 720p", () => {
+  const src = read("content/content.js").replace(/\r\n/g, "\n");
+  const code = src.slice(src.indexOf("  function redditMp4("), src.indexOf("  /** Lite mode, no desktop app: the video's link goes"));
+  const file = (id, w, h) => ({ source: { url: `https://packaged-media.redd.it/${id}/${w}x${h}.mp4?m=DASHPlaylist.mpd`, dimensions: { width: w, height: h } } });
+  const player = (id, list) => ({ closest: () => null, getAttribute: (a) => a === "src" ? `https://v.redd.it/${id}/HLSPlaylist.m3u8` : a === "packaged-media-json" && list ? JSON.stringify({ playbackMp4s: { permutations: list } }) : null });
+  const one = player("one", [file("one", 270, 480), file("one", 720, 1280), file("one", 1080, 1920)]);
+  const two = player("two", [file("two", 1920, 1080), file("two", 640, 360)]);
+  const bare = player("bare", null);
+  const evil = player("evil", [{ source: { url: "https://evil.example/redd.it/a.mp4", dimensions: { width: 1, height: 1 } } }]);
+  const c = vm.createContext({ document: { querySelectorAll: () => [one, two, bare, evil] } });
+  vm.runInContext(code + "\nglobalThis.find = redditMp4;", c);
+  const video = (host) => ({ getRootNode: () => ({ host }), closest: () => null });
+  assert.match(c.find(video(one), "https://v.redd.it/one/DASHPlaylist.mpd"), /one\/720x1280/);
+  assert.match(c.find(null, "https://v.redd.it/two/DASHPlaylist.mpd"), /two\/640x360/);
+  assert.equal(c.find(null, "https://v.redd.it/three/DASHPlaylist.mpd"), null);   // never another post's video
+  assert.equal(c.find(video(bare), "https://v.redd.it/bare/DASHPlaylist.mpd"), null);
+  assert.equal(c.find(video(evil), "https://v.redd.it/evil/DASHPlaylist.mpd"), null);
+  assert.equal(c.find(null, null), null);
 });
