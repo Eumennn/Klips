@@ -1050,6 +1050,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.action === "COPY_AGAIN") {
+    // The same video pressed again. With the app: its file goes on the clipboard once more. Without
+    // it: the page has put the link back, and the file must still be waiting for that link here.
+    (async () => {
+      if (message.marker) {
+        const { klipsPending } = await chrome.storage.local.get("klipsPending");
+        return !!(klipsPending && klipsPending.marker === String(message.marker) && await (await caches.open("klips-lite")).match(LITE_KEY));
+      }
+      if (!message.filePath) return false;
+      const res = await helperFetch(`${HELPER_URL}/copy?path=${encodeURIComponent(message.filePath)}`, { signal: AbortSignal.timeout(6000) });
+      return res.ok && !!(await res.json()).success;
+    })().then((success) => sendResponse({ success }), () => sendResponse({ success: false }));
+    return true;
+  }
+
   if (message.action === "UPDATE_INFO" || message.action === "UPDATE_OFFER") {
     (message.action === "UPDATE_INFO" ? updateInfo() : updateOfferForPage()).then(sendResponse, () => sendResponse(null));
     return true;

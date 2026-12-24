@@ -17,6 +17,40 @@ import clip_helper as ch  # noqa: E402
 SAME = {"X-KLIPS-UI": "1", "Sec-Fetch-Site": "same-origin"}
 
 
+@unittest.skipUnless(sys.platform == "win32", "the Windows clipboard")
+class ClipboardBusyTest(unittest.TestCase):
+    """Another program holding the clipboard: wait a moment, and never report a copy that did not happen.
+    The clipboard calls are replaced, so the real clipboard is left alone."""
+
+    def copy(self, opens, takes=1):
+        user32 = ch.ctypes.windll.user32
+        calls = {n: mock.Mock(return_value=1) for n in ("OpenClipboard", "EmptyClipboard", "SetClipboardData", "CloseClipboard")}
+        calls["OpenClipboard"].side_effect = opens
+        calls["SetClipboardData"].return_value = takes
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(user32, **calls), \
+                mock.patch.object(ch.time, "sleep"), mock.patch.object(ch, "cleanup_temp_files"):
+            path = os.path.join(d, "a.mp4")
+            with open(path, "wb") as f:
+                f.write(b"x")
+            return ch.copy_file_to_windows_clipboard(path), calls
+
+    def test_free_after_a_moment(self):
+        ok, calls = self.copy([0, 0, 1])
+        self.assertTrue(ok)
+        self.assertEqual(calls["OpenClipboard"].call_count, 3)
+        calls["CloseClipboard"].assert_called_once()
+
+    def test_never_free(self):
+        ok, calls = self.copy([0] * 50)
+        self.assertFalse(ok)
+        calls["SetClipboardData"].assert_not_called()
+
+    def test_not_taken(self):
+        ok, calls = self.copy([1], takes=0)
+        self.assertFalse(ok)
+        calls["CloseClipboard"].assert_called_once()
+
+
 class AppTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

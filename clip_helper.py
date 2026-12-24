@@ -650,6 +650,7 @@ def copy_file_to_windows_clipboard(file_path):
 
         user32.OpenClipboard.argtypes = [wintypes.HWND]
         user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+        user32.SetClipboardData.restype = wintypes.HANDLE
 
         h_global = kernel32.GlobalAlloc(GHND, total_size)
         p_global = kernel32.GlobalLock(h_global)
@@ -693,13 +694,23 @@ def copy_file_to_windows_clipboard(file_path):
         except Exception as e:
             print(f"⚠️ [KLIPS] Shell IDList Array skipped: {e}")
 
-        user32.OpenClipboard(None)
-        user32.EmptyClipboard()
-        user32.SetClipboardData(CF_HDROP, h_global)
-        for fmt, data in extra:
-            if fmt:
-                user32.SetClipboardData(fmt, global_from_bytes(data))
-        user32.CloseClipboard()
+        # Only one program can have the clipboard open: another one may hold it for a moment
+        for _ in range(20):
+            if user32.OpenClipboard(None):
+                break
+            time.sleep(0.05)
+        else:
+            print("⚠️ [KLIPS] The clipboard is held by another program")
+            return False
+        try:
+            if not user32.EmptyClipboard() or not user32.SetClipboardData(CF_HDROP, h_global):
+                print("⚠️ [KLIPS] Windows did not take the file")
+                return False
+            for fmt, data in extra:
+                if fmt:
+                    user32.SetClipboardData(fmt, global_from_bytes(data))
+        finally:
+            user32.CloseClipboard()
         print(f"📋 [KLIPS] Copied to Windows Clipboard (CF_HDROP): {abs_path}")
         # No OS notification per copy — the in-page KLIPS capsule already confirms it.
         try:
@@ -3811,6 +3822,10 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             query = urllib.parse.parse_qs(parsed.query)
             path = resolve_clip_path(query.get("path", [None])[0])
             if path:
+                try:
+                    os.utime(path)          # another 10 minutes before the temp cleaner takes it
+                except OSError:
+                    pass
                 ok = copy_file_to_clipboard(path)
                 self.send_response(200 if ok else 500)
                 self.send_cors_headers()

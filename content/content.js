@@ -3598,22 +3598,28 @@
     return null;
   }
 
-  /** The same video pressed again while it is still on the clipboard: say so instead of copying it
-   *  all over again. A second press within a few seconds copies it anyway (the clipboard may have
-   *  changed since). */
+  /** The same video pressed again: its file is still here, so it goes on the clipboard again at
+   *  once (something else may have been copied since). false = the file is gone, clip it anew. */
   const DUP_WINDOW = 10 * 60 * 1000;
-  let lastCopy = { key: null, at: 0 };
-  let dupWarn = { key: null, at: 0 };
-  function alreadyCopied(key) {
-    const now = Date.now();
-    if (!key || lastCopy.key !== key || now - lastCopy.at > DUP_WINDOW) return false;
-    if (dupWarn.key === key && now - dupWarn.at < 8000) { dupWarn = { key: null, at: 0 }; return false; }
-    dupWarn = { key, at: now };
+  let lastCopy = { key: null, at: 0, filePath: null };
+  let againAt = 0;
+  async function copiedAgain(key, marker) {
+    if (!key || lastCopy.key !== key || Date.now() - lastCopy.at > DUP_WINDOW) return false;
+    if (!marker && !lastCopy.filePath) return false;
+    if (Date.now() - againAt < 700) return true;   // the same tap often arrives twice
+    againAt = Date.now();
+    let r = null;
+    try {
+      if (marker) await navigator.clipboard.writeText(marker);   // still inside the click
+      r = await chrome.runtime.sendMessage({ action: "COPY_AGAIN", filePath: lastCopy.filePath, marker });
+    } catch (_) {}
+    if (!r || !r.success) { againAt = 0; return false; }
+    lastCopy.at = Date.now();
     showDynamicIslandMessage(T("alreadyCopied", { key: PASTE_KEY }), { info: true, icon: ICONS.check });
-    stat("already-copied", key.startsWith("lite|") ? "web" : "app");
+    stat("already-copied", marker ? "web" : "app");
     return true;
   }
-  function rememberCopy(key) { lastCopy = { key, at: Date.now() }; dupWarn = { key: null, at: 0 }; }
+  function rememberCopy(key, filePath) { lastCopy = { key, at: Date.now(), filePath: filePath || null }; }
   /** One anonymous count per press (see sendStat in background.js; off in Settings). */
   function stat(result, mode) {
     try { chrome.runtime.sendMessage({ action: "STAT", result: String(result || "error"), mode }, () => void chrome.runtime.lastError); } catch (_) {}
@@ -3666,8 +3672,9 @@
       showNeedsAppMessage("liteNeedsAppTikTok");
       return;
     }
-    const dupKey = "lite|" + link;
-    if (alreadyCopied(dupKey)) return;
+    // no address of its own (a feed): the page's address alone would also match the next video
+    const dupKey = ["lite", link, link === exactUrl ? "" : domSrc || ""].join("|");
+    if (await copiedAgain(dupKey, link)) return;
     let copied = false;
     try { await navigator.clipboard.writeText(link); copied = true; } catch (_) {}
     targetWrapper.setAttribute("data-loading", "true");
@@ -3746,8 +3753,8 @@
       return;
     }
     // live streams change every second: always a new clip
-    const dupKey = liveSeconds ? null : [exactUrl || location.href, String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? "", card ?? "", speed ?? ""].join("|");
-    if (alreadyCopied(dupKey)) return;
+    const dupKey = liveSeconds ? null : [exactUrl || location.href + " " + ((videoEl && (videoEl.currentSrc || videoEl.src)) || ""), String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? "", card ?? "", speed ?? ""].join("|");
+    if (await copiedAgain(dupKey)) return;
     targetWrapper.setAttribute("data-loading", "true");
     offerUpdate();   // a new version? says so in the corner, the clip goes on as usual
 
@@ -3885,7 +3892,7 @@
 
           // Helper servisi çalışıyorsa doğrudan sistem panosuna (Ctrl+V / Cmd+V) kopyalandı
           const clipboardReady = !!response.clipboardCopied;
-          if (clipboardReady && dupKey) rememberCopy(dupKey);
+          if (clipboardReady && dupKey) rememberCopy(dupKey, response.filePath);
           stat(clipboardReady ? "ok" : "no-clipboard", "app");
 
           // Masaüstü servisi açık değilse otomatik doğrudan tarayıcı indirmesini tetikle (yalnızca tam ve geçerli MP4 için)

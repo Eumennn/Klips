@@ -8,7 +8,8 @@ const vm = require("node:vm");
 
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 
-function worker({ app = true } = {}) {
+function worker({ app = true, copyWorks = true } = {}) {
+  const copies = [];
   const store = {};
   const posts = [];
   const cached = [];
@@ -25,13 +26,17 @@ function worker({ app = true } = {}) {
     location: { href: "chrome-extension://id/background/background.js" },
     fetch: async (url, opts = {}) => {
       if (String(url).includes("/health")) return app ? { ok: true, json: async () => ({ service: "KLIPS Helper", media: true, version: "2.1.84" }) } : Promise.reject(new TypeError("refused"));
+      if (String(url).includes("/copy?")) {
+        copies.push(String(url));
+        return copyWorks ? { ok: true, json: async () => ({ success: true }) } : { ok: false, status: 404 };
+      }
       if (String(url).includes("/media")) {
         posts.push({ url: String(url), body: opts.body, type: opts.headers && opts.headers["Content-Type"] });
         return { ok: true, json: async () => ({ success: true }) };
       }
       return { ok: false, status: 404 };
     },
-    caches: { open: async () => ({ put: async (k, r) => cached.push({ k, size: (await r.arrayBuffer()).byteLength }) }) },
+    caches: { open: async () => ({ match: async () => cached.length ? {} : undefined, put: async (k, r) => cached.push({ k, size: (await r.arrayBuffer()).byteLength }) }) },
     chrome: {
       runtime: {
         onInstalled: event, onMessage: { addListener(f) { onMessage = f; } }, lastError: null,
@@ -52,7 +57,7 @@ function worker({ app = true } = {}) {
   for (const f of ["content/i18n.js", "content/helper-auth.js", "background/background.js"]) vm.runInContext(read(f), context);
   const ask = (message) => new Promise((resolve) => { if (onMessage(message, {}, resolve) === false) {} });
   const raw = (message, sender, reply) => onMessage(message, sender, reply);
-  return { ask, raw, posts, cached, store, menus, scripts };
+  return { ask, raw, copies, posts, cached, store, menus, scripts };
 }
 
 const b64 = (bytes) => Buffer.from(bytes).toString("base64");
@@ -144,4 +149,46 @@ test("the right-click menu has copy image and copy video for every page", async 
   assert.equal(JSON.stringify(video.contexts), JSON.stringify(["video"]));
   assert.equal(JSON.stringify(video.documentUrlPatterns), JSON.stringify(["http://*/*", "https://*/*"]));
   assert.equal(video.title, "KLIPS: Copy this video");
+});
+
+test("pressed again: the file really goes on the clipboard again", async () => {
+  const w = worker();
+  assert.equal((await w.ask({ action: "COPY_AGAIN", filePath: "C:\\t\\a b.mp4" })).success, true);
+  assert.match(w.copies[0], /\/copy\?path=C%3A%5Ct%5Ca%20b\.mp4$/);
+  assert.equal((await worker({ copyWorks: false }).ask({ action: "COPY_AGAIN", filePath: "C:\\gone.mp4" })).success, false);
+  assert.equal((await w.ask({ action: "COPY_AGAIN" })).success, false);
+  const lite = worker({ app: false });
+  assert.equal((await lite.ask({ action: "COPY_AGAIN", marker: "https://x.com/a" })).success, false);
+  const begin = await lite.ask({ action: "MEDIA_BEGIN", size: 2000, ext: "mp4", source: "https://x.com/a", marker: "https://x.com/a" });
+  await lite.ask({ action: "MEDIA_CHUNK", id: begin.id, base64: b64(new Uint8Array(2000)) });
+  await lite.ask({ action: "MEDIA_END", id: begin.id });
+  assert.equal((await lite.ask({ action: "COPY_AGAIN", marker: "https://x.com/a" })).success, true);
+  assert.equal((await lite.ask({ action: "COPY_AGAIN", marker: "https://x.com/b" })).success, false);
+});
+
+test("the page says 'copied again' only after a copy that worked", async () => {
+  const src = read("content/content.js").replace(/\r\n/g, "\n");
+  const code = src.slice(src.indexOf("  const DUP_WINDOW ="), src.indexOf("  /** One anonymous count per press (see sendStat"));
+  const said = [], sent = [], links = [];
+  let answer = { success: true }, now = 1e6;
+  const c = vm.createContext({
+    Date: { now: () => now }, T: (k) => k, PASTE_KEY: "Ctrl+V", ICONS: {}, stat() {}, showDynamicIslandMessage: (m) => said.push(m),
+    navigator: { clipboard: { writeText: async (t) => links.push(t) } }, chrome: { runtime: { sendMessage: async (m) => { sent.push(m); return answer; } } },
+  });
+  vm.runInContext(code + "\nglobalThis.again = copiedAgain; globalThis.remember = rememberCopy;", c);
+  assert.equal(await c.again("v1"), false);            // never copied
+  c.remember("v1", "C:\\v1.mp4");
+  assert.equal(await c.again("v2"), false);            // another video
+  assert.equal(sent.length, 0);
+  assert.equal(await c.again("v1"), true);
+  assert.equal(sent[0].filePath, "C:\\v1.mp4");
+  assert.equal(said.length, 1);
+  assert.equal(await c.again("v1"), true);             // the same tap arriving twice
+  assert.equal(sent.length, 1);
+  now += 5000; answer = { success: false };            // the file is gone: clip it anew, say nothing
+  assert.equal(await c.again("v1"), false);
+  assert.equal(said.length, 1);
+  c.remember("lite", null); answer = { success: true };
+  assert.equal(await c.again("lite", "https://x.com/a"), true);
+  assert.deepEqual(links, ["https://x.com/a"]);
 });

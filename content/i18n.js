@@ -248,7 +248,7 @@
     setReadySub: ["Refresh your video tabs and press the Klip button.", "Video sekmelerini yenile ve Klip butonuna bas."],
     litePreparing: ["Getting the video…", "Video hazırlanıyor…"],
     liteReady: ["Ready: press {key} in WhatsApp Web, Discord or Telegram Web", "Hazır: WhatsApp Web, Discord ya da Telegram Web'de {key} yap"],
-    alreadyCopied: ["Already on your clipboard: press {key} to paste. Press again to copy it anew.", "Bu video zaten panoda: yapıştırmak için {key}. Yeniden kopyalamak için tekrar bas."],
+    alreadyCopied: ["Copied again. Paste it with {key}.", "Tekrar kopyalandı. {key} ile yapıştır."],
     liteNeedsApp: ["This video needs the free KLIPS app. It installs in a minute.", "Bu video için ücretsiz KLIPS uygulaması gerekiyor. Kurulumu bir dakika."],
     installApp: ["Install", "Kur"],
     rateAsk: ["Enjoying KLIPS? A rating helps a lot.", "KLIPS işine yarıyor mu? Bir puan çok yardımcı olur."],
@@ -303,7 +303,7 @@
     es: {
       litePreparing: "Preparando el vídeo…",
       liteReady: "Listo: pulsa {key} en WhatsApp Web, Discord o Telegram Web",
-      alreadyCopied: "Ya está en tu portapapeles: pulsa {key} para pegar. Pulsa otra vez para copiarlo de nuevo.",
+      alreadyCopied: "Copiado de nuevo. Pégalo con {key}.",
       liteNeedsApp: "Este vídeo necesita la app gratuita KLIPS. Se instala en un minuto.",
       installApp: "Instalar",
       rateAsk: "¿Te gusta KLIPS? Una valoración ayuda mucho.",
@@ -564,7 +564,7 @@
     it: {
       litePreparing: "Preparo il video…",
       liteReady: "Pronto: premi {key} in WhatsApp Web, Discord o Telegram Web",
-      alreadyCopied: "È già negli appunti: premi {key} per incollare. Premi di nuovo per copiarlo ancora.",
+      alreadyCopied: "Copiato di nuovo. Incollalo con {key}.",
       liteNeedsApp: "Questo video richiede l'app gratuita KLIPS. Si installa in un minuto.",
       installApp: "Installa",
       rateAsk: "Ti piace KLIPS? Una recensione aiuta molto.",
@@ -825,7 +825,7 @@
     fr: {
       litePreparing: "Préparation de la vidéo…",
       liteReady: "Prêt : appuie sur {key} dans WhatsApp Web, Discord ou Telegram Web",
-      alreadyCopied: "Déjà dans ton presse-papiers : appuie sur {key} pour coller. Appuie encore pour le recopier.",
+      alreadyCopied: "Copié à nouveau. Colle-le avec {key}.",
       liteNeedsApp: "Cette vidéo a besoin de l'app gratuite KLIPS. Elle s'installe en une minute.",
       installApp: "Installer",
       rateAsk: "KLIPS vous plaît ? Une note aide beaucoup.",
@@ -1086,7 +1086,7 @@
     de: {
       litePreparing: "Video wird vorbereitet…",
       liteReady: "Bereit: drücke {key} in WhatsApp Web, Discord oder Telegram Web",
-      alreadyCopied: "Schon in deiner Zwischenablage: drücke {key} zum Einfügen. Nochmal drücken kopiert es neu.",
+      alreadyCopied: "Erneut kopiert. Mit {key} einfügen.",
       liteNeedsApp: "Dieses Video braucht die kostenlose KLIPS-App. Sie ist in einer Minute installiert.",
       installApp: "Installieren",
       rateAsk: "Gefällt dir KLIPS? Eine Bewertung hilft sehr.",
