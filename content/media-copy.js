@@ -51,6 +51,14 @@
   let lastTarget = null;
   document.addEventListener("contextmenu", (e) => { lastTarget = (e.composedPath && e.composedPath()[0]) || e.target; }, true);
 
+  /** Like querySelectorAll, but also inside open shadow roots (many players live in one). */
+  function deepAll(selector, root) {
+    const found = Array.from(root.querySelectorAll(selector));
+    if (root.shadowRoot) found.push(...deepAll(selector, root.shadowRoot));
+    for (const el of root.querySelectorAll("*")) if (el.shadowRoot) found.push(...deepAll(selector, el.shadowRoot));
+    return found;
+  }
+  const biggestFirst = (a, b) => visibleArea(b) - visibleArea(a);
   function visibleArea(el) {
     const r = el.getBoundingClientRect();
     const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0), h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
@@ -58,7 +66,7 @@
   }
   /** The video for a src the menu gave (or none): the right-clicked one, else the biggest on screen. */
   function findVideo(src) {
-    const all = Array.from(document.querySelectorAll("video"));
+    const all = deepAll("video", document);
     if (src) {
       const same = all.find((v) => v.currentSrc === src || v.src === src);
       if (same) return same;
@@ -67,7 +75,7 @@
       const v = lastTarget.tagName === "VIDEO" ? lastTarget : lastTarget.closest("video");
       if (v) return v;
     }
-    return all.sort((a, b) => visibleArea(b) - visibleArea(a))[0] || null;
+    return all.sort(biggestFirst)[0] || null;
   }
 
   /** Alt+Shift+C: what is under the mouse, else the biggest video on screen, else the biggest
@@ -80,24 +88,31 @@
       if (el.tagName === "VIDEO" && (el.currentSrc || el.src)) return { type: "video", src: el.currentSrc || el.src };
       if (el.tagName === "IMG" && bigImg(el)) return { type: "image", src: imgSrc(el) };
       // the mouse is on a player's controls or a picture's frame: look inside that box
-      const v = el.querySelector && el.querySelector("video");
-      if (v && visibleArea(v) && (v.currentSrc || v.src)) return { type: "video", src: v.currentSrc || v.src };
-      const imgs = el.querySelectorAll ? Array.from(el.querySelectorAll("img")).filter(bigImg) : [];
+      const v = deepAll("video", el).filter((x) => visibleArea(x) && (x.currentSrc || x.src)).sort(biggestFirst)[0];
+      if (v) return { type: "video", src: v.currentSrc || v.src };
+      const imgs = deepAll("img", el).filter(bigImg);
       if (imgs.length === 1) return { type: "image", src: imgSrc(imgs[0]) };
       if (imgs.length > 1) break;
     }
-    const videos = Array.from(document.querySelectorAll("video")).filter((v) => visibleArea(v) && (v.currentSrc || v.src));
+    const videos = deepAll("video", document).filter((v) => visibleArea(v) && (v.currentSrc || v.src));
     if (videos.length) {
-      const v = videos.sort((a, b) => visibleArea(b) - visibleArea(a))[0];
+      const v = videos.sort(biggestFirst)[0];
       return { type: "video", src: v.currentSrc || v.src };
     }
-    const imgs = Array.from(document.images).filter(bigImg).sort((a, b) => visibleArea(b) - visibleArea(a));
+    const imgs = deepAll("img", document).filter(bigImg).sort(biggestFirst);
     return imgs.length ? { type: "image", src: imgSrc(imgs[0]) } : null;
   }
 
   /* ---------- reading the file ---------- */
   async function readHere(url) {
     const res = await fetch(url, { credentials: "include" });
+    if (!res.ok) throw new Error("http-" + res.status);
+    return res.blob();
+  }
+  /** Servers that allow every site ("*") refuse a request with cookies: ask once more without.
+   *  Past the cache, which may hold the picture without the header that allows it. */
+  async function readWithoutCookies(url) {
+    const res = await fetch(url, { credentials: "omit", cache: "no-store" });
     if (!res.ok) throw new Error("http-" + res.status);
     return res.blob();
   }
@@ -136,6 +151,7 @@
     try { return await readHere(url); } catch (e) {
       if (!/^https?:/i.test(url)) throw e;
       if (new URL(url, location.href).origin === location.origin) return readInPage(url);
+      try { return await readWithoutCookies(url); } catch (_) {}
       return readThroughExtension(url);
     }
   }
@@ -151,7 +167,7 @@
   }
   /** An <img> that can be drawn as it is (same site, or served for other sites). */
   function pngFromImg(src) {
-    const img = Array.from(document.images).find((i) => i.currentSrc === src || i.src === src);
+    const img = deepAll("img", document).find((i) => i.currentSrc === src || i.src === src);
     if (!img || !img.naturalWidth) return Promise.reject(new Error("no-img"));
     const c = document.createElement("canvas");
     c.width = img.naturalWidth; c.height = img.naturalHeight;
@@ -167,7 +183,10 @@
       toast(t("mediaImageCopied", { key: S.pasteKey }), "ok");
       return "image";
     } catch (e) {
-      return failed("image-" + ((e && (e.name || e.message)) || "error"));
+      const why = (e && (e.name || e.message)) || "error";
+      // the picture's server lets nobody but the browser itself read it
+      if (why === "SecurityError") { toast(t("mediaImageBlocked"), "bad"); return "image-SecurityError"; }
+      return failed("image-" + why);
     }
   }
 
@@ -185,6 +204,11 @@
     const url = src || (video && (video.currentSrc || video.src));
     if (!url) { toast(t("mediaNone"), "bad"); return "video-none"; }
     toast(t("mediaWorking"), "busy");
+    // without the app the page's address goes on the clipboard and a Ctrl+V in a web chat pastes
+    // the file: put it there now, a long read later the browser may no longer allow it
+    const putLink = () => navigator.clipboard.writeText(location.href).then(() => true, () => false);
+    let noApp = false;
+    const linking = chrome.runtime.sendMessage({ action: "HELPER_HEALTH" }).then((app) => { noApp = !app; return noApp && putLink(); }, () => false);
     let blob;
     try { blob = await readMedia(url); } catch (e) {
       // a blob: that can't be read is a MediaSource stream (pieces), not a file
@@ -192,16 +216,14 @@
       return failed("fetch-" + ((e && e.message) || "error"));
     }
     if (!blob.size || /^(text|application\/(json|xml))/i.test(blob.type)) { return failed("not-video-" + (blob.type || blob.size)); }
+    let linked = await linking;
     const ext = (/video\/(mp4|webm|quicktime)/.exec(blob.type) || [])[1] || "mp4";
     const begin = await chrome.runtime.sendMessage({
       action: "MEDIA_BEGIN", size: blob.size, ext: ext === "quicktime" ? "mov" : ext,
-      source: location.href, marker: location.href,
+      source: location.href, marker: location.href, noApp,
     });
     if (!begin || !begin.id) { toast(t(begin && begin.error === "too-big" ? "mediaTooBig" : "mediaNeedsApp"), "bad"); return (begin && begin.error) || "video-refused"; }
-    if (begin.lite) {
-      // no desktop app: the page's address goes on the clipboard; a Ctrl+V in a web chat pastes the file
-      try { await navigator.clipboard.writeText(location.href); } catch (_) {}
-    }
+    if (begin.lite && !linked) linked = await putLink();
     for (let at = 0; at < blob.size; at += CHUNK) {
       const ok = await chrome.runtime.sendMessage({ action: "MEDIA_CHUNK", id: begin.id, base64: await blobToBase64(blob.slice(at, at + CHUNK)) });
       if (!ok || !ok.success) return failed("send");
@@ -209,6 +231,7 @@
     }
     const done = await chrome.runtime.sendMessage({ action: "MEDIA_END", id: begin.id });
     if (!done || !done.success) return failed("save-" + ((done && done.error) || (begin.lite ? "lite" : "app")));
+    if (done.lite && !linked) { toast(t("mediaNoClipboard"), "bad"); return "video-no-clipboard"; }
     toast(t(done.lite ? "mediaVideoLite" : "mediaVideoCopied", { key: S.pasteKey }), "ok");
     return done.lite ? "video-lite" : "video";
   }

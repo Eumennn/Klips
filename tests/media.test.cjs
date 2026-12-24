@@ -227,3 +227,16 @@ test("Reddit: the MP4 comes from the player that shows this video, up to 720p", 
   assert.equal(c.find(video(evil), "https://v.redd.it/evil/DASHPlaylist.mpd"), null);
   assert.equal(c.find(null, null), null);
 });
+
+test("an Instagram album: the next video is never taken for the one just copied", () => {
+  const src = read("content/content.js").replace(/\r\n/g, "\n");
+  const code = src.slice(src.indexOf('    const slide = platform === "instagram"'), src.indexOf("    if (await copiedAgain(dupKey)) return;"));
+  const key = (platform, exactUrl, search, currentSrc) => vm.runInNewContext(`(() => { ${code}; return dupKey; })()`, {
+    platform, exactUrl, location: { search, href: "https://x.test/" }, videoEl: { currentSrc },
+    liveSeconds: null, mediaFormat: "mp4", startTime: null, endTime: null, maxHeight: null, card: null, speed: null });
+  const p = "https://www.instagram.com/p/ABCDEFGHIJK/";
+  assert.notEqual(key("instagram", p, "?img_index=1", "blob:1"), key("instagram", p, "?img_index=2", "blob:2"));
+  assert.notEqual(key("instagram", p, "", "blob:1"), key("instagram", p, "", "blob:2"));
+  assert.equal(key("instagram", p, "", "blob:1"), key("instagram", p, "", "blob:1"));
+  assert.equal(key("x", "https://x.com/i/status/1", "", "blob:1"), key("x", "https://x.com/i/status/1", "", "blob:2"));
+});

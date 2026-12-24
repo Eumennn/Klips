@@ -262,7 +262,7 @@ async function copyMediaFromMenu(info, tab) {
   const isMac = /Mac/i.test(navigator.userAgent || "");
   const strings = { pasteKey: isMac ? "⌘V" : "Ctrl+V" };
   for (const k of ["mediaImageCopied", "mediaVideoCopied", "mediaVideoLite", "mediaWorking", "mediaWorkingPct",
-    "mediaFailed", "mediaStream", "mediaNone", "mediaTooBig", "mediaNeedsApp", "mediaNothing"]) strings[k] = T(k);
+    "mediaFailed", "mediaStream", "mediaNone", "mediaTooBig", "mediaNeedsApp", "mediaNothing", "mediaImageBlocked", "mediaNoClipboard"]) strings[k] = T(k);
   const target = { tabId: tab.id, frameIds: [info.frameId || 0] };
   try {
     await chrome.scripting.executeScript({ target, files: ["content/media-copy.js"] });
@@ -1311,7 +1311,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       const size = Number(message.size) || 0;
       let health = null;
-      try { health = await getHelperHealth(); } catch (_) {}
+      // (noApp: the page asked a moment ago and there is none)
+      if (!message.noApp) try { health = await getHelperHealth(); } catch (_) {}
       const app = !!(health && health.media);
       // without the app the file waits here (as in lite mode), so it must fit in one message later
       if (!size || size > (app ? MEDIA_MAX : LITE_MAX)) { sendResponse({ error: "too-big" }); return; }

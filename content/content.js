@@ -3703,7 +3703,7 @@
       return;
     }
     // no address of its own (a feed): the page's address alone would also match the next video
-    const dupKey = ["lite", link, link === exactUrl ? "" : domSrc || ""].join("|");
+    const dupKey = ["lite", link, link === exactUrl && !/instagram\.com$/.test(location.hostname) ? "" : domSrc || ""].join("|");
     if (await copiedAgain(dupKey, link)) return;
     let copied = false;
     try { await navigator.clipboard.writeText(link); copied = true; } catch (_) {}
@@ -3783,7 +3783,9 @@
       return;
     }
     // live streams change every second: always a new clip
-    const dupKey = liveSeconds ? null : [exactUrl || location.href + " " + ((videoEl && (videoEl.currentSrc || videoEl.src)) || ""), String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? "", card ?? "", speed ?? ""].join("|");
+    // an Instagram album has one address for all its videos: the slide and the video itself tell them apart
+    const slide = platform === "instagram" ? location.search + " " + ((videoEl && (videoEl.currentSrc || videoEl.src)) || "") : "";
+    const dupKey = liveSeconds ? null : [slide, exactUrl || location.href + " " + ((videoEl && (videoEl.currentSrc || videoEl.src)) || ""), String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? "", card ?? "", speed ?? ""].join("|");
     if (await copiedAgain(dupKey)) return;
     targetWrapper.setAttribute("data-loading", "true");
     offerUpdate();   // a new version? says so in the corner, the clip goes on as usual
