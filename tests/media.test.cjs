@@ -8,7 +8,7 @@ const vm = require("node:vm");
 
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 
-function worker({ app = true, copyWorks = true } = {}) {
+function worker({ app = true, copyWorks = true, pageResult } = {}) {
   const copies = [];
   const store = {};
   const posts = [];
@@ -26,7 +26,7 @@ function worker({ app = true, copyWorks = true } = {}) {
     location: { href: "chrome-extension://id/background/background.js" },
     fetch: async (url, opts = {}) => {
       if (String(url).includes("/health")) return app ? { ok: true, json: async () => ({ service: "KLIPS Helper", media: true, version: "2.1.84" }) } : Promise.reject(new TypeError("refused"));
-      if (String(url).startsWith("https://packaged-media.redd.it/")) {
+      if (/^https:\/\/(packaged-media\.redd\.it|video\.twimg\.com)\//.test(String(url))) {
         return new Response(new Uint8Array(30000), { headers: { "Content-Type": "video/mp4" } });
       }
       if (String(url).includes("/copy?")) {
@@ -53,7 +53,7 @@ function worker({ app = true, copyWorks = true } = {}) {
       contextMenus: { removeAll: async () => {}, create(o) { menus.push(o); }, onClicked: event },
       tabs: { query: async () => [], onRemoved: event, get: async (id) => ({ id, url: "https://web.whatsapp.com/" }), sendMessage() {} },
       webRequest: { onBeforeRequest: event },
-      scripting: { executeScript: async (o) => { scripts.push(o); return []; } },
+      scripting: { executeScript: async (o) => { scripts.push(o); return pageResult === undefined ? [] : [{ result: pageResult }]; } },
     },
   });
   context.self = context;
@@ -206,6 +206,37 @@ test("Reddit without the app: the player's own MP4 is taken", async () => {
   assert.equal(w.store.klipsPending.marker, "https://v.redd.it/abc123");
   // a real playlist is still no plain file
   assert.equal((await w.ask({ action: "LITE_CLIP", url: "https://v.redd.it/abc123", domSrc: "https://v.redd.it/abc123/DASHPlaylist.mpd" })).success, false);
+});
+
+const X_MP4 = "https://video.twimg.com/amplify_video/2135/vid/avc1/1920x1080/AbC.mp4?tag=16";
+
+test("X without the app: the page's own MP4 is taken, only from X and only a plain file", async () => {
+  const msg = { action: "LITE_CLIP", url: "https://x.com/a/status/2135", domSrc: "blob:https://x.com/1", marker: "https://x.com/a/status/2135", pick: "abcdef1234" };
+  const send = (pageResult, url, m = msg) => { const w = worker({ app: false, pageResult }); return new Promise((done) => w.raw(m, { url, tab: { id: 7, url }, frameId: 0 }, (r) => done({ r, w }))); };
+  const good = await send(X_MP4, "https://x.com/a/status/2135");
+  assert.equal(good.r.success, true, good.r.error);
+  assert.equal(good.w.cached[0].size, 30000);
+  assert.equal(good.w.scripts.at(-1).world, "MAIN");
+  assert.deepEqual([...good.w.scripts.at(-1).args], ["abcdef1234"]);
+  assert.equal((await send("https://evil.example/a.mp4", "https://x.com/a/status/2135")).r.success, false);
+  const other = await send(X_MP4, "https://notx.com/a");
+  assert.equal(other.w.scripts.filter((s) => s.world === "MAIN").length, 0);
+  const odd = await send(X_MP4, "https://x.com/a/status/2135", { ...msg, pick: '"] , *' });
+  assert.equal(odd.w.scripts.filter((s) => s.world === "MAIN").length, 0);
+});
+
+test("X: the search starts at the marked video and ends at its own post", () => {
+  const src = read("background/background.js").replace(/\r\n/g, "\n");
+  const code = src.slice(src.indexOf("function xVideoInPage("), src.indexOf("async function xVideoOnPage("));
+  const find = (chain, marked = true) => {
+    const fiber = chain.reduceRight((up, f) => ({ return: up, memoizedProps: null, ...f }), null);
+    const video = { __reactFiber$abc: fiber, parentElement: null };
+    const c = vm.createContext({ document: { querySelector: (s) => marked && s.includes("abcdef1234") ? video : null } });
+    return vm.runInContext(code + "\nxVideoInPage('abcdef1234')", c);
+  };
+  assert.equal(find([{ type: "video" }, { memoizedProps: { progressiveSrc: X_MP4 } }, { type: "article" }]), X_MP4);
+  assert.equal(find([{ type: "video" }, { type: "article" }, { memoizedProps: { progressiveSrc: X_MP4 } }]), null);
+  assert.equal(find([{ memoizedProps: { progressiveSrc: X_MP4 } }], false), null);
 });
 
 test("Reddit: the MP4 comes from the player that shows this video, up to 720p", () => {

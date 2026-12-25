@@ -761,6 +761,34 @@ async function cookiesParamFor(url) {
   }
 }
 
+/** Runs inside X's page: the plain MP4 the page keeps next to the video it plays. The video is the
+ *  one content.js marked, and the search ends at its own post, so it can't be another post's. */
+function xVideoInPage(pick) {
+  const video = document.querySelector(`video[data-klips-pick="${pick}"]`);
+  let fiber = null;
+  for (let el = video, i = 0; el && !fiber && i < 8; el = el.parentElement, i++) {
+    const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+    if (key) fiber = el[key];
+  }
+  for (let i = 0; fiber && i < 60; fiber = fiber.return, i++) {
+    if (fiber.type === "article") return null;
+    const src = fiber.memoizedProps && fiber.memoizedProps.progressiveSrc;
+    if (typeof src === "string") return src;
+  }
+  return null;
+}
+
+async function xVideoOnPage(sender, pick) {
+  try {
+    const host = new URL(sender.url || sender.tab.url).hostname;
+    if (!/(^|\.)(x|twitter)\.com$/.test(host) || !/^[a-z0-9]{8,32}$/.test(String(pick))) return null;
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId: sender.tab.id, frameIds: [sender.frameId || 0] }, world: "MAIN", func: xVideoInPage, args: [pick],
+    });
+    return res && isTwitterProgressiveMp4(res.result) ? res.result : null;
+  } catch (_) { return null; }
+}
+
 function isTwitterProgressiveMp4(value) {
   try {
     const { hostname, pathname } = new URL(value);
@@ -1175,7 +1203,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender.tab ? sender.tab.id : null;
     (async () => {
       try {
-        const r = await resolveVideo(message.url, tabId, message.domSrc, null, null, null, "mp4", null, null, null, null, true);
+        const onPage = message.pick ? await xVideoOnPage(sender, message.pick) : null;
+        const r = onPage ? { success: true, videoUrl: onPage, platform: "x" }
+          : await resolveVideo(message.url, tabId, message.domSrc, null, null, null, "mp4", null, null, null, null, true);
         // each way this fails has its own short name, so the anonymous count shows which one it was
         const fail = (code) => Object.assign(new Error(code), { liteCode: code });
         const src = r && r.success && r.videoUrl;

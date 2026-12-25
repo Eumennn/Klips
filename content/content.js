@@ -3710,8 +3710,12 @@
     targetWrapper.setAttribute("data-loading", "true");
     showDynamicIslandMessage(T("litePreparing"), { info: true, icon: ICONS.spinner });
     let res = null;
-    try { res = await chrome.runtime.sendMessage({ action: "LITE_CLIP", url: link, domSrc, marker: link }); }
+    // X plays a stream, but its page also holds the plain file: the mark tells the worker which video
+    const pick = videoEl && /(^|\.)(x|twitter)\.com$/.test(location.hostname) ? Math.random().toString(36).slice(2).padEnd(10, "0") : undefined;
+    if (pick) videoEl.setAttribute("data-klips-pick", pick);
+    try { res = await chrome.runtime.sendMessage({ action: "LITE_CLIP", url: link, domSrc, marker: link, pick }); }
     catch (_) { res = { success: false, error: "reload" }; }
+    if (pick) videoEl.removeAttribute("data-klips-pick");
     targetWrapper.removeAttribute("data-loading");
     resetButtonState(targetWrapper);
     stat(res && res.success ? (copied ? "ok" : "no-clipboard") : (res && res.error) || "error", "web");
