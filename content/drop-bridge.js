@@ -224,7 +224,7 @@
         const bin = atob(res.base64);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        resolve(new File([bytes], res.name || "KLIPS.mp4", { type: /\.webm$/i.test(res.name || "") ? "video/webm" : /\.mov$/i.test(res.name || "") ? "video/quicktime" : "video/mp4" }));
+        resolve(new File([bytes], res.name || "KLIPS.mp4", { type: /\.webm$/i.test(res.name || "") ? "video/webm" : /\.mov$/i.test(res.name || "") ? "video/quicktime" : /\.m4a$/i.test(res.name || "") ? "audio/mp4" : "video/mp4" }));
       });
     });
   }
@@ -246,11 +246,14 @@
       if (composer) { composer.focus(); try { document.execCommand("insertText", false, text); } catch (_) {} }
     };
     if (!composer) { toast(T("openChatFirst")); return; }
-    toast(T("litePasting"), 3000);
+    const sound = /\.m4a$/i.test(pending.name || "");
+    if (!sound) toast(T("litePasting"), 3000);
     (async () => {
       let file;
       try { file = await fetchLiteClip(); }
       catch (_) { fallbackToLink(); toast(T("liteGone"), 5000); return; }
+      // a sound shows no preview we could wait for, and WhatsApp's photo picker doesn't take it
+      if (sound) { pasteFile(composer, file); toast(T("soundAdded"), 4000); return; }
       if (IS_WHATSAPP) {
         // No link on failure here: the attach picker may still open the video a moment later,
         // and the user would send both.

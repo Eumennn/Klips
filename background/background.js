@@ -427,6 +427,123 @@ function downloadClip(url, name, platform, format) {
   });
 }
 
+/** The sound of an MP4 as an M4A file, without the desktop app: the AAC samples are copied as they
+ *  are (nothing is decoded), so it is quick and loses nothing. Plain and fragmented MP4 files.
+ *  Throws an error with liteCode when there is no sound or it is not AAC. */
+function m4aFromMp4(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const fail = (code) => { throw Object.assign(new Error(code), { liteCode: code }); };
+  const u32 = (at) => dv.getUint32(at);
+  const u64 = (at) => u32(at) * 4294967296 + u32(at + 4);
+  const name = (at) => String.fromCharCode(u8[at], u8[at + 1], u8[at + 2], u8[at + 3]);
+  const boxes = (from, to) => {
+    const list = [];
+    for (let at = from; at + 8 <= to;) {
+      let size = u32(at), head = 8;
+      if (size === 1) { size = u64(at + 8); head = 16; } else if (size === 0) size = to - at;
+      if (size < head || at + size > to) break;
+      list.push({ type: name(at + 4), at, body: at + head, end: at + size });
+      at += size;
+    }
+    return list;
+  };
+  const kids = (b, type) => boxes(b.body, b.end).filter((x) => x.type === type);
+  const kid = (b, ...path) => path.reduce((x, type) => x && kids(x, type)[0], b);
+
+  const top = boxes(0, u8.length);
+  const moov = top.find((b) => b.type === "moov");
+  if (!moov) fail("lite-sound-format");
+  const trak = kids(moov, "trak").find((t) => { const h = kid(t, "mdia", "hdlr"); return h && name(h.body + 8) === "soun"; });
+  if (!trak) fail("no-sound");
+  const mdia = kid(trak, "mdia"), minf = kid(mdia, "minf"), stbl = kid(minf, "stbl");
+  const stsd = kid(stbl, "stsd");
+  if (!stsd || name(stsd.body + 12) !== "mp4a") fail("lite-sound-format");
+
+  // every sound sample: where it is, its size and its length in time
+  const samples = [];
+  const table = (type) => { const b = kid(stbl, type); return b ? { n: u32(b.body + 4), at: b.body + 8 } : { n: 0, at: 0 }; };
+  const stsz = kid(stbl, "stsz"), stsc = table("stsc"), stts = table("stts");
+  const wide = !kid(stbl, "stco"), stco = table(wide ? "co64" : "stco");
+  const count = stsz ? u32(stsz.body + 8) : 0, same = stsz ? u32(stsz.body + 4) : 0;
+  for (let c = 0, s = 0, run = 0; c < stco.n && s < count; c++) {
+    while (run + 1 < stsc.n && u32(stsc.at + (run + 1) * 12) <= c + 1) run++;
+    let at = wide ? u64(stco.at + c * 8) : u32(stco.at + c * 4);
+    for (let k = u32(stsc.at + run * 12 + 4); k > 0 && s < count; k--, s++) {
+      const size = same || u32(stsz.body + 12 + s * 4);
+      samples.push({ at, size, time: 0 });
+      at += size;
+    }
+  }
+  for (let i = 0, s = 0; i < stts.n; i++) {
+    for (let k = u32(stts.at + i * 8); k > 0 && s < samples.length; k--) samples[s++].time = u32(stts.at + i * 8 + 4);
+  }
+  const tkhd = kid(trak, "tkhd"), id = u32(tkhd.body + (u8[tkhd.body] === 1 ? 20 : 12));
+  const mvex = kid(moov, "mvex"), trex = mvex && kids(mvex, "trex").find((b) => u32(b.body + 4) === id);
+  const pieces = samples.length === 0;
+  for (const moof of pieces ? top.filter((b) => b.type === "moof") : []) {
+    for (const traf of kids(moof, "traf")) {
+      const tfhd = kid(traf, "tfhd");
+      if (!tfhd || u32(tfhd.body + 4) !== id) continue;
+      const f = u32(tfhd.body) & 0xffffff;
+      let p = tfhd.body + 8, base = moof.at, time = trex ? u32(trex.body + 12) : 0, size = trex ? u32(trex.body + 16) : 0;
+      if (f & 1) { base = u64(p); p += 8; }
+      if (f & 2) p += 4;
+      if (f & 8) { time = u32(p); p += 4; }
+      if (f & 16) size = u32(p);
+      let at = base;
+      for (const trun of kids(traf, "trun")) {
+        const g = u32(trun.body) & 0xffffff;
+        let q = trun.body + 8;
+        if (g & 1) { at = base + dv.getInt32(q); q += 4; }
+        if (g & 4) q += 4;
+        for (let k = u32(trun.body + 4); k > 0; k--) {
+          const one = { at, size, time };
+          if (g & 0x100) { one.time = u32(q); q += 4; }
+          if (g & 0x200) { one.size = u32(q); q += 4; }
+          if (g & 0x400) q += 4;
+          if (g & 0x800) q += 4;
+          samples.push(one);
+          at += one.size;
+        }
+      }
+    }
+  }
+  if (!samples.length) fail("no-sound");
+  if (samples.some((s) => s.at + s.size > u8.length)) fail("lite-sound-format");
+
+  const num = (...n) => { const a = new Uint8Array(n.length * 4), v = new DataView(a.buffer); n.forEach((x, i) => v.setUint32(i * 4, x)); return a; };
+  const join = (parts) => { const a = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { a.set(p, at); at += p.length; } return a; };
+  const text = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  const box = (type, ...parts) => { const b = join(parts); return join([num(b.length + 8), text(type), b]); };
+  const copy = (b) => b ? u8.slice(b.at, b.end) : new Uint8Array(0);
+  const total = samples.reduce((n, s) => n + s.time, 0);
+  const mvhd = kid(moov, "mvhd"), mdhd = kid(mdia, "mdhd");
+  const scale = (b) => u32(b.body + (u8[b.body] === 1 ? 20 : 12)) || 1;
+  // a file in pieces has no length in its header
+  const timed = (b, v0, v1, value) => {
+    const a = copy(b), long = u8[b.body] === 1, at = b.body - b.at + (long ? v1 + 4 : v0);
+    if (pieces) new DataView(a.buffer).setUint32(at, Math.round(value));
+    return a;
+  };
+  const inMovie = total * scale(mvhd) / scale(mdhd);
+  const times = [];
+  for (const s of samples) { const last = times[times.length - 1]; if (last && last[1] === s.time) last[0]++; else times.push([1, s.time]); }
+  const per = 40, chunks = Math.ceil(samples.length / per), rest = samples.length % per;
+  const runs = rest && chunks > 1 ? [[1, per, 1], [chunks, rest, 1]] : [[1, Math.min(per, samples.length), 1]];
+  const ftyp = box("ftyp", text("M4A "), num(0x200), text("M4A mp42isom"));
+  const build = (start) => {
+    const offsets = [];
+    let at = start;
+    samples.forEach((s, i) => { if (i % per === 0) offsets.push(at); at += s.size; });
+    return box("moov", timed(mvhd, 16, 24, inMovie), box("trak", timed(tkhd, 20, 28, inMovie), copy(kid(trak, "edts")),
+      box("mdia", timed(mdhd, 16, 24, total), copy(kid(mdia, "hdlr")), box("minf", copy(kid(minf, "smhd")), copy(kid(minf, "dinf")),
+        box("stbl", copy(stsd), box("stts", num(0, times.length, ...times.flat())), box("stsc", num(0, runs.length, ...runs.flat())),
+          box("stsz", num(0, 0, samples.length), join(samples.map((s) => num(s.size)))), box("stco", num(0, chunks), join(offsets.map((o) => num(o)))))))));
+  };
+  const head = ftyp.length + build(0).length + 8;
+  return join([ftyp, build(head), box("mdat", ...samples.map((s) => u8.subarray(s.at, s.at + s.size)))]);
+}
+
 /** "Keep my clips" (settings): a copy of every clip the app made goes to Downloads/KLIPS.
  *  always: "Save sound only (MP3)" asks for the file itself, whatever the setting. */
 async function keepCopy(result, format, always = false) {
@@ -1238,13 +1355,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             parts.push(chunk.value);
           }
         } finally { clearTimeout(stall); }
-        const blob = new Blob(parts, { type: "video/mp4" });
-        if (blob.size < 20000) throw fail("lite-too-small");
+        const video = new Blob(parts, { type: "video/mp4" });
+        if (video.size < 20000) throw fail("lite-too-small");
+        // "Save sound only": the video's own AAC sound, as an M4A file
+        const kind = message.sound === true ? { type: "audio/mp4", ext: "m4a" } : { type: "video/mp4", ext: "mp4" };
+        const blob = message.sound === true ? new Blob([m4aFromMp4(new Uint8Array(await video.arrayBuffer()))], { type: kind.type }) : video;
         const cache = await caches.open("klips-lite");
-        await cache.put(LITE_KEY, new Response(blob, { headers: { "Content-Type": "video/mp4" } }));
-        const name = `KLIPS_${r.platform || "video"}_${Date.now()}.mp4`;
+        await cache.put(LITE_KEY, new Response(blob, { headers: { "Content-Type": kind.type } }));
+        const name = `KLIPS_${r.platform || "video"}_${Date.now()}.${kind.ext}`;
         await chrome.storage.local.set({ klipsPending: { marker: String(message.marker || ""), name, size: blob.size, at: Date.now() } });
-        sendResponse({ success: true, size: blob.size });
+        sendResponse({ success: true, size: blob.size, name });
       } catch (err) {
         console.warn("[KLIPS] lite clip failed:", err && err.message);
         sendResponse({ success: false, error: err && err.message === "too-big" ? "too-big" : (err && err.liteCode) || "no-plain-file" });

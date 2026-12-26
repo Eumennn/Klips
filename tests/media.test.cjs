@@ -271,3 +271,26 @@ test("an Instagram album: the next video is never taken for the one just copied"
   assert.equal(key("instagram", p, "", "blob:1"), key("instagram", p, "", "blob:1"));
   assert.equal(key("x", "https://x.com/i/status/1", "", "blob:1"), key("x", "https://x.com/i/status/1", "", "blob:2"));
 });
+
+test("sound without the app: the AAC samples are copied untouched, also from a file in pieces", () => {
+  const src = read("background/background.js").replace(/\r\n/g, "\n");
+  const at = src.indexOf("function m4aFromMp4");
+  const m4a = vm.runInNewContext(`(${src.slice(at, src.indexOf("\n/** \"Keep my clips", at))})`);
+  const file = (n) => new Uint8Array(fs.readFileSync(path.join(__dirname, "media", n)));
+  const mdat = (u8) => { const b = Buffer.from(u8); return b.subarray(b.indexOf("mdat") + 4).toString("base64"); };
+  const plain = m4a(file("sound.mp4")), pieces = m4a(file("sound-pieces.mp4"));
+  assert.equal(Buffer.from(plain).toString("latin1", 4, 12), "ftypM4A ");
+  assert.equal(Buffer.from(plain).includes("vide"), false);
+  assert.equal(mdat(plain).length > 200, true);
+  assert.equal(mdat(plain), mdat(pieces));
+  assert.equal(mdat(m4a(plain)), mdat(plain));   // its own result is a file it can read
+  assert.throws(() => m4a(file("silent.mp4")), (e) => e.liteCode === "no-sound");
+  assert.throws(() => m4a(new Uint8Array(500)), (e) => e.liteCode === "lite-sound-format");
+});
+
+test("sound without the app: every language has its messages", () => {
+  const w = worker({ app: false });
+  assert.ok(w);
+  const src = read("content/i18n.js");
+  for (const k of ["liteSound", "liteSaved", "soundAdded", "noSound"]) assert.equal(src.split(`${k}: `).length - 1, 5, k);
+});

@@ -2984,7 +2984,7 @@
       sep();
     }
     if (!isPhoto && !(video && isLiveStream(video))) {
-      addItem(menuIcon.audio, T("saveMp3"), "clip-qp-item", () => saveSound(wrapper));
+      addItem(menuIcon.audio, helperMissing ? T("saveMp3").replace("MP3", "M4A") : T("saveMp3"), "clip-qp-item", () => saveSound(wrapper));
       sep();
     }
     if (!isPhoto) {
@@ -3688,7 +3688,7 @@
   /** Lite mode, no desktop app: the video's link goes on the clipboard right away (still inside
    *  the click, so the browser allows it) and the file waits in the extension. Ctrl+V in a web
    *  chat pastes the file in place of that link (drop-bridge.js); anywhere else, the link. */
-  async function liteCapture(targetWrapper, videoEl, exactUrl) {
+  async function liteCapture(targetWrapper, videoEl, exactUrl, sound = false) {
     if (targetWrapper.getAttribute("data-loading") === "true") return;
     const isCdn = (u) => /cdninstagram\.com|fbcdn\.net|licdn\.com|tiktokcdn|twimg\.com/i.test(u || "");
     let link = exactUrl && /^https?:/i.test(exactUrl) && !isCdn(exactUrl) ? exactUrl : location.href;
@@ -3709,31 +3709,54 @@
     }
     // no address of its own (a feed): the page's address alone would also match the next video
     const dupKey = ["lite", link, link === exactUrl && !/instagram\.com$/.test(location.hostname) ? "" : domSrc || ""].join("|");
-    if (await copiedAgain(dupKey, link)) return;
+    if (!sound && await copiedAgain(dupKey, link)) return;
     let copied = false;
     try { await navigator.clipboard.writeText(link); copied = true; } catch (_) {}
     targetWrapper.setAttribute("data-loading", "true");
-    showDynamicIslandMessage(T("litePreparing"), { info: true, icon: ICONS.spinner });
+    showDynamicIslandMessage(T(sound ? "preparingAudio" : "litePreparing"), { info: true, icon: ICONS.spinner });
     let res = null;
     // X plays a stream, but its page also holds the plain file: the mark tells the worker which video
     const pick = videoEl && /(^|\.)(x|twitter)\.com$/.test(location.hostname) ? Math.random().toString(36).slice(2).padEnd(10, "0") : undefined;
     if (pick) videoEl.setAttribute("data-klips-pick", pick);
-    try { res = await chrome.runtime.sendMessage({ action: "LITE_CLIP", url: link, domSrc, marker: link, pick }); }
+    try { res = await chrome.runtime.sendMessage({ action: "LITE_CLIP", url: link, domSrc, marker: link, pick, sound }); }
     catch (_) { res = { success: false, error: "reload" }; }
     if (pick) videoEl.removeAttribute("data-klips-pick");
     targetWrapper.removeAttribute("data-loading");
     resetButtonState(targetWrapper);
     stat(res && res.success ? (copied ? "ok" : "no-clipboard") : (res && res.error) || "error", "web");
-    if (res && res.success && copied) {
+    const save = res && res.success ? { label: T("downloadMp4"), run: () => saveLiteClip(res.name) } : null;
+    if (res && res.success && sound) {
+      rememberCopy(null);   // the sound took the place of a video that was waiting
+      if (await saveLiteClip(res.name)) showDynamicIslandMessage(T(copied ? "liteSound" : "liteSaved", { key: PASTE_KEY }), { info: true, icon: ICONS.check });
+    } else if (res && res.success && copied) {
       rememberCopy(dupKey);
-      showDynamicIslandMessage(T("liteReady", { key: PASTE_KEY }), { info: true, icon: ICONS.check });
+      showDynamicIslandMessage(T("liteReady", { key: PASTE_KEY }), { info: true, icon: ICONS.check, action: save });
     } else if (res && res.success) {
-      showDynamicIslandMessage(T("liteNoClipboard"));   // the video is ready, the browser refused the clipboard
+      showDynamicIslandMessage(T("liteNoClipboard"), { action: save });   // the video is ready, the browser refused the clipboard
+    } else if (res && res.error === "no-sound") {
+      showDynamicIslandMessage(T("noSound"));
     } else if (res && res.error === "reload") {
       showDynamicIslandMessage(T("extUpdated"));
     } else {
       showNeedsAppMessage(res && res.error === "too-big" ? "liteTooBig" : "liteNeedsApp");
     }
+  }
+
+  /** The file that waits in the extension, saved to Downloads (no desktop app needed). */
+  async function saveLiteClip(name) {
+    let r = null;
+    try { r = await chrome.runtime.sendMessage({ action: "GET_LITE_CLIP" }); } catch (_) {}
+    if (!r || !r.success || r.name !== name) { showDynamicIslandMessage(T("liteGone")); return false; }   // a newer clip took its place
+    const bin = atob(r.base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: /\.m4a$/.test(name) ? "audio/mp4" : "video/mp4" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
   }
 
   async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null, maxHeight = null) {
@@ -3751,10 +3774,10 @@
       try { helperMissing = !(await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" })); healthAt = Date.now(); } catch (_) {}
     }
     if (helperMissing && !targetWrapper.getAttribute("data-loading")) {
-      // No desktop app: a plain video can still go into web chats (lite mode). MP3, trimmed
-      // ranges and live streams need the app.
-      const plain = String(mediaFormat).toLowerCase() !== "mp3" && !liveSeconds && (startTime === undefined || startTime === null);
-      if (plain) return liteCapture(targetWrapper, videoEl, exactUrl);
+      // No desktop app: a plain video, or its sound (saveFile), can still go into web chats (lite
+      // mode). The YouTube panel's MP3, trimmed ranges and live streams need the app.
+      const plain = (saveFile || String(mediaFormat).toLowerCase() !== "mp3") && !liveSeconds && (startTime === undefined || startTime === null);
+      if (plain) return liteCapture(targetWrapper, videoEl, exactUrl, saveFile);
       showNeedsAppMessage("liteNeedsApp");
       return;
     }
@@ -4327,9 +4350,11 @@
       btn.type = "button";
       btn.className = "clip-island-action";
       btn.textContent = action.label;
-      btn.addEventListener("click", () => {
-        window.open(action.url, "_blank", "noopener");
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
         capsule.remove();
+        if (!action.run) window.open(action.url, "_blank", "noopener");
+        else if (await action.run()) showDynamicIslandMessage(T("liteSaved"), { info: true, icon: ICONS.check });
       });
       capsule.insertBefore(btn, capsule.querySelector(".clip-island-divider"));
     }
@@ -5225,12 +5250,10 @@
     wrapper.click();
   }
 
-  /** "Save sound only (MP3)": the button's own click finds the video; the app takes its sound. */
-  async function saveSound(wrapper) {
+  /** "Save sound only": the button's own click finds the video. The app makes an MP3; without it
+   *  the extension takes the sound out as it is (M4A, see m4aFromMp4 in background.js). */
+  function saveSound(wrapper) {
     if (wrapper.getAttribute("data-loading") === "true") return;
-    let health = null;
-    try { health = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" }); } catch (_) {}
-    if (!health) { showNeedsAppMessage("liteNeedsApp"); return; }
     wrapper.__klipsSound = { at: Date.now() };
     wrapper.click();
   }
