@@ -264,7 +264,7 @@ test("an Instagram album: the next video is never taken for the one just copied"
   const code = src.slice(src.indexOf('    const slide = platform === "instagram"'), src.indexOf("    if (await copiedAgain(dupKey)) return;"));
   const key = (platform, exactUrl, search, currentSrc) => vm.runInNewContext(`(() => { ${code}; return dupKey; })()`, {
     platform, exactUrl, location: { search, href: "https://x.test/" }, videoEl: { currentSrc },
-    liveSeconds: null, mediaFormat: "mp4", startTime: null, endTime: null, maxHeight: null, card: null, speed: null, saveFile: false });
+    liveSeconds: null, mediaFormat: "mp4", startTime: null, endTime: null, maxHeight: null, card: null, speed: null });
   const p = "https://www.instagram.com/p/ABCDEFGHIJK/";
   assert.notEqual(key("instagram", p, "?img_index=1", "blob:1"), key("instagram", p, "?img_index=2", "blob:2"));
   assert.notEqual(key("instagram", p, "", "blob:1"), key("instagram", p, "", "blob:2"));
@@ -292,7 +292,7 @@ test("sound without the app: every language has its messages", () => {
   const w = worker({ app: false });
   assert.ok(w);
   const src = read("content/i18n.js");
-  for (const k of ["liteSound", "liteSaved", "soundAdded", "noSound"]) assert.equal(src.split(`${k}: `).length - 1, 5, k);
+  for (const k of ["liteSaved", "soundAdded", "noSound", "verBoth", "verWait"]) assert.equal(src.split(`${k}: `).length - 1, 5, k);
 });
 
 test("TikTok without the app: the file comes from the page, only for the video that was pressed", async () => {

@@ -7,8 +7,8 @@ const vm = require("node:vm");
 
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 
-function worker({ limited = false, latest = "2.0.1", update = { success: true }, statuses = [], store = {}, scheme = "chrome-extension", app = null } = {}) {
-  const seen = { reloads: 0, stages: [], github: 0, polls: 0, stats: [] };
+function worker({ limited = false, latest = "2.0.1", update = { success: true }, statuses = [], store = {}, scheme = "chrome-extension", app = null, isStore = false } = {}) {
+  const seen = { reloads: 0, checks: 0, available: null, stages: [], github: 0, polls: 0, stats: [] };
   const event = { addListener() {} };
   let onMessage = null;
   const json = (o) => ({ ok: true, status: 200, json: async () => o });
@@ -35,6 +35,8 @@ function worker({ limited = false, latest = "2.0.1", update = { success: true },
     chrome: {
       runtime: {
         onInstalled: event, onMessage: { addListener(f) { onMessage = f; } },
+        onUpdateAvailable: { addListener(f) { seen.available = f; } },
+        requestUpdateCheck: async () => { seen.checks++; return { status: "no_update" }; },
         getManifest: () => ({ version: "2.0.0" }), getURL: (p) => `${scheme}://id/${p}`, reload: () => { seen.reloads++; },
       },
       storage: {
@@ -49,6 +51,7 @@ function worker({ limited = false, latest = "2.0.1", update = { success: true },
   });
   context.self = context;
   for (const f of ["content/i18n.js", "content/helper-auth.js", "background/background.js"]) vm.runInContext(read(f), context);
+  if (isStore) vm.runInContext("KLIPS_HELPER.isStore = true", context);
   const ask = (action) => new Promise((resolve) => onMessage({ action }, {}, resolve));
   const send = (message, sender) => onMessage(message, sender, () => {});
   return { seen, store, ask, send, run: () => vm.runInContext("startUpdate()", context) };
@@ -184,4 +187,25 @@ test("usage counts stay off when turned off, and Firefox never sends them", asyn
 test("the usage-stats switch has its text in all six languages", () => {
   const src = read("content/i18n.js");
   for (const key of ["alreadyCopied", "sStats", "sStatsDesc", "sStatsOn", "sStatsOff"]) assert.equal(src.split(`${key}: `).length - 1, 5, key);
+});
+
+test("a store copy: the button also asks the browser for the new extension and reloads into it", async () => {
+  const w = worker({ isStore: true, app: "1.9.5", statuses: [{ stage: "idle", pct: 0, installed: "2.0.1" }] });
+  await w.run();
+  assert.equal(w.seen.checks, 1);
+  assert.equal(w.seen.reloads, 0);            // the store has nothing new yet
+  await w.seen.available({ version: "2.0.1" });
+  assert.equal(w.seen.reloads, 1);
+});
+
+test("a store copy: without a press nothing is reloaded, and the browser is asked once an hour", async () => {
+  const w = worker({ isStore: true, app: "2.0.1" });
+  await w.ask("CHECK_STORE"); await settle();
+  await w.ask("CHECK_STORE"); await settle();
+  assert.equal(w.seen.checks, 1);
+  await w.seen.available({ version: "2.0.1" });
+  assert.equal(w.seen.reloads, 0);
+  const folder = worker();
+  await folder.ask("CHECK_STORE"); await settle();
+  assert.equal(folder.seen.checks, 0);
 });

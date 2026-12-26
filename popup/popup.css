@@ -359,3 +359,5 @@ button:disabled { opacity: 0.45; cursor: default; }
   background: rgba(255, 90, 90, 0.12); color: #ffb4b4; font-size: 12px; font-weight: 600;
 }
 .off-note[hidden] { display: none; }
+.ver-note { margin-bottom: 8px; color: #a1a1aa; font-size: 11px; line-height: 1.4; }
+.ver-note[hidden] { display: none; }

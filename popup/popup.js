@@ -179,12 +179,29 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
+  /** Shown when the app and the extension are not at the same version. */
+  function showVersions(app) {
+    const note = document.getElementById("ver-note");
+    const own = chrome.runtime.getManifest().version;
+    if (!note) return;
+    note.hidden = !/^\d+\.\d+\.\d+$/.test(String(app || "")) || own === app;
+    if (note.hidden) return;
+    note.textContent = T("verBoth", { ext: own, app });
+    const a = own.split(".").map(Number), b = app.split(".").map(Number);
+    const i = b.findIndex((n, k) => n !== a[k]);
+    if (KLIPS_HELPER.isStore && b[i] > a[i]) {
+      note.textContent += " " + T("verWait");
+      chrome.runtime.sendMessage({ action: "CHECK_STORE" }).catch(() => {});
+    }
+  }
+
   // Health check
   async function checkCompanionStatus() {
     try {
       const data = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" });
       if (data) {
         document.getElementById("service-status-pill")?.removeAttribute("title");
+        showVersions(data.version);
         if (data.active !== false) {
           if (statusText) statusText.textContent = T("ready");
           if (statusDot) {

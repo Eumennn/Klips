@@ -40,7 +40,7 @@ function worker(store = {}) {
   });
   context.self = context;
   for (const f of ["content/i18n.js", "content/helper-auth.js", "background/background.js"]) vm.runInContext(read(f), context);
-  const keep = (result, format = "mp4", always = false) => { Object.assign(context, { __r: result, __f: format, __a: always }); return vm.runInContext("keepCopy(__r, __f, __a)", context); };
+  const keep = (result, format = "mp4") => { Object.assign(context, { __r: result, __f: format }); return vm.runInContext("keepCopy(__r, __f)", context); };
   const ask = (message) => new Promise((resolve) => onMessage(message, {}, resolve));
   return { downloads, shown, keep, ask, store };
 }
@@ -80,10 +80,11 @@ test("the download button saves there too, and a saved copy can be shown", async
   assert.deepEqual(w.shown, [res.downloadId]);
 });
 
-test("save sound only: the MP3 is saved also when keeping clips is off", async () => {
+test("a copied sound is saved only when keeping clips is on", async () => {
   const w = worker();
-  w.store.klipsKeep = false;
-  assert.equal(await w.keep({ ...clip, filename: "KLIPS_tiktok_1.mp3" }, "mp3", true), 1);
+  const sound = { ...clip, filename: "KLIPS_tiktok_1.mp3" };
+  assert.equal(await w.keep(sound, "mp3"), null);
+  w.store.klipsKeep = true;
+  assert.equal(await w.keep(sound, "mp3"), 1);
   assert.equal(w.downloads[0].filename, "KLIPS/KLIPS_tiktok_1.mp3");
-  assert.equal(await w.keep(clip), null);
 });

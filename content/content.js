@@ -3700,8 +3700,8 @@
     }
     const onTikTok = /(^|\.)tiktok\.com$/.test(location.hostname);
     // no address of its own (a feed): the page's address alone would also match the next video
-    const dupKey = ["lite", link, link === exactUrl && !/instagram\.com$/.test(location.hostname) ? "" : domSrc || ""].join("|");
-    if (!sound && await copiedAgain(dupKey, link)) return;
+    const dupKey = [sound ? "lite-sound" : "lite", link, link === exactUrl && !/instagram\.com$/.test(location.hostname) ? "" : domSrc || ""].join("|");
+    if (await copiedAgain(dupKey, link)) return;
     let copied = false;
     try { await navigator.clipboard.writeText(link); copied = true; } catch (_) {}
     targetWrapper.setAttribute("data-loading", "true");
@@ -3716,11 +3716,8 @@
     targetWrapper.removeAttribute("data-loading");
     resetButtonState(targetWrapper);
     stat(res && res.success ? (copied ? "ok" : "no-clipboard") : (res && res.error) || "error", "web");
-    const save = res && res.success ? { label: T("downloadMp4"), run: () => saveLiteClip(res.name) } : null;
-    if (res && res.success && sound) {
-      rememberCopy(null);   // the sound took the place of a video that was waiting
-      if (await saveLiteClip(res.name)) showDynamicIslandMessage(T(copied ? "liteSound" : "liteSaved", { key: PASTE_KEY }), { info: true, icon: ICONS.check });
-    } else if (res && res.success && copied) {
+    const save = res && res.success ? { label: sound ? T("downloadMp3").replace("MP3", "M4A") : T("downloadMp4"), run: () => saveLiteClip(res.name) } : null;
+    if (res && res.success && copied) {
       rememberCopy(dupKey);
       showDynamicIslandMessage(T("liteReady", { key: PASTE_KEY }), { info: true, icon: ICONS.check, action: save });
     } else if (res && res.success) {
@@ -3752,13 +3749,13 @@
   }
 
   async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null, maxHeight = null) {
-    // "Save sound only (MP3)" from the menu rides along with the click it makes (see saveSound)
-    let saveFile = false;
+    // "Copy sound only (MP3)" from the menu rides along with the click it makes (see saveSound)
+    let soundOnly = false;
     const soundHolder = [targetWrapper, targetWrapper.closest && targetWrapper.closest(QUALITY_TARGETS)].find(w => w && w.__klipsSound);
     if (soundHolder) {
       const at = soundHolder.__klipsSound.at;
       soundHolder.__klipsSound = null;
-      if (Date.now() - at < 5000 && !liveSeconds) { mediaFormat = "mp3"; saveFile = true; }
+      if (Date.now() - at < 5000 && !liveSeconds) { mediaFormat = "mp3"; soundOnly = true; }
     }
     // The 5-second check may be old (a tab opened in the background, the app just quit): ask now.
     // A missing app answers at once, so the click's clipboard permission is still there after it.
@@ -3766,10 +3763,10 @@
       try { helperMissing = !(await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" })); healthAt = Date.now(); } catch (_) {}
     }
     if (helperMissing && !targetWrapper.getAttribute("data-loading")) {
-      // No desktop app: a plain video, or its sound (saveFile), can still go into web chats (lite
+      // No desktop app: a plain video, or its sound (soundOnly), can still go into web chats (lite
       // mode). The YouTube panel's MP3, trimmed ranges and live streams need the app.
-      const plain = (saveFile || String(mediaFormat).toLowerCase() !== "mp3") && !liveSeconds && (startTime === undefined || startTime === null);
-      if (plain) return liteCapture(targetWrapper, videoEl, exactUrl, saveFile);
+      const plain = (soundOnly || String(mediaFormat).toLowerCase() !== "mp3") && !liveSeconds && (startTime === undefined || startTime === null);
+      if (plain) return liteCapture(targetWrapper, videoEl, exactUrl, soundOnly);
       showNeedsAppMessage("liteNeedsApp");
       return;
     }
@@ -3817,8 +3814,7 @@
     // live streams change every second: always a new clip
     // an Instagram album has one address for all its videos: the slide and the video itself tell them apart
     const slide = platform === "instagram" ? location.search + " " + ((videoEl && (videoEl.currentSrc || videoEl.src)) || "") : "";
-    // a sound to save is always saved, also the second time
-    const dupKey = liveSeconds || saveFile ? null : [slide, exactUrl || location.href + " " + ((videoEl && (videoEl.currentSrc || videoEl.src)) || ""), String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? "", card ?? "", speed ?? ""].join("|");
+    const dupKey = liveSeconds ? null : [slide, exactUrl || location.href + " " + ((videoEl && (videoEl.currentSrc || videoEl.src)) || ""), String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? "", card ?? "", speed ?? ""].join("|");
     if (await copiedAgain(dupKey)) return;
     targetWrapper.setAttribute("data-loading", "true");
     offerUpdate();   // a new version? says so in the corner, the clip goes on as usual
@@ -3927,8 +3923,7 @@
           title: title,
           startTime: startTime,
           endTime: endTime,
-          format: mediaFormat || "mp4",
-          saveFile: saveFile
+          format: mediaFormat || "mp4"
         },
         async (response) => {
           if (cancelled) { void chrome.runtime.lastError; return; }   // user cancelled: drop the result
@@ -5242,7 +5237,7 @@
     wrapper.click();
   }
 
-  /** "Save sound only": the button's own click finds the video. The app makes an MP3; without it
+  /** "Copy sound only": the button's own click finds the video. The app makes an MP3; without it
    *  the extension takes the sound out as it is (M4A, see m4aFromMp4 in background.js). */
   function saveSound(wrapper) {
     if (wrapper.getAttribute("data-loading") === "true") return;

@@ -544,12 +544,11 @@ function m4aFromMp4(u8) {
   return join([ftyp, build(head), box("mdat", ...samples.map((s) => u8.subarray(s.at, s.at + s.size)))]);
 }
 
-/** "Keep my clips" (settings): a copy of every clip the app made goes to Downloads/KLIPS.
- *  always: "Save sound only (MP3)" asks for the file itself, whatever the setting. */
-async function keepCopy(result, format, always = false) {
+/** "Keep my clips" (settings): a copy of every clip the app made goes to Downloads/KLIPS. */
+async function keepCopy(result, format) {
   try {
     const { klipsKeep } = await chrome.storage.local.get("klipsKeep");
-    if ((klipsKeep !== true && !always) || !result || !result.videoUrl || !String(result.videoUrl).startsWith(HELPER_URL + "/")) return null;
+    if (klipsKeep !== true || !result || !result.videoUrl || !String(result.videoUrl).startsWith(HELPER_URL + "/")) return null;
     return await downloadClip(result.videoUrl, result.filename, result.platform, format);
   } catch (e) {
     console.warn("[KLIPS] keep copy failed:", e);
@@ -1089,6 +1088,36 @@ async function updateOfferForPage() {
 }
 
 let updateRun = null;
+/** The store copy of the extension itself. The browser looks for a new one every few hours; this asks
+ *  now. Without a press nothing is reloaded: the browser puts it in when KLIPS is idle. */
+async function checkStoreUpdate(pressed) {
+  if (IS_FIREFOX || !KLIPS_HELPER.isStore || !chrome.runtime.requestUpdateCheck) return;
+  try {
+    const { klipsExtReady, klipsExtCheck } = await chrome.storage.local.get(["klipsExtReady", "klipsExtCheck"]);
+    if (pressed) {
+      await chrome.storage.local.set({ klipsExtAsked: Date.now() });
+      if (klipsExtReady && newerVersion(klipsExtReady, chrome.runtime.getManifest().version)) return await reloadForUpdate();
+    } else if (Date.now() - (klipsExtCheck || 0) < 3600 * 1000) return;   // the browser limits how often
+    await chrome.storage.local.set({ klipsExtCheck: Date.now() });
+    await chrome.runtime.requestUpdateCheck();   // a new one arrives at onUpdateAvailable below
+  } catch (_) {}
+}
+
+async function reloadForUpdate() {
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  await pause(1500);   // the popup says "updated" first
+  for (let i = 0; i < 180 && clipsRunning > 0; i++) await pause(1000);   // don't cut off a clip
+  await chrome.storage.local.set({ klipsExtAsked: 0 });
+  chrome.runtime.reload();
+}
+
+if (chrome.runtime.onUpdateAvailable) chrome.runtime.onUpdateAvailable.addListener(async (details) => {
+  if (!KLIPS_HELPER.isStore || IS_FIREFOX) return;
+  await chrome.storage.local.set({ klipsExtReady: details.version });
+  const { klipsExtAsked } = await chrome.storage.local.get("klipsExtAsked");
+  if (Date.now() - (klipsExtAsked || 0) < 10 * 60 * 1000) await reloadForUpdate();
+});
+
 function startUpdate() {
   if (!updateRun) updateRun = runUpdate().catch(() => reportUpdate("error", 0, "failed")).finally(() => { updateRun = null; });
   return updateRun;
@@ -1131,7 +1160,7 @@ async function runUpdate() {
       // "idle" = a freshly started helper: the version on disk says whether the update went in
       const went = appOnly ? !!s.installed && !newerVersion(target, s.installed) : newerVersion(s.installed, current);
       if (!went) return reportUpdate("error", 0, "failed");
-      if (appOnly) { helperAuth = { ok: true, at: 0 }; return reportUpdate("done", 100); }   // new app, new token
+      if (appOnly) { helperAuth = { ok: true, at: 0 }; await reportUpdate("done", 100); return checkStoreUpdate(true); }   // new app, new token
       for (let i = 0; i < 180 && clipsRunning > 0; i++) await pause(1000);   // don't cut off a clip
       await reportUpdate("done", 100);
       await pause(1200);
@@ -1264,6 +1293,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.action === "CHECK_STORE") {
+    checkStoreUpdate(false);
+    sendResponse({ success: true });
+    return false;
+  }
+
   if (message.action === "UPDATE_KLIPS") {
     startUpdate();
     sendResponse({ success: true });
@@ -1294,7 +1329,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           // a copy again from the history is not a new clip: no second saved copy
           if (message.keep !== false) {
-            const keptId = await keepCopy(result, message.format === "mp3" ? "mp3" : "mp4", message.saveFile === true);
+            const keptId = await keepCopy(result, message.format === "mp3" ? "mp3" : "mp4");
             if (keptId !== null) result.keptId = keptId;
           }
         }
@@ -1407,7 +1442,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } finally { clearTimeout(stall); }
         const video = new Blob(parts, { type: "video/mp4" });
         if (video.size < 20000) throw fail("lite-too-small");
-        // "Save sound only": the video's own AAC sound, as an M4A file
+        // "Copy sound only": the video's own AAC sound, as an M4A file
         const kind = message.sound === true ? { type: "audio/mp4", ext: "m4a" } : { type: "video/mp4", ext: "mp4" };
         const blob = message.sound === true ? new Blob([m4aFromMp4(new Uint8Array(await video.arrayBuffer()))], { type: kind.type }) : video;
         const cache = await caches.open("klips-lite");
