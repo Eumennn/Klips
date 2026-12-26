@@ -2942,6 +2942,7 @@
 
   const menuIcon = {
     trim: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>',
+    audio: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
     speed: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17a9 9 0 1 1 17 0"/><line x1="12" y1="15" x2="16.5" y2="9.5"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/></svg>',
     lang: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 3 4 6 4 9.5s-1 6.500-4 9.500c-3-3-4-6-4-9.500s1-6.500 4-9.500z"/></svg>',
     off: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>',
@@ -2980,6 +2981,10 @@
     }
     if (trimmable(video)) {
       addItem(menuIcon.trim, T("mTrim"), "clip-qp-item", () => openTrimWindow(wrapper, video));
+      sep();
+    }
+    if (!isPhoto && !(video && isLiveStream(video))) {
+      addItem(menuIcon.audio, T("saveMp3"), "clip-qp-item", () => saveSound(wrapper));
       sep();
     }
     if (!isPhoto) {
@@ -3732,6 +3737,14 @@
   }
 
   async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null, maxHeight = null) {
+    // "Save sound only (MP3)" from the menu rides along with the click it makes (see saveSound)
+    let saveFile = false;
+    const soundHolder = [targetWrapper, targetWrapper.closest && targetWrapper.closest(QUALITY_TARGETS)].find(w => w && w.__klipsSound);
+    if (soundHolder) {
+      const at = soundHolder.__klipsSound.at;
+      soundHolder.__klipsSound = null;
+      if (Date.now() - at < 5000 && !liveSeconds) { mediaFormat = "mp3"; saveFile = true; }
+    }
     // The 5-second check may be old (a tab opened in the background, the app just quit): ask now.
     // A missing app answers at once, so the click's clipboard permission is still there after it.
     if (!targetWrapper.getAttribute("data-loading") && Date.now() - healthAt > 4000) {
@@ -3789,7 +3802,8 @@
     // live streams change every second: always a new clip
     // an Instagram album has one address for all its videos: the slide and the video itself tell them apart
     const slide = platform === "instagram" ? location.search + " " + ((videoEl && (videoEl.currentSrc || videoEl.src)) || "") : "";
-    const dupKey = liveSeconds ? null : [slide, exactUrl || location.href + " " + ((videoEl && (videoEl.currentSrc || videoEl.src)) || ""), String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? "", card ?? "", speed ?? ""].join("|");
+    // a sound to save is always saved, also the second time
+    const dupKey = liveSeconds || saveFile ? null : [slide, exactUrl || location.href + " " + ((videoEl && (videoEl.currentSrc || videoEl.src)) || ""), String(mediaFormat || "mp4").toLowerCase(), startTime ?? "", endTime ?? "", maxHeight ?? "", card ?? "", speed ?? ""].join("|");
     if (await copiedAgain(dupKey)) return;
     targetWrapper.setAttribute("data-loading", "true");
     offerUpdate();   // a new version? says so in the corner, the clip goes on as usual
@@ -3846,8 +3860,8 @@
     let targetUrl = exactUrl || window.location.href;
     busyButtons.set(targetWrapper, targetUrl);
     const isTargetMp3 = String(mediaFormat).toLowerCase() === "mp3";
-    let domSrc = isTargetMp3 ? null : (videoEl ? (videoEl.currentSrc || videoEl.src) : null);
-    if (!isTargetMp3 && exactUrl && (exactUrl.includes("cdninstagram.com") || exactUrl.includes("fbcdn.net") || /^https:\/\/[^/]*licdn\.com\//.test(exactUrl))) {
+    let domSrc = videoEl ? (videoEl.currentSrc || videoEl.src) : null;
+    if (exactUrl && (exactUrl.includes("cdninstagram.com") || exactUrl.includes("fbcdn.net") || /^https:\/\/[^/]*licdn\.com\//.test(exactUrl))) {
       domSrc = exactUrl;   // a CDN file the page resolved: the helper downloads it directly
     }
     const igShortcode = targetUrl.match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]{9,15})/);
@@ -3856,7 +3870,7 @@
     const igSlide = platform === "instagram" && igShortcode && location.pathname.includes(igShortcode[1]) && location.search.match(/[?&]img_index=(\d+)/);
     if (igSlide && !targetUrl.includes("img_index=")) targetUrl += (targetUrl.includes("?") ? "&" : "?") + "img_index=" + igSlide[1];
     let audioSrc = null;
-    if (!isTargetMp3 && platform === "instagram" && (!hasIgShortcode || targetUrl.includes("/direct/"))) {
+    if (platform === "instagram" && (!hasIgShortcode || targetUrl.includes("/direct/"))) {
       const streams = findInstagramCdnStreams();
       const cdn = streams.video || findInstagramCdnStream();
       audioSrc = streams.audio; // stories: sound comes as its own stream, the helper merges it
@@ -3898,7 +3912,8 @@
           title: title,
           startTime: startTime,
           endTime: endTime,
-          format: mediaFormat || "mp4"
+          format: mediaFormat || "mp4",
+          saveFile: saveFile
         },
         async (response) => {
           if (cancelled) { void chrome.runtime.lastError; return; }   // user cancelled: drop the result
@@ -4095,7 +4110,9 @@
     // 1. Status Indicator
     const statusSpan = document.createElement("span");
     statusSpan.className = "clip-island-status";
-    if (clipboardReady) {
+    if (isAudio && savedId !== null) {
+      statusSpan.innerHTML = `${ICONS.check} <span>${T("keptIn")}</span>`;
+    } else if (clipboardReady) {
       statusSpan.innerHTML = isAudio
         ? `${ICONS.check} <span>${T("audioReady", { key: PASTE_KEY })}</span>`
         : `${ICONS.check} <span>${T("videoReady", { key: PASTE_KEY })}</span>`;
@@ -5205,6 +5222,16 @@
     if (!health) { showNeedsAppMessage("liteNeedsApp"); return; }
     if (!health.busy && !health.speed) { showDynamicIslandMessage(T("speedUpdateApp")); return; }
     wrapper.__klipsSpeed = { s, at: Date.now() };
+    wrapper.click();
+  }
+
+  /** "Save sound only (MP3)": the button's own click finds the video; the app takes its sound. */
+  async function saveSound(wrapper) {
+    if (wrapper.getAttribute("data-loading") === "true") return;
+    let health = null;
+    try { health = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" }); } catch (_) {}
+    if (!health) { showNeedsAppMessage("liteNeedsApp"); return; }
+    wrapper.__klipsSound = { at: Date.now() };
     wrapper.click();
   }
 

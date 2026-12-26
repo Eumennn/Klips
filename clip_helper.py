@@ -843,6 +843,9 @@ def ensure_whatsapp_compatible(file_path, skip_if_compliant=False, long_side=128
     if not file_path or not os.path.exists(file_path):
         return file_path
 
+    # Only the sound is wanted (download_sound): no need to convert the picture first
+    if getattr(_progress_local, "sound_only", False):
+        return file_path
     # Audio files (MP3, M4A, etc.) are already audio-compliant, return as-is
     if file_path.lower().endswith((".mp3", ".m4a", ".wav", ".aac")):
         return file_path
@@ -2817,6 +2820,42 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
 
     return None
 
+def extract_mp3(path):
+    """The sound of a video as an MP3 next to it (the video is removed). None: it has no sound."""
+    probe = subprocess.run([FFMPEG_PATH, "-i", path], capture_output=True, text=True, errors="ignore", **_SUBPROCESS_FLAGS).stderr or ""
+    if " Audio:" not in probe:
+        return None
+    out = os.path.splitext(path)[0] + ".mp3"
+    run_ffmpeg([FFMPEG_PATH, "-y", "-i", path, "-vn", "-map", "0:a:0", "-c:a", "libmp3lame", "-q:a", "0", out],
+               timeout=300, duration=_probe_duration(probe), span=(80, 95))
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return out
+
+
+def download_sound(url, dom_src=None, cookies_text=None, audio_src=None, start_time=None, end_time=None):
+    """MP3 of a clip. YouTube, a range and a bare link: yt-dlp gets the sound alone. When the page
+    says which video was pressed (or yt-dlp can't), the video comes the way a copy does and its
+    sound is taken out, so it is always the sound of that video."""
+    is_yt = bool(re.search(r"(youtube\.com|youtu\.be)/", url or "", re.I))
+    res = None
+    if is_yt or start_time or not (dom_src or audio_src) or not FFMPEG_PATH:
+        res = download_video_ytdlp(url, start_time=start_time, end_time=end_time, media_format="mp3", cookies_text=cookies_text)
+        if is_yt or start_time or not FFMPEG_PATH or (res and res.get("path")):
+            return res
+    _progress_local.sound_only = True
+    try:
+        res = download_video_ytdlp(url, dom_src=dom_src, cookies_text=cookies_text, audio_src=audio_src, max_height=480, short_side=True)
+    finally:
+        _progress_local.sound_only = False
+    if not res or not res.get("path") or res["path"].lower().endswith(".mp3"):
+        return res
+    path = extract_mp3(res["path"])
+    return {"path": path} if path else {"error": "feed_url", "message": "Bu videoda ses yok."}
+
+
 def launch_setup_wizard():
     """Open the setup wizard (repair / options / uninstall).
 
@@ -3894,6 +3933,8 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                         print(f"⚠️ [KLIPS] Live clip failed: {e}")
                         msg = TWITCH_AD_MESSAGE if str(e) == TWITCH_AD_MESSAGE else "Canlı yayından klip alınamadı. Yayın açık mı? Biraz sonra tekrar deneyin."
                         res = {"error": "feed_url", "message": msg}
+                elif media_format == "mp3":
+                    res = download_sound(url or dom_src, dom_src=dom_src, cookies_text=cookies_text, audio_src=audio_src, start_time=start_time, end_time=end_time)
                 else:
                     # A range on a short-form video (the Trim window): download the whole clip
                     # by the usual route, then cut it here. YouTube watch videos can be hours
@@ -3901,7 +3942,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     cut_range = None
                     s_sec, e_sec = parse_time_sec(start_time), parse_time_sec(end_time)
                     is_yt_watch = bool(re.search(r'(youtube\.com/(watch|live/)|youtu\.be/)', url or "", re.I))
-                    if (media_format != "mp3" and not is_yt_watch and s_sec is not None
+                    if (not is_yt_watch and s_sec is not None
                             and e_sec is not None and e_sec > s_sec):
                         cut_range = (s_sec, e_sec)
                         start_time = end_time = None

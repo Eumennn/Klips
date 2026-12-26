@@ -264,7 +264,7 @@ test("an Instagram album: the next video is never taken for the one just copied"
   const code = src.slice(src.indexOf('    const slide = platform === "instagram"'), src.indexOf("    if (await copiedAgain(dupKey)) return;"));
   const key = (platform, exactUrl, search, currentSrc) => vm.runInNewContext(`(() => { ${code}; return dupKey; })()`, {
     platform, exactUrl, location: { search, href: "https://x.test/" }, videoEl: { currentSrc },
-    liveSeconds: null, mediaFormat: "mp4", startTime: null, endTime: null, maxHeight: null, card: null, speed: null });
+    liveSeconds: null, mediaFormat: "mp4", startTime: null, endTime: null, maxHeight: null, card: null, speed: null, saveFile: false });
   const p = "https://www.instagram.com/p/ABCDEFGHIJK/";
   assert.notEqual(key("instagram", p, "?img_index=1", "blob:1"), key("instagram", p, "?img_index=2", "blob:2"));
   assert.notEqual(key("instagram", p, "", "blob:1"), key("instagram", p, "", "blob:2"));

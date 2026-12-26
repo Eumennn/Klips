@@ -320,5 +320,35 @@ class PostCardTest(unittest.TestCase):
             self.assertEqual(ch.add_post_card(clip, card), clip)   # used once
 
 
+class SoundTest(unittest.TestCase):
+    """Save sound only (MP3): the sound of the video that was pressed."""
+
+    def run_it(self, url, answers, sound=True, **kw):
+        calls = []
+
+        def download(u, **k):
+            calls.append((k.get("media_format", "mp4"), getattr(ch._progress_local, "sound_only", False)))
+            return answers.pop(0)
+        with mock.patch.object(ch, "FFMPEG_PATH", "ffmpeg"), mock.patch.object(ch, "download_video_ytdlp", side_effect=download), \
+                mock.patch.object(ch, "extract_mp3", side_effect=lambda p: p.replace(".mp4", ".mp3") if sound else None):
+            res = ch.download_sound(url, **kw)
+        self.assertFalse(ch._progress_local.sound_only if hasattr(ch._progress_local, "sound_only") else False)
+        return res, calls
+
+    def test_routes(self):
+        tiktok = "https://www.tiktok.com/@a/video/1"
+        # the page says which video: it comes the usual way, unconverted, and its sound is taken out
+        self.assertEqual(self.run_it(tiktok, [{"path": "a.mp4"}], dom_src="blob:x"), ({"path": "a.mp3"}, [("mp4", True)]))
+        # a bare link: the sound alone, and the video when that fails
+        self.assertEqual(self.run_it(tiktok, [{"path": "b.mp3"}]), ({"path": "b.mp3"}, [("mp3", False)]))
+        self.assertEqual(self.run_it(tiktok, [None, {"path": "b.mp4"}]), ({"path": "b.mp3"}, [("mp3", False), ("mp4", True)]))
+        # YouTube never downloads the picture
+        self.assertEqual(self.run_it("https://www.youtube.com/watch?v=jNQXAC9IVRw", [None], dom_src="blob:x"), (None, [("mp3", False)]))
+
+    def test_silent_video(self):
+        res, _ = self.run_it("https://x.com/a/status/1", [{"path": "a.mp4"}], sound=False, dom_src="blob:x")
+        self.assertEqual(res["message"], "Bu videoda ses yok.")
+
+
 if __name__ == "__main__":
     unittest.main()

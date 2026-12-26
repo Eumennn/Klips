@@ -184,6 +184,7 @@
     helperLiveFailed: ["Couldn't clip the stream. Is it live? Try again in a moment.", "Canlı yayından klip alınamadı. Yayın açık mı? Biraz sonra tekrar deneyin."],
     helperNoLink: ["Couldn't find the post or video link. Open the post and try again.", "Tweet veya video bağlantısı tespit edilemedi. Lütfen tweet'i açıp tekrar deneyin."],
     helperPausedTray: ["KLIPS is paused from the system tray. Click its icon in the bottom-right corner to turn it on.", "KLIPS şu anda Sistem Tepsisinden kapatıldı (duraklatıldı). Açmak için sağ alttaki simgeye bir kez tıklayın."],
+    noSound: ["This video has no sound.", "Bu videoda ses yok."],
     helperDownloadFailed: ["Couldn't download the video or audio.", "Video veya ses indirilemedi."],
 
     // settings page
@@ -563,6 +564,7 @@
       helperLiveFailed: "No se pudo recortar el directo. ¿Está en vivo? Inténtalo de nuevo en un momento.",
       helperNoLink: "No se encontró el enlace de la publicación o del vídeo. Abre la publicación e inténtalo de nuevo.",
       helperPausedTray: "KLIPS está en pausa desde la bandeja del sistema. Haz clic en su icono en la esquina inferior derecha para activarlo.",
+      noSound: "Este vídeo no tiene sonido.",
       helperDownloadFailed: "No se pudo descargar el vídeo o el audio.",
     },
     it: {
@@ -826,6 +828,7 @@
       helperLiveFailed: "Impossibile ritagliare la diretta. È in onda? Riprova tra un momento.",
       helperNoLink: "Link del post o del video non trovato. Apri il post e riprova.",
       helperPausedTray: "KLIPS è in pausa dall'area di notifica. Fai clic sulla sua icona in basso a destra per attivarlo.",
+      noSound: "Questo video non ha audio.",
       helperDownloadFailed: "Impossibile scaricare il video o l'audio.",
     },
     fr: {
@@ -1089,6 +1092,7 @@
       helperLiveFailed: "Impossible de découper le live. Est-il en cours ? Réessayez dans un instant.",
       helperNoLink: "Lien de la publication ou de la vidéo introuvable. Ouvrez la publication et réessayez.",
       helperPausedTray: "KLIPS est en pause depuis la zone de notification. Cliquez sur son icône en bas à droite pour l'activer.",
+      noSound: "Cette vidéo n'a pas de son.",
       helperDownloadFailed: "Impossible de télécharger la vidéo ou l'audio.",
     },
     de: {
@@ -1354,6 +1358,7 @@
       helperLiveFailed: "Der Stream konnte nicht geclippt werden. Ist er live? Versuche es gleich noch einmal.",
       helperNoLink: "Link zum Beitrag oder Video nicht gefunden. Öffne den Beitrag und versuche es erneut.",
       helperPausedTray: "KLIPS ist über den Infobereich pausiert. Klicke unten rechts auf das Symbol, um es einzuschalten.",
+      noSound: "Dieses Video hat keinen Ton.",
       helperDownloadFailed: "Video oder Audio konnte nicht heruntergeladen werden.",
     },
   };
@@ -1366,6 +1371,7 @@
     "KLIPS şu anda Sistem Tepsisinden kapatıldı (duraklatıldı). Açmak için sağ alttaki simgeye bir kez tıklayın.": "helperPausedTray",
     "İptal edildi": "cancelled",
     "Video veya ses indirilemedi.": "helperDownloadFailed",
+    "Bu videoda ses yok.": "noSound",
   };
 
   const LANGS = ["en", "tr", "es", "it", "fr", "de"];

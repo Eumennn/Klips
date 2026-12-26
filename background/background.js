@@ -427,11 +427,12 @@ function downloadClip(url, name, platform, format) {
   });
 }
 
-/** "Keep my clips" (settings): a copy of every clip the app made goes to Downloads/KLIPS. */
-async function keepCopy(result, format) {
+/** "Keep my clips" (settings): a copy of every clip the app made goes to Downloads/KLIPS.
+ *  always: "Save sound only (MP3)" asks for the file itself, whatever the setting. */
+async function keepCopy(result, format, always = false) {
   try {
     const { klipsKeep } = await chrome.storage.local.get("klipsKeep");
-    if (klipsKeep !== true || !result || !result.videoUrl || !String(result.videoUrl).startsWith(HELPER_URL + "/")) return null;
+    if ((klipsKeep !== true && !always) || !result || !result.videoUrl || !String(result.videoUrl).startsWith(HELPER_URL + "/")) return null;
     return await downloadClip(result.videoUrl, result.filename, result.platform, format);
   } catch (e) {
     console.warn("[KLIPS] keep copy failed:", e);
@@ -452,12 +453,12 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
     return { success: false, error: T("xOpenPost") };
   }
 
-  // Substitute sniffed stream URL for blob: or missing stream on TikTok or Instagram DM (never when IG shortcode exists or for MP3)
+  // Substitute sniffed stream URL for blob: or missing stream on TikTok or Instagram DM (never when IG shortcode exists)
   const hasIgShortcode = platform === "instagram" && /\/(?:reel|reels|p|tv)\/[A-Za-z0-9_-]{9,15}/.test(cleanUrl);
-  let effectiveDomSrc = isMp3 || platform === "x" || hasIgShortcode ? null : domSrc;
+  let effectiveDomSrc = platform === "x" || hasIgShortcode ? null : domSrc;
   // TikTok's feed loads the next videos and their ads ahead, so the last stream of the tab is often
   // not the one being watched: only messages and stories, where one video is open, may use it.
-  const maySniff = !isMp3 && platform !== "x" && !hasIgShortcode && (platform !== "tiktok" || /\/(messages|story|stories)\b/.test(cleanUrl.split("?")[0]));
+  const maySniff = platform !== "x" && !hasIgShortcode && (platform !== "tiktok" || /\/(messages|story|stories)\b/.test(cleanUrl.split("?")[0]));
   if (maySniff && (!effectiveDomSrc || effectiveDomSrc.startsWith("blob:")) && tabId && tabMediaStreams.has(tabId)) {
     const streamRec = tabMediaStreams.get(tabId);
     if (streamRec?.platform === platform && Date.now() - streamRec.timestamp < 30000) {
@@ -470,7 +471,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   // the page loaded last: a progressive MP4 goes in as dom_src; an HLS playlist becomes the URL
   // yt-dlp downloads (the post URL itself needs a login and is often not recognised).
   let helperTarget = cleanUrl;
-  if (platform === "linkedin" && !isMp3 && (!effectiveDomSrc || effectiveDomSrc.startsWith("blob:")) && tabId && linkedinStreams.has(tabId)) {
+  if (platform === "linkedin" && (!effectiveDomSrc || effectiveDomSrc.startsWith("blob:")) && tabId && linkedinStreams.has(tabId)) {
     const rec = linkedinStreams.get(tabId);
     const fresh = (t) => t && Date.now() - t < 120000;
     if (rec.mp4 && fresh(rec.mp4At) && (!rec.hls || rec.mp4At >= rec.hlsAt)) {
@@ -513,7 +514,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       
       let helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(helperTarget)}&dom_src=${encodeURIComponent(effectiveDomSrc || "")}&format=${encodeURIComponent(format || "mp4")}${clipOptions}`;
       // Instagram stories: separate sound stream, merged by the helper (only CDN URLs are passed on)
-      if (!isMp3 && audioSrc && /^https:\/\/[^/]*(cdninstagram\.com|fbcdn\.net)\//i.test(audioSrc)) {
+      if (audioSrc && /^https:\/\/[^/]*(cdninstagram\.com|fbcdn\.net)\//i.test(audioSrc)) {
         helperUrl += `&audio_src=${encodeURIComponent(audioSrc)}`;
       }
       // Lets the page show real progress on the button (see GET_PROGRESS)
@@ -569,7 +570,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   }
 
   if ((IS_MAC && !lite) || isMp3) {
-    return { success: false, error: T(HELPER_OFFLINE) };
+    return { success: false, error: helperError || T(HELPER_OFFLINE) };
   }
 
   // Helper: If local companion is running, ensure resolved video stream is copied to OS clipboard
@@ -1129,7 +1130,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           // a copy again from the history is not a new clip: no second saved copy
           if (message.keep !== false) {
-            const keptId = await keepCopy(result, message.format === "mp3" ? "mp3" : "mp4");
+            const keptId = await keepCopy(result, message.format === "mp3" ? "mp3" : "mp4", message.saveFile === true);
             if (keptId !== null) result.keptId = keptId;
           }
         }
