@@ -896,14 +896,61 @@ function xVideoInPage(pick) {
   return null;
 }
 
-async function xVideoOnPage(sender, pick) {
+/** The same inside TikTok's page: its player gets the video's data, with the address of the MP4 (picture
+ *  and sound together). The first data above the marked video is that player's own. */
+function tiktokVideoInPage(pick) {
+  const video = document.querySelector(`video[data-klips-pick="${pick}"]`);
+  let fiber = null;
+  for (let el = video, i = 0; el && !fiber && i < 14; el = el.parentElement, i++) {
+    const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+    if (key) fiber = el[key];
+  }
+  for (let i = 0; fiber && i < 40; fiber = fiber.return, i++) {
+    for (const v of Object.values(fiber.memoizedProps || {})) {
+      const data = v && typeof v === "object" && (v.video && typeof v.video === "object" ? v.video : v);
+      if (data && typeof data.playAddr === "string" && data.playAddr) return { url: data.playAddr, id: String(v.id || data.id || "") };
+    }
+  }
+  return null;
+}
+
+function isTikTokMp4(value) {
+  try {
+    const { protocol, hostname } = new URL(value);
+    return protocol === "https:" && /(^|\.)(tiktok\.com|tiktokcdn(-us|-eu)?\.com|tiktokv\.(com|us))$/.test(hostname);
+  } catch (_) { return false; }
+}
+
+/** Runs on TikTok's page: many of its files are only given to the page itself, the way its player asks. */
+async function fetchOnPage(url, max) {
+  try {
+    const res = await fetch(url, { credentials: "include", signal: AbortSignal.timeout(90000) });
+    if (!res.ok || Number(res.headers.get("Content-Length") || 0) > max) return null;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.length > max) return null;
+    let binary = "";
+    for (let i = 0; i < buf.length; i += 0x8000) binary += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return btoa(binary);
+  } catch (_) { return null; }
+}
+
+/** The plain MP4 that X's or TikTok's own page holds for the video content.js marked. */
+async function videoOnPage(sender, pick, url) {
   try {
     const host = new URL(sender.url || sender.tab.url).hostname;
-    if (!/(^|\.)(x|twitter)\.com$/.test(host) || !/^[a-z0-9]{8,32}$/.test(String(pick))) return null;
+    const tiktok = /(^|\.)tiktok\.com$/.test(host);
+    if (!(tiktok || /(^|\.)(x|twitter)\.com$/.test(host)) || !/^[a-z0-9]{8,32}$/.test(String(pick))) return null;
     const [res] = await chrome.scripting.executeScript({
-      target: { tabId: sender.tab.id, frameIds: [sender.frameId || 0] }, world: "MAIN", func: xVideoInPage, args: [pick],
+      target: { tabId: sender.tab.id, frameIds: [sender.frameId || 0] }, world: "MAIN", func: tiktok ? tiktokVideoInPage : xVideoInPage, args: [pick],
     });
-    return res && isTwitterProgressiveMp4(res.result) ? res.result : null;
+    if (!res || !res.result) return null;
+    if (!tiktok) return isTwitterProgressiveMp4(res.result) ? { videoUrl: res.result, platform: "x" } : null;
+    const wanted = (String(url).match(/\/video\/(\d+)/) || [])[1];
+    if (!isTikTokMp4(res.result.url) || (wanted && res.result.id && wanted !== res.result.id)) return null;   // another video's data
+    const [file] = await chrome.scripting.executeScript({
+      target: { tabId: sender.tab.id, frameIds: [sender.frameId || 0] }, func: fetchOnPage, args: [res.result.url, LITE_MAX],
+    });
+    return { videoUrl: res.result.url, platform: "tiktok", file: file && file.result };
   } catch (_) { return null; }
 }
 
@@ -1321,8 +1368,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender.tab ? sender.tab.id : null;
     (async () => {
       try {
-        const onPage = message.pick ? await xVideoOnPage(sender, message.pick) : null;
-        const r = onPage ? { success: true, videoUrl: onPage, platform: "x" }
+        const onPage = message.pick ? await videoOnPage(sender, message.pick, message.url) : null;
+        const r = onPage ? { success: true, ...onPage }
           : await resolveVideo(message.url, tabId, message.domSrc, null, null, null, "mp4", null, null, null, null, true);
         // each way this fails has its own short name, so the anonymous count shows which one it was
         const fail = (code) => Object.assign(new Error(code), { liteCode: code });
@@ -1334,7 +1381,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         let timedOut = false;
         const stall = setTimeout(() => { timedOut = true; ctrl.abort(); }, 90000);
         let res;
-        try { res = await fetch(src, { credentials: "include", signal: ctrl.signal }); }
+        try {
+          res = r.file ? new Response(Uint8Array.from(atob(r.file), (c) => c.charCodeAt(0)), { headers: { "Content-Type": "video/mp4" } })
+            : await fetch(src, { credentials: "include", signal: ctrl.signal });
+        }
         catch (_) { clearTimeout(stall); throw fail(timedOut ? "lite-timeout" : "lite-fetch-failed"); }
         if (!res.ok) throw fail(`lite-http-${res.status}`);
         const type = res.headers.get("Content-Type") || "";

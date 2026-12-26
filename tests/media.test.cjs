@@ -53,7 +53,7 @@ function worker({ app = true, copyWorks = true, pageResult } = {}) {
       contextMenus: { removeAll: async () => {}, create(o) { menus.push(o); }, onClicked: event },
       tabs: { query: async () => [], onRemoved: event, get: async (id) => ({ id, url: "https://web.whatsapp.com/" }), sendMessage() {} },
       webRequest: { onBeforeRequest: event },
-      scripting: { executeScript: async (o) => { scripts.push(o); return pageResult === undefined ? [] : [{ result: pageResult }]; } },
+      scripting: { executeScript: async (o) => { scripts.push(o); return pageResult === undefined ? [] : [{ result: typeof pageResult === "function" ? pageResult(o) : pageResult }]; } },
     },
   });
   context.self = context;
@@ -227,7 +227,7 @@ test("X without the app: the page's own MP4 is taken, only from X and only a pla
 
 test("X: the search starts at the marked video and ends at its own post", () => {
   const src = read("background/background.js").replace(/\r\n/g, "\n");
-  const code = src.slice(src.indexOf("function xVideoInPage("), src.indexOf("async function xVideoOnPage("));
+  const code = src.slice(src.indexOf("function xVideoInPage("), src.indexOf("/** The same inside TikTok"));
   const find = (chain, marked = true) => {
     const fiber = chain.reduceRight((up, f) => ({ return: up, memoizedProps: null, ...f }), null);
     const video = { __reactFiber$abc: fiber, parentElement: null };
@@ -293,4 +293,35 @@ test("sound without the app: every language has its messages", () => {
   assert.ok(w);
   const src = read("content/i18n.js");
   for (const k of ["liteSound", "liteSaved", "soundAdded", "noSound"]) assert.equal(src.split(`${k}: `).length - 1, 5, k);
+});
+
+test("TikTok without the app: the file comes from the page, only for the video that was pressed", async () => {
+  const url = "https://www.tiktok.com/@a/video/111";
+  const msg = { action: "LITE_CLIP", url, domSrc: "blob:https://www.tiktok.com/1", marker: url, pick: "abcdef1234" };
+  const send = (data) => {
+    const w = worker({ app: false, pageResult: (o) => o.func.name === "fetchOnPage" ? b64(new Uint8Array(30000)) : data });
+    return new Promise((done) => w.raw(msg, { url, tab: { id: 7, url }, frameId: 0 }, (r) => done({ r, w })));
+  };
+  const file = "https://v16-webapp-prime.tiktok.com/video/a/?mime_type=video_mp4";
+  const good = await send({ url: file, id: "111" });
+  assert.equal(good.r.success, true, good.r.error);
+  assert.equal(good.w.cached[0].size, 30000);
+  assert.equal(good.w.scripts.at(-1).args[0], file);
+  for (const bad of [{ url: file, id: "222" }, { url: "https://tiktok.com.evil.example/a.mp4", id: "111" }, null]) {
+    const x = await send(bad);
+    assert.equal(x.r.success, false);
+    assert.equal(x.w.scripts.some((s) => s.func && s.func.name === "fetchOnPage"), false);
+  }
+});
+
+test("TikTok: the data nearest to the marked video is taken", () => {
+  const src = read("background/background.js").replace(/\r\n/g, "\n");
+  const at = src.indexOf("function tiktokVideoInPage");
+  const code = src.slice(at, src.indexOf("\n}\n", at) + 2);
+  const far = { memoizedProps: { videoInfo: { id: "2", video: { playAddr: "https://b" } } } };
+  const near = { memoizedProps: { onPlay() {}, videoSource: { id: "1", playAddr: "https://a" } }, return: far };
+  const run = (fiber) => vm.runInNewContext(`(${code})("x")`, { document: { querySelector: () => ({ parentElement: { __reactFiber$1: fiber } }) } });
+  assert.deepEqual({ ...run(near) }, { url: "https://a", id: "1" });
+  assert.deepEqual({ ...run({ memoizedProps: null, return: far }) }, { url: "https://b", id: "2" });
+  assert.equal(run({ memoizedProps: { a: 1 } }), null);
 });

@@ -3698,15 +3698,7 @@
       domSrc = redditMp4(videoEl, exactUrl) || domSrc;
       link = link.replace(/\/DASHPlaylist\.mpd$/, "");   // pasted where no file fits, this opens the post
     }
-    // TikTok plays from blob: and the store copy has no look-up service: without the app there is
-    // no file to get (only messages and stories show their stream). Say so now instead of
-    // "preparing…", and leave the clipboard alone.
-    if (IS_STORE && /(^|\.)tiktok\.com$/.test(location.hostname) && (!domSrc || domSrc.startsWith("blob:")) &&
-        !/\/(messages|story|stories)\b/.test(location.pathname)) {
-      stat("lite-unsupported", "web");
-      showNeedsAppMessage("liteNeedsAppTikTok");
-      return;
-    }
+    const onTikTok = /(^|\.)tiktok\.com$/.test(location.hostname);
     // no address of its own (a feed): the page's address alone would also match the next video
     const dupKey = ["lite", link, link === exactUrl && !/instagram\.com$/.test(location.hostname) ? "" : domSrc || ""].join("|");
     if (!sound && await copiedAgain(dupKey, link)) return;
@@ -3715,8 +3707,8 @@
     targetWrapper.setAttribute("data-loading", "true");
     showDynamicIslandMessage(T(sound ? "preparingAudio" : "litePreparing"), { info: true, icon: ICONS.spinner });
     let res = null;
-    // X plays a stream, but its page also holds the plain file: the mark tells the worker which video
-    const pick = videoEl && /(^|\.)(x|twitter)\.com$/.test(location.hostname) ? Math.random().toString(36).slice(2).padEnd(10, "0") : undefined;
+    // X and TikTok play a stream, but their pages also hold the plain file: the mark tells the worker which video
+    const pick = videoEl && /(^|\.)(x|twitter|tiktok)\.com$/.test(location.hostname) ? Math.random().toString(36).slice(2).padEnd(10, "0") : undefined;
     if (pick) videoEl.setAttribute("data-klips-pick", pick);
     try { res = await chrome.runtime.sendMessage({ action: "LITE_CLIP", url: link, domSrc, marker: link, pick, sound }); }
     catch (_) { res = { success: false, error: "reload" }; }
@@ -3738,7 +3730,7 @@
     } else if (res && res.error === "reload") {
       showDynamicIslandMessage(T("extUpdated"));
     } else {
-      showNeedsAppMessage(res && res.error === "too-big" ? "liteTooBig" : "liteNeedsApp");
+      showNeedsAppMessage(res && res.error === "too-big" ? "liteTooBig" : onTikTok ? "liteNeedsAppTikTok" : "liteNeedsApp");
     }
   }
 
