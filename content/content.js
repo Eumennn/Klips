@@ -4439,6 +4439,7 @@
           host && host.getAttribute("src"),
           host && host.getAttribute("preview"),
           post && post.getAttribute("post-media-url"),
+          !post && el.closest(".thing[data-url]") && el.closest(".thing[data-url]").getAttribute("data-url"),   // old.reddit.com
         ];
         for (const c of cands) {
           const m = String(c || "").match(/v\.redd\.it\/([a-z0-9]+)/i);

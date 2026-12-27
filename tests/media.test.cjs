@@ -8,7 +8,7 @@ const vm = require("node:vm");
 
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 
-function worker({ app = true, copyWorks = true, pageResult } = {}) {
+function worker({ app = true, copyWorks = true, pageResult, files = {} } = {}) {
   const copies = [];
   const store = {};
   const posts = [];
@@ -19,13 +19,14 @@ function worker({ app = true, copyWorks = true, pageResult } = {}) {
   let onMessage = null;
   let n = 0;
   const context = vm.createContext({
-    URL, AbortSignal, AbortController, TextEncoder, Blob, Response, btoa, atob, console: { log() {}, warn() {}, error() {} },
+    URL, AbortSignal, AbortController, TextEncoder, TextDecoder, Blob, Response, btoa, atob, console: { log() {}, warn() {}, error() {} },
     crypto: { randomUUID: () => "id-" + (++n) },
     setTimeout: (f) => setImmediate(f), clearTimeout() {},
     navigator: { platform: "Win32", language: "en", userAgent: "Windows" },
     location: { href: "chrome-extension://id/background/background.js" },
     fetch: async (url, opts = {}) => {
       if (String(url).includes("/health")) return app ? { ok: true, json: async () => ({ service: "KLIPS Helper", media: true, version: "2.1.84" }) } : Promise.reject(new TypeError("refused"));
+      if (files[url] !== undefined) return typeof files[url] === "number" ? new Response("", { status: files[url] }) : new Response(files[url], { headers: { "Content-Type": "video/mp4" } });
       if (/^https:\/\/(packaged-media\.redd\.it|video\.twimg\.com)\//.test(String(url))) {
         return new Response(new Uint8Array(30000), { headers: { "Content-Type": "video/mp4" } });
       }
@@ -39,7 +40,7 @@ function worker({ app = true, copyWorks = true, pageResult } = {}) {
       }
       return { ok: false, status: 404 };
     },
-    caches: { open: async () => ({ match: async () => cached.length ? {} : undefined, put: async (k, r) => cached.push({ k, size: (await r.arrayBuffer()).byteLength }) }) },
+    caches: { open: async () => ({ match: async () => cached.length ? {} : undefined, put: async (k, r) => { const body = Buffer.from(await r.arrayBuffer()); cached.push({ k, size: body.length, body }); } }) },
     chrome: {
       runtime: {
         onInstalled: event, onMessage: { addListener(f) { onMessage = f; } }, lastError: null,
@@ -208,6 +209,41 @@ test("Reddit without the app: the player's own MP4 is taken", async () => {
   assert.equal((await w.ask({ action: "LITE_CLIP", url: "https://v.redd.it/abc123", domSrc: "https://v.redd.it/abc123/DASHPlaylist.mpd" })).success, false);
 });
 
+const REDDIT_HOME = "https://v.redd.it/abc123/";
+const mpd = (sets) => `<?xml version="1.0"?><MPD><Period>${sets}</Period></MPD>`;
+const PICTURES = `<AdaptationSet contentType="video" mimeType="video/mp4"><Representation bandwidth="900000" codecs="avc1.4d401f" height="1920" width="1080"><BaseURL>CMAF_1080.mp4</BaseURL><SegmentBase indexRange="1-2"><Initialization range="0-1"/></SegmentBase></Representation><Representation bandwidth="300000" codecs="avc1.4d401f" height="480" width="270"><BaseURL>CMAF_270.mp4</BaseURL></Representation><Representation bandwidth="500000" codecs="avc1.4d401f" height="1280" width="720"><BaseURL>CMAF_720.mp4</BaseURL></Representation></AdaptationSet>`;
+const SOUNDS = `<AdaptationSet contentType="audio"><Representation bandwidth="64000" codecs="mp4a.40.2" mimeType="audio/mp4"><BaseURL>CMAF_AUDIO_64.mp4</BaseURL></Representation><Representation bandwidth="128000" codecs="mp4a.40.2" mimeType="audio/mp4"><BaseURL>CMAF_AUDIO_128.mp4</BaseURL></Representation></AdaptationSet>`;
+const media = (n) => new Uint8Array(fs.readFileSync(path.join(__dirname, "media", n)));
+const redditFiles = (more) => ({ [REDDIT_HOME + "DASHPlaylist.mpd"]: mpd(PICTURES + SOUNDS), [REDDIT_HOME + "CMAF_720.mp4"]: media("reddit-picture.mp4"), [REDDIT_HOME + "CMAF_AUDIO_128.mp4"]: media("reddit-sound.mp4"), ...more });
+const redditAsk = async (files, more) => { const w = worker({ app: false, files }); const r = await w.ask({ action: "LITE_CLIP", url: "https://v.redd.it/abc123", domSrc: "blob:https://www.reddit.com/1", marker: "https://v.redd.it/abc123", ...more }); return { r, w }; };
+
+test("Reddit without the app: picture and sound are joined when the player names no ready file", async () => {
+  const { r, w } = await redditAsk(redditFiles());
+  assert.equal(r.success, true, r.error);
+  assert.match(r.name, /^KLIPS_reddit_\d+\.mp4$/);
+  const out = w.cached[0].body;
+  assert.equal(out.toString("latin1", 4, 8), "ftyp");
+  for (const box of ["vide", "soun", "ctts", "stss"]) assert.equal(out.includes(box), true, box);
+  for (const box of ["moof", "mvex"]) assert.equal(out.includes(box), false, box);
+  if (process.env.KLIPS_JOINED) fs.writeFileSync(process.env.KLIPS_JOINED, out);   // to play it and look
+  // a signed link that ran out, and the sound alone
+  assert.equal((await redditAsk(redditFiles({ [REDDIT_MP4]: 403 }), { domSrc: REDDIT_MP4 })).r.success, true);
+  const alone = await redditAsk(redditFiles(), { sound: true });
+  assert.match(alone.r.name, /\.m4a$/);
+  assert.equal(alone.w.cached[0].body.includes("vide"), false);
+});
+
+test("Reddit without the app: no sound is fine, a missing sound or a strange list is not", async () => {
+  const list = REDDIT_HOME + "DASHPlaylist.mpd";
+  const silent = await redditAsk(redditFiles({ [list]: mpd(PICTURES) }));
+  assert.equal(silent.r.success, true, silent.r.error);
+  assert.equal(silent.w.cached[0].body.includes("soun"), false);
+  assert.equal((await redditAsk(redditFiles({ [REDDIT_HOME + "CMAF_AUDIO_128.mp4"]: 403 }))).r.error, "lite-http-403");
+  assert.equal((await redditAsk(redditFiles({ [list]: mpd(PICTURES.replace(/CMAF_(\d+)/g, "https://evil.example/CMAF_$1")) }))).r.error, "lite-no-source");
+  assert.equal((await redditAsk(redditFiles({ [list]: 404 }))).r.error, "lite-http-404");
+  assert.equal((await redditAsk(redditFiles({ [REDDIT_HOME + "CMAF_720.mp4"]: new Uint8Array(500) }))).r.error, "lite-video-format");
+});
+
 const X_MP4 = "https://video.twimg.com/amplify_video/2135/vid/avc1/1920x1080/AbC.mp4?tag=16";
 
 test("X without the app: the page's own MP4 is taken, only from X and only a plain file", async () => {
@@ -274,8 +310,8 @@ test("an Instagram album: the next video is never taken for the one just copied"
 
 test("sound without the app: the AAC samples are copied untouched, also from a file in pieces", () => {
   const src = read("background/background.js").replace(/\r\n/g, "\n");
-  const at = src.indexOf("function m4aFromMp4");
-  const m4a = vm.runInNewContext(`(${src.slice(at, src.indexOf("\n/** \"Keep my clips", at))})`);
+  const at = src.indexOf("function mp4Track");
+  const m4a = vm.runInNewContext(`${src.slice(at, src.indexOf("\n/** Reddit keeps picture", at))}; m4aFromMp4`);
   const file = (n) => new Uint8Array(fs.readFileSync(path.join(__dirname, "media", n)));
   const mdat = (u8) => { const b = Buffer.from(u8); return b.subarray(b.indexOf("mdat") + 4).toString("base64"); };
   const plain = m4a(file("sound.mp4")), pieces = m4a(file("sound-pieces.mp4"));
