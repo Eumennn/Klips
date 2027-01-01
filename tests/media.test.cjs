@@ -52,7 +52,7 @@ function worker({ app = true, copyWorks = true, pageResult, files = {} } = {}) {
         session: { get: async () => ({}), set() {} },
       },
       contextMenus: { removeAll: async () => {}, create(o) { menus.push(o); }, onClicked: event },
-      tabs: { query: async () => [], onRemoved: event, get: async (id) => ({ id, url: "https://web.whatsapp.com/" }), sendMessage() {} },
+      tabs: { query: async () => [], onRemoved: event, get: async (id) => ({ id, url: "https://web.whatsapp.com/" }), sendMessage(_id, msg, _opts, cb) { if (cb && msg && msg.action === "MEDIA_COPY") cb({ result: msg.mediaType === "image" ? "image" : "video" }); } },
       webRequest: { onBeforeRequest: event },
       scripting: { executeScript: async (o) => { scripts.push(o); return pageResult === undefined ? [] : [{ result: typeof pageResult === "function" ? pageResult(o) : pageResult }]; } },
     },
@@ -360,4 +360,30 @@ test("TikTok: the data nearest to the marked video is taken", () => {
   assert.deepEqual({ ...run(near) }, { url: "https://a", id: "1" });
   assert.deepEqual({ ...run({ memoizedProps: null, return: far }) }, { url: "https://b", id: "2" });
   assert.equal(run({ memoizedProps: { a: 1 } }), null);
+});
+
+test("WhatsApp Web lightbox button only works from https://web.whatsapp.com and uses media-copy.js", async () => {
+  const w = worker();
+  const ask = (message, sender) => new Promise((resolve) => w.raw(message, sender, resolve));
+  const evil = await ask(
+    { action: "COPY_WHATSAPP_MEDIA", mediaType: "video", srcUrl: "https://web.whatsapp.com/stream/video?key=1" },
+    { tab: { id: 9, url: "https://evil.example/" }, url: "https://evil.example/", frameId: 0 }
+  );
+  assert.deepEqual([evil.success, evil.error], [false, "origin-refused"]);
+  assert.equal(w.scripts.length, 0);
+
+  const wa = await ask(
+    { action: "COPY_WHATSAPP_MEDIA", mediaType: "video", srcUrl: "https://web.whatsapp.com/stream/video?key=1" },
+    { tab: { id: 12, url: "https://web.whatsapp.com/" }, url: "https://web.whatsapp.com/", frameId: 0 }
+  );
+  assert.deepEqual([wa.success, wa.result], [true, "video"]);
+  assert.equal(w.scripts.length, 1);
+  assert.equal(w.scripts[0].target.tabId, 12);
+  assert.equal(w.scripts[0].files[0], "content/media-copy.js");
+  assert.equal(w.store.klipsCopyTotal, 1);
+
+  const bridge = read("content/drop-bridge.js");
+  assert.ok(bridge.includes("if (IS_WHATSAPP)"), "lightbox button is gated to WhatsApp Web only");
+  assert.ok(bridge.includes('attachShadow({ mode: "closed" })'), "lightbox button uses isolated closed shadow DOM");
+  assert.ok(bridge.includes('action: "COPY_WHATSAPP_MEDIA"'), "lightbox button dispatches COPY_WHATSAPP_MEDIA");
 });

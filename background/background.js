@@ -270,11 +270,25 @@ async function copyMediaFromMenu(info, tab) {
     console.warn("[KLIPS] media copy: can't run on this page:", e && e.message);
     return;
   }
-  chrome.tabs.sendMessage(tab.id, { action: "MEDIA_COPY", mediaType: what, srcUrl: info.srcUrl || "", strings },
-    { frameId: info.frameId || 0 }, (r) => {
-      void chrome.runtime.lastError;
-      if (r && r.result) sendStat("media-" + r.result, /lite|image/.test(r.result) ? "web" : "app", info.pageUrl || tab.url || "");
-    });
+  return await new Promise((resolve) => {
+    chrome.tabs.sendMessage(tab.id, { action: "MEDIA_COPY", mediaType: what, srcUrl: info.srcUrl || "", strings },
+      { frameId: info.frameId || 0 }, (r) => {
+        void chrome.runtime.lastError;
+        const result = (r && r.result) || "";
+        if (result) {
+          sendStat("media-" + result, /lite|image/.test(result) ? "web" : "app", info.pageUrl || tab.url || "");
+          if (result === "video" || result === "video-lite" || result === "image") {
+            try {
+              chrome.storage.local.get("klipsCopyTotal", (st) => {
+                void chrome.runtime.lastError;
+                chrome.storage.local.set({ klipsCopyTotal: ((st && st.klipsCopyTotal) || 0) + 1 }, () => void chrome.runtime.lastError);
+              });
+            } catch (_) {}
+          }
+        }
+        resolve(result);
+      });
+  });
 }
 
 // Alt+Shift+C: the same for the video or picture on screen. For sites with their own right-click
@@ -1664,6 +1678,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       setTimeout(() => copyMediaFromMenu({ menuItemId: "klips-media-auto", frameId: 0, pageUrl: tab.url, srcUrl: "" }, tab), 150);
     }, () => {});
     return false;
+  }
+
+  if (message.action === "COPY_WHATSAPP_MEDIA") {
+    // One-click KLIPS button inside WhatsApp Web's fullscreen media viewer (content/drop-bridge.js).
+    // Strictly restricted to https://web.whatsapp.com tabs.
+    const tab = sender.tab;
+    let origin = "";
+    try { origin = new URL(sender.url || (tab && tab.url) || "").origin; } catch (_) {}
+    if (!tab || tab.id == null || origin !== "https://web.whatsapp.com") {
+      sendResponse({ success: false, error: "origin-refused" });
+      return false;
+    }
+    const menuItemId = message.mediaType === "image" ? "klips-media-image"
+      : message.mediaType === "video" ? "klips-media-video" : "klips-media-auto";
+    const srcUrl = typeof message.srcUrl === "string" && /^(https:\/\/|blob:|data:image\/)/i.test(message.srcUrl)
+      ? message.srcUrl : "";
+    copyMediaFromMenu({ menuItemId, frameId: sender.frameId || 0, pageUrl: tab.url || sender.url, srcUrl }, tab)
+      .then((result) => sendResponse({ success: result === "video" || result === "video-lite" || result === "image", result: result || "" }),
+            () => sendResponse({ success: false, result: "" }));
+    return true;
   }
 
   if (message.action === "FETCH_IN_PAGE") {

@@ -328,4 +328,201 @@
       }
     })();
   }, true);
+
+  // ---------- WhatsApp Web Media Viewer (Lightbox) one-click KLIPS button ----------
+  // Mounted on document.documentElement inside a closed Shadow DOM (position: fixed) so we NEVER
+  // mutate WhatsApp's React tree. Appears ONLY when a video or photo is opened in WhatsApp Web's
+  // fullscreen media viewer, aligned right next to WhatsApp's top-right toolbar icons.
+  if (IS_WHATSAPP) {
+    let klipsOff = false;
+    let waHost = null;
+    let waBtn = null;
+    let waBusy = false;
+    let waDoneTimer = null;
+    let waScanTimer = null;
+
+    const WA_SCISSORS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>';
+    const WA_CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+    const WA_SPIN = '<span class="spin"></span>';
+
+    try {
+      chrome.storage.local.get("klipsOff", (r) => { void chrome.runtime.lastError; klipsOff = !!(r && r.klipsOff); scheduleWaScan(50); });
+      chrome.storage.onChanged.addListener((ch, area) => {
+        if (area === "local" && ch.klipsOff) { klipsOff = !!ch.klipsOff.newValue; scheduleWaScan(10); }
+      });
+    } catch (_) {}
+
+    function isOutsideChat(el) {
+      return !!el && !el.closest("#main, #pane-side, klips-wa-viewer-btn");
+    }
+
+    function findWhatsAppViewer() {
+      if (klipsOff || !inCharge()) return null;
+      const vw = window.innerWidth, vh = window.innerHeight;
+      if (vw < 360 || vh < 300) return null;
+
+      // 1. Locate top-right viewer toolbar buttons outside #main and #pane-side
+      const topBtns = Array.from(document.querySelectorAll("button, [role='button']")).filter((el) => {
+        if (!isOutsideChat(el)) return false;
+        const r = el.getBoundingClientRect();
+        return r.width >= 24 && r.width <= 72 && r.height >= 24 && r.height <= 72 &&
+               r.top >= 0 && r.top <= 110 && r.left > vw * 0.42 && r.right <= vw + 2;
+      });
+      if (topBtns.length < 2) return null;
+
+      const isCloseBtn = (el) => {
+        if (el.querySelector("[data-icon='x-viewer'], [data-icon='x'], [data-icon='close']")) return true;
+        const lbl = `${el.getAttribute("aria-label") || ""} ${el.getAttribute("title") || ""}`;
+        return /\b(close|kapat|cerrar|chiudi|fermer|schließen)\b/i.test(lbl);
+      };
+      const isMediaAction = (el) => {
+        if (el.querySelector("[data-icon*='download' i], [data-icon*='forward' i], [data-icon*='star' i], [data-icon*='zoom' i]")) return true;
+        const lbl = `${el.getAttribute("aria-label") || ""} ${el.getAttribute("title") || ""}`;
+        return /\b(download|indir|descargar|scarica|télécharger|herunterladen|forward|ilet|star|yıldız)/i.test(lbl);
+      };
+
+      const closeBtn = topBtns.find(isCloseBtn);
+      if (!closeBtn) return null;
+      const closeRect = closeBtn.getBoundingClientRect();
+      const rowBtns = topBtns.filter((el) => Math.abs(el.getBoundingClientRect().top - closeRect.top) <= 24);
+      if (!rowBtns.some(isMediaAction) && rowBtns.length < 3) return null;
+
+      // 2. Locate the large opened video or image in the center stage (outside #main & #pane-side)
+      const area = (el) => {
+        const r = el.getBoundingClientRect();
+        const w = Math.min(r.right, vw) - Math.max(r.left, 0);
+        const h = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+        return w > 0 && h > 0 ? w * h : 0;
+      };
+      const videos = Array.from(document.querySelectorAll("video")).filter((v) => {
+        if (!isOutsideChat(v)) return false;
+        const src = v.currentSrc || v.src;
+        if (!src) return false;
+        const r = v.getBoundingClientRect();
+        return r.width >= 160 && r.height >= 120 && r.top >= 20 && r.bottom <= vh + 4 && area(v) >= 160 * 120;
+      }).sort((a, b) => area(b) - area(a));
+
+      let media = null;
+      if (videos.length) {
+        media = { type: "video", src: videos[0].currentSrc || videos[0].src };
+      } else {
+        const imgs = Array.from(document.querySelectorAll("img")).filter((img) => {
+          if (!isOutsideChat(img)) return false;
+          const src = img.currentSrc || img.src;
+          if (!src || img.naturalWidth < 120 || img.naturalHeight < 120) return false;
+          const r = img.getBoundingClientRect();
+          // Exclude top-left sender avatar and bottom thumbnail filmstrip
+          return r.width >= 180 && r.height >= 140 && r.top >= 24 && r.bottom <= vh + 4 && area(img) >= 180 * 140;
+        }).sort((a, b) => area(b) - area(a));
+        if (imgs.length) media = { type: "image", src: imgs[0].currentSrc || imgs[0].src };
+      }
+      if (!media) return null;
+
+      // 3. Position cleanly to the left of the viewer's top-right toolbar icons
+      const leftmost = rowBtns.reduce((min, el) => {
+        const r = el.getBoundingClientRect();
+        return !min || r.left < min.left ? r : min;
+      }, null);
+      if (!leftmost) return null;
+      return {
+        media,
+        left: Math.max(12, Math.round(leftmost.left - 48)),
+        top: Math.max(8, Math.round(leftmost.top + (leftmost.height - 38) / 2)),
+      };
+    }
+
+    function ensureWaButton() {
+      if (waHost && waHost.isConnected) return;
+      document.querySelectorAll("klips-wa-viewer-btn").forEach((el) => el.remove());
+      waHost = document.createElement("klips-wa-viewer-btn");
+      waHost.style.cssText = "position:fixed;z-index:2147483647;display:none;pointer-events:auto;";
+      const sh = waHost.attachShadow({ mode: "closed" });
+      sh.innerHTML = `<style>
+        button{all:unset;box-sizing:border-box;width:38px;height:38px;border-radius:50%;cursor:pointer;
+          display:inline-flex;align-items:center;justify-content:center;color:#fff;
+          background:linear-gradient(135deg,#3b1046,#9c3f82);
+          border:1px solid rgba(255,255,255,.22);
+          box-shadow:0 4px 14px rgba(53,8,66,.55);
+          transition:transform .16s cubic-bezier(.16,1,.3,1),filter .16s,background .16s}
+        button:hover{transform:scale(1.08);filter:brightness(1.12)}
+        button:active{transform:scale(.95)}
+        button:focus-visible{outline:2px solid #e8b8d8;outline-offset:2px}
+        button.ok{background:#10b981;border-color:rgba(255,255,255,.3)}
+        button.busy{cursor:progress;opacity:.92}
+        .spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.28);border-top-color:#fff;animation:s .7s linear infinite}
+        @keyframes s{to{transform:rotate(360deg)}}
+      </style><button type="button">${WA_SCISSORS}</button>`;
+      waBtn = sh.querySelector("button");
+      waBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+      waBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+      waBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (waBusy || !inCharge()) return;
+        const found = findWhatsAppViewer();
+        if (!found) { hideWaButton(); return; }
+        waBusy = true;
+        clearTimeout(waDoneTimer);
+        waBtn.className = "busy";
+        waBtn.innerHTML = WA_SPIN;
+        try {
+          chrome.runtime.sendMessage(
+            { action: "COPY_WHATSAPP_MEDIA", mediaType: found.media.type, srcUrl: found.media.src },
+            (res) => {
+              void chrome.runtime.lastError;
+              waBusy = false;
+              if (!waBtn) return;
+              if (res && res.success) {
+                waBtn.className = "ok";
+                waBtn.innerHTML = WA_CHECK;
+                waDoneTimer = setTimeout(() => {
+                  if (waBtn && !waBusy) { waBtn.className = ""; waBtn.innerHTML = WA_SCISSORS; }
+                }, 1800);
+              } else {
+                waBtn.className = "";
+                waBtn.innerHTML = WA_SCISSORS;
+              }
+            }
+          );
+        } catch (_) {
+          waBusy = false;
+          if (waBtn) { waBtn.className = ""; waBtn.innerHTML = WA_SCISSORS; }
+        }
+      });
+      (document.documentElement || document.body).appendChild(waHost);
+    }
+
+    function hideWaButton() {
+      if (waHost) waHost.style.display = "none";
+    }
+
+    function updateWaViewerButton() {
+      if (!inCharge()) {
+        if (waObserver) waObserver.disconnect();
+        if (waHost) waHost.remove();
+        return;
+      }
+      const found = findWhatsAppViewer();
+      if (!found) { hideWaButton(); return; }
+      ensureWaButton();
+      const label = found.media.type === "image" ? T("mCopyImage") : T("mCopyVideo");
+      waBtn.title = label;
+      waBtn.setAttribute("aria-label", label);
+      waHost.style.left = `${found.left}px`;
+      waHost.style.top = `${found.top}px`;
+      waHost.style.display = "block";
+    }
+
+    function scheduleWaScan(delay = 120) {
+      if (!inCharge()) return;
+      clearTimeout(waScanTimer);
+      waScanTimer = setTimeout(updateWaViewerButton, delay);
+    }
+
+    const waObserver = new MutationObserver(() => scheduleWaScan(120));
+    if (document.body) waObserver.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("resize", () => scheduleWaScan(80), { passive: true });
+    window.addEventListener("keyup", () => scheduleWaScan(120), { passive: true });
+    scheduleWaScan(300);
+  }
 })();
