@@ -180,10 +180,10 @@ for pair in "Google Chrome:chrome://extensions" "Brave Browser:brave://extension
   if [ -d "/Applications/$app.app" ] || [ -d "$HOME/Applications/$app.app" ]; then BROWSER="$app"; EXT_URL="$url"; break; fi
 done
 
-# Firefox-based browsers (Zen, Firefox, LibreWolf, Waterfox, Floorp) can't load an unpacked folder —
-# they install the Mozilla-signed add-on in one click instead. Used when the default browser is one
-# of them, or when no Chromium browser is installed.
-XPI_URL="https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Firefox.xpi"
+# Firefox-based browsers (Zen, Firefox, LibreWolf, Waterfox, Floorp) install KLIPS from the
+# official Firefox Add-ons store (updates itself and works on YouTube too). Used when the default
+# browser is one of them, or when no Chromium browser is installed.
+AMO_URL="https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/"
 GECKO=""
 for app in "Zen" "Zen Browser" "Firefox" "Firefox Developer Edition" "Firefox Nightly" "LibreWolf" "Waterfox" "Floorp"; do
   if [ -d "/Applications/$app.app" ] || [ -d "$HOME/Applications/$app.app" ]; then GECKO="$app"; break; fi
@@ -197,26 +197,10 @@ if [ -n "$GECKO" ]; then
 fi
 
 if [ -n "$USE_GECKO" ]; then
-  # Opening the release URL directly makes Firefox/Zen fetch it through GitHub's cross-site redirect,
-  # which some versions reject as "corrupt". A local .xpi file always gets the normal Add prompt.
-  XPI_FILE="$APP_DIR/KLIPS-Firefox.xpi"
-  if curl -fsSL "$XPI_URL" -o "$XPI_FILE.part" && unzip -tq "$XPI_FILE.part" >/dev/null 2>&1; then
-    mv -f "$XPI_FILE.part" "$XPI_FILE"
-  else
-    rm -f "$XPI_FILE.part"; XPI_FILE=""
-  fi
-  if [ -z "${CI:-}" ]; then
-    if [ -n "$XPI_FILE" ]; then (open -a "$GECKO" "$XPI_FILE" >/dev/null 2>&1 &)
-    else (open -a "$GECKO" "$XPI_URL" >/dev/null 2>&1 &); fi
-  fi
+  [ -z "${CI:-}" ] && (open -a "$GECKO" "$AMO_URL" >/dev/null 2>&1 &) || true
   printf "\n%s✓ KLIPS is installed.%s Last step — add the extension:\n\n" "$green$bold" "$reset"
-  printf "  %s just opened the KLIPS add-on — click %sAdd%s when it asks.\n" "$GECKO" "$bold" "$reset"
-  if [ -n "$XPI_FILE" ]; then
-    printf "  Nothing happened? Drag this file onto a %s window:\n     %s%s%s\n\n" "$GECKO" "$pink" "$XPI_FILE" "$reset"
-    [ -z "${CI:-}" ] && (open -R "$XPI_FILE" >/dev/null 2>&1 &) || true
-  else
-    printf "  Nothing happened? Download this file, then drag it onto a %s window:\n     %s%s%s\n\n" "$GECKO" "$pink" "$XPI_URL" "$reset"
-  fi
+  printf "  %s just opened KLIPS on Firefox Add-ons — click %sAdd to Firefox%s.\n" "$GECKO" "$bold" "$reset"
+  printf "  %sNothing opened? %s%s\n\n" "$dim" "$AMO_URL" "$reset"
   if [ -n "$BROWSER" ]; then printf "%sIn %s instead: extensions page → Developer mode → Load unpacked → %s%s\n" "$dim" "$BROWSER" "$EXT_DIR" "$reset"; fi
   printf "%sUninstall any time:%s open \"%s/Uninstall KLIPS.command\"\n\n" "$dim" "$reset" "$APP_DIR"
   exit 0
@@ -268,5 +252,5 @@ printf "  1. In %s, open %s%s%s\n" "${BROWSER:-Chrome, Brave or Edge}" "$bold" "
 printf "  2. Turn on %sDeveloper mode%s (top right)\n" "$bold" "$reset"
 printf "  3. Click %sLoad unpacked%s, press %s⌘⇧G%s, paste with %s⌘V%s and press Return:\n" "$bold" "$reset" "$bold" "$reset" "$bold" "$reset"
 printf "     %s%s%s   %s(already copied)%s\n\n" "$pink" "$EXT_DIR" "$reset" "$dim" "$reset"
-if [ -n "$GECKO" ]; then printf "%sUsing %s? Download %s and drag it onto a %s window.%s\n" "$dim" "$GECKO" "$XPI_URL" "$GECKO" "$reset"; fi
+if [ -n "$GECKO" ]; then printf "%sUsing %s? Open %s there and click Add to Firefox.%s\n" "$dim" "$GECKO" "$AMO_URL" "$reset"; fi
 printf "%sUninstall any time:%s open \"%s/Uninstall KLIPS.command\"\n\n" "$dim" "$reset" "$APP_DIR"

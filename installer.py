@@ -38,7 +38,7 @@ LAUNCH_AGENT_LABEL = "com.klips.helper"
 LAUNCH_AGENT_DIR = os.path.expanduser("~/Library/LaunchAgents")
 LAUNCH_AGENT_PLIST = os.path.join(LAUNCH_AGENT_DIR, LAUNCH_AGENT_LABEL + ".plist")
 HELPER_PORT = 48123
-FIREFOX_XPI_URL = "https://github.com/Eumennn/Klips/releases/latest/download/KLIPS-Firefox.xpi"
+FIREFOX_STORE_URL = "https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/"
 # The Chrome Web Store copy: one click to add, updates itself, no YouTube (the store doesn't allow it)
 STORE_URL = "https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid"
 
@@ -800,20 +800,7 @@ class InstallerAPI:
         return {"url": url, "browser": name}
 
     def open_firefox_addon(self):
-        """Open the signed KLIPS add-on in Firefox (or a fork): Firefox then asks to install it."""
-        def local_xpi():
-            """Hand Firefox a local file: opening the GitHub URL directly can fail as "corrupt"
-            (cross-site redirect); a local .xpi always gets the normal Add prompt."""
-            try:
-                local = os.path.join(tempfile.gettempdir(), "KLIPS-Firefox.xpi")
-                with urllib.request.urlopen(FIREFOX_XPI_URL, timeout=20) as r, open(local, "wb") as f:
-                    shutil.copyfileobj(r, f)
-                if zipfile.is_zipfile(local):
-                    return local
-            except Exception:
-                pass
-            return FIREFOX_XPI_URL
-
+        """Open the official Firefox Add-ons listing in Firefox (or a fork)."""
         exe = None
         if IS_WINDOWS:
             pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
@@ -828,18 +815,17 @@ class InstallerAPI:
                     break
             try:
                 if exe:
-                    subprocess.Popen([exe, local_xpi()])
+                    subprocess.Popen([exe, FIREFOX_STORE_URL])
                     return {"ok": True, "browser": os.path.splitext(os.path.basename(exe))[0].capitalize()}
             except OSError:
                 pass
         elif IS_MAC:
             for app in ("Firefox", "Zen", "Zen Browser", "LibreWolf", "Waterfox", "Floorp"):
-                if os.path.exists(f"/Applications/{app}.app"):
-                    subprocess.Popen(["open", "-a", app, local_xpi()])
+                if os.path.exists(f"/Applications/{app}.app") or os.path.exists(os.path.expanduser(f"~/Applications/{app}.app")):
+                    subprocess.Popen(["open", "-a", app, FIREFOX_STORE_URL])
                     return {"ok": True, "browser": app}
-        # no Firefox-family browser found: the link (not a temp path) is what the user can paste
-        copy_to_clipboard(FIREFOX_XPI_URL)
-        return {"ok": False, "url": FIREFOX_XPI_URL}
+        copy_to_clipboard(FIREFOX_STORE_URL)
+        return {"ok": False, "url": FIREFOX_STORE_URL}
 
     def recheck_health(self):
         return check_health()
@@ -1756,7 +1742,7 @@ INSTALLER_HTML = r"""<!DOCTYPE html>
   $("ff-btn").onclick = async () => {
     const res = await api().open_firefox_addon();
     $("ff-hint").textContent = res.ok
-      ? "Opened " + res.browser + " — click “Add” when it asks to install KLIPS."
+      ? "Opened " + res.browser + " — click “Add to Firefox” on the page that just opened."
       : "Firefox not found automatically — open Firefox and paste the link (copied): " + res.url;
   };
   $("store-btn").onclick = async () => {

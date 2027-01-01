@@ -43,19 +43,11 @@ If the policy requires manual approval, each release waits for approval on the S
 > signed, but under Smart App Control the unsigned DLLs inside can still be blocked. In that case
 > the alternative is a paid certificate in your own name (for example Certum Open Source).
 
-## Firefox add-on (Mozilla signing, free)
+## Firefox add-on (Firefox Add-ons / AMO)
 
-Firefox and its forks (Zen, LibreWolf, Waterfox, Floorp) only install add-ons signed by Mozilla.
+KLIPS is distributed through the official Firefox Add-ons store (`https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/`), which updates itself and works on YouTube too. All installers (`docs/install.ps1`, `docs/install.sh`, `installer.py`) and the website open that store page directly.
 
-1. Sign in to <https://addons.mozilla.org> with a Firefox account.
-2. <https://addons.mozilla.org/developers/addon/api/key/> → **Generate new credentials**.
-3. GitHub → Settings → Secrets and variables → Actions → add two **secrets**:
-   `AMO_JWT_ISSUER` (the "JWT issuer") and `AMO_JWT_SECRET` (the "JWT secret").
-
-On every release the `firefox` job signs the add-on as *unlisted*: it is not published on the AMO
-store, only signed. The job then attaches `KLIPS-Firefox.xpi` and `firefox-updates.json`. Installed
-copies update themselves through that JSON file. The site and the setup wizard show the
-"Install for Firefox" link as soon as the `.xpi` is in the release.
+Optional self-hosted (`unlisted`) signing in `.github/workflows/release.yml` only runs when the repository variable `AMO_SIGN` is set to `on` alongside the `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` secrets. Without it, the release workflow carries over the last signed `KLIPS-Firefox.xpi` and `firefox-updates.json` so older self-hosted copies do not hit 404s.
 
 ## Code signing policy
 

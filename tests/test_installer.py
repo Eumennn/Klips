@@ -29,6 +29,14 @@ class InstallerPageTest(unittest.TestCase):
         self.assertIn("api().open_store()", html)
         self.assertIn("chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid", SRC.read_text(encoding="utf-8"))
 
+    def test_firefox_browsers_are_sent_to_amo(self):
+        amo = "https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/"
+        root = SRC.parent
+        for rel in ("installer.py", "docs/install.ps1", "docs/install.sh"):
+            text = (root / rel).read_text(encoding="utf-8")
+            self.assertIn(amo, text, f"{rel} should open the official AMO page")
+            self.assertNotIn("KLIPS-Firefox.xpi", text, f"{rel} should not download the old unlisted XPI")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,8 +24,8 @@
   $UninstKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\KLIPS"
   $StateDir = Join-Path $env:APPDATA "KLIPS"
   $Shortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) "KLIPS.lnk"
-  $ZipUrl   = "https://github.com/$Repo/releases/latest/download/KLIPS-Windows-x64.zip"
-  $XpiUrl   = "https://github.com/$Repo/releases/latest/download/KLIPS-Firefox.xpi"
+  $ZipUrl     = "https://github.com/$Repo/releases/latest/download/KLIPS-Windows-x64.zip"
+  $FirefoxUrl = "https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/"
 
   function Step($t) { Write-Host "> " -ForegroundColor Magenta -NoNewline; Write-Host $t }
   function Ok($t)   { Write-Host "OK " -ForegroundColor Green -NoNewline; Write-Host $t }
@@ -341,14 +341,11 @@
   }
   Write-Host ""
   if ($gecko -contains $name) {
-    # A local .xpi gets Firefox's normal Add prompt; the GitHub URL can be rejected as "corrupt".
-    $XpiFile = Join-Path $AppDir "KLIPS-Firefox.xpi"
-    try { Invoke-WebRequest -Uri $XpiUrl -OutFile $XpiFile -UseBasicParsing } catch { $XpiFile = $null }
-    if ($XpiFile -and (Test-Path $XpiFile)) { Start-Process $browserExe ([Uri]$XpiFile).AbsoluteUri } else { Start-Process $browserExe $XpiUrl }
+    Step "Opening KLIPS on Firefox Add-ons"
+    try { Start-Process $browserExe $FirefoxUrl } catch { Write-Host "  It did not open by itself: $($_.Exception.Message)" -ForegroundColor DarkGray }
     Write-Host "KLIPS is installed." -ForegroundColor Green -NoNewline; Write-Host " Last step - add the extension:"
-    Write-Host "  Your browser just opened the KLIPS add-on - click " -NoNewline; Write-Host "Add" -ForegroundColor White -NoNewline; Write-Host " when it asks."
-    if ($XpiFile) { Write-Host "  Nothing happened? Drag this file onto the browser window: $XpiFile" -ForegroundColor DarkGray }
-    else { Write-Host "  Nothing happened? Download $XpiUrl and drag it onto the browser window." -ForegroundColor DarkGray }
+    Write-Host "  Click " -NoNewline; Write-Host "Add to Firefox" -ForegroundColor White -NoNewline; Write-Host " on the page that just opened (updates itself, works on YouTube too)."
+    Write-Host "  Nothing opened? $FirefoxUrl" -ForegroundColor DarkGray
   } elseif ($useStore -and $storeHas) {
     Write-Host "KLIPS is $(if ($wasInstalled) { 'updated' } else { 'installed' })." -ForegroundColor Green -NoNewline; Write-Host " Your KLIPS extension from the Chrome Web Store updates itself."
     Write-Host "  Refresh the tabs you use KLIPS on (F5)." -ForegroundColor DarkGray
@@ -404,7 +401,7 @@
     foreach ($root in "HKCU:\Software\Clients\StartMenuInternet", "HKLM:\Software\Clients\StartMenuInternet") {
       if (Get-ChildItem $root -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match "firefox|zen|librewolf|waterfox|floorp" }) { $geckoInstalled = $true }
     }
-    if ($geckoInstalled) { Write-Host "  Also using Firefox or Zen? Open $XpiUrl there and click Add." -ForegroundColor DarkGray }
+    if ($geckoInstalled) { Write-Host "  Also using Firefox or Zen? Open $FirefoxUrl there and click Add to Firefox." -ForegroundColor DarkGray }
   }
   Write-Host ""
   Write-Host "Uninstall any time: Settings > Apps > KLIPS, or run `"$uninstallCmd`"" -ForegroundColor DarkGray
