@@ -295,6 +295,43 @@ class AppTest(unittest.TestCase):
         self.assertTrue(script.startswith("#!/bin/sh\nexec "))
         self.assertIn('\\"Apps\\" \\$x', script)          # quotes and $ in the path stay literal
 
+    def test_mac_launcher_refreshes_stale_icon(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        app = os.path.join(tmp, "KLIPS.app")
+        icns = os.path.join(app, "Contents", "Resources", "KLIPS.icns")
+        os.makedirs(os.path.dirname(icns), exist_ok=True)
+        with open(icns, "wb") as f:
+            f.write(b"old-icns")
+        calls = []
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            out = cmd[cmd.index("--out") + 1]
+            with open(out, "wb") as f:
+                f.write(b"new-icns")
+            return mock.Mock(returncode=0)
+        with mock.patch.object(ch.shutil, "which", return_value="/usr/bin/sips"), \
+             mock.patch.object(ch.subprocess, "run", side_effect=fake_run):
+            self.assertTrue(ch.make_mac_launcher(app, "/Applications/KLIPS/KLIPSHelper"))
+            self.assertEqual(len(calls), 1)
+            self.assertTrue(calls[0][4].endswith("icon256.png"))
+            # Second call with matching .icon-sha does not invoke sips again
+            self.assertTrue(ch.make_mac_launcher(app, "/Applications/KLIPS/KLIPSHelper"))
+            self.assertEqual(len(calls), 1)
+
+    def test_post_403_drains_body_and_sets_content_length(self):
+        headers = {"X-KLIPS-Client": "1", "Origin": "chrome-extension://abc", "X-KLIPS-Token": "wrong",
+                   "Content-Type": "application/octet-stream"}
+        with mock.patch.object(ch, "HELPER_TOKEN", "t0k"):
+            for path in ("/media", "/post_card"):
+                req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=b"x" * 32768, headers=headers, method="POST")
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req, timeout=5)
+                self.assertEqual(ctx.exception.code, 403)
+                body = ctx.exception.read()
+                self.assertEqual(int(ctx.exception.headers["Content-Length"]), len(body))
+                self.assertEqual(json.loads(body), {"success": False})
+
     def test_window_switch_does_not_notify(self):
         notes = []
         with mock.patch.object(ch, "IS_ACTIVE", True), mock.patch.object(ch, "TRAY_ICON", mock.Mock()), \

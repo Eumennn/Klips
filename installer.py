@@ -11,6 +11,7 @@ import sys
 import time
 import json
 import shutil
+import hashlib
 import zipfile
 import tempfile
 import plistlib
@@ -20,7 +21,7 @@ import webbrowser
 import urllib.request
 import webview
 
-APP_VERSION = "2.1.97"
+APP_VERSION = "2.1.98"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_FROZEN = getattr(sys, "frozen", False)
@@ -562,10 +563,34 @@ def make_mac_launcher(app_path, helper_path):
         with open(script, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\nexec "{quoted}"\n')
         os.chmod(script, 0o755)
-        icon = os.path.join(os.path.dirname(helper_path), "extension", "icons", "icon128.png")
+        icons_dir = os.path.join(os.path.dirname(helper_path), "extension", "icons")
+        icon = next((p for p in (os.path.join(icons_dir, "icon256.png"), os.path.join(icons_dir, "icon128.png")) if os.path.exists(p)), "")
         icns = os.path.join(resources, "KLIPS.icns")
-        if os.path.exists(icon) and not os.path.exists(icns) and shutil.which("sips"):
-            subprocess.run(["sips", "-s", "format", "icns", icon, "--out", icns], capture_output=True, timeout=20)
+        stamp = os.path.join(resources, ".icon-sha")
+        want_sha = ""
+        if icon:
+            try:
+                with open(icon, "rb") as f:
+                    want_sha = hashlib.sha256(f.read()).hexdigest()
+            except OSError:
+                want_sha = ""
+        have_sha = ""
+        if os.path.exists(stamp):
+            try:
+                with open(stamp, encoding="utf-8") as f:
+                    have_sha = f.read().strip()
+            except OSError:
+                pass
+        if icon and (not os.path.exists(icns) or (want_sha and have_sha != want_sha)) and shutil.which("sips"):
+            res = subprocess.run(["sips", "-s", "format", "icns", icon, "--out", icns], capture_output=True, timeout=20)
+            if res.returncode == 0 and os.path.exists(icns):
+                if want_sha:
+                    with open(stamp, "w", encoding="utf-8") as f:
+                        f.write(want_sha)
+                try:
+                    os.utime(app_path, None)
+                except OSError:
+                    pass
     except Exception as e:
         print(f"KLIPS.app: {e}")
 

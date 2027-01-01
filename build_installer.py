@@ -144,7 +144,8 @@ def build_setup():
         build_mac_tarball()
 
         app_name = "KLIPS Setup"
-        icon_flag = ["--icon", os.path.join(ROOT_DIR, "icons", "icon128.png")] if os.path.exists(os.path.join(ROOT_DIR, "icons", "icon128.png")) else []
+        mac_icon = next((p for p in (os.path.join(ROOT_DIR, "icons", "icon256.png"), os.path.join(ROOT_DIR, "icons", "icon128.png")) if os.path.exists(p)), "")
+        icon_flag = ["--icon", mac_icon] if mac_icon else []
         cmd = [
             sys.executable, "-m", "PyInstaller",
             "--noconfirm",

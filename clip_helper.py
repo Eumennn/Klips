@@ -3371,6 +3371,23 @@ def close_app_window():
     return True
 
 
+def _mac_icon_path():
+    for base in (BUNDLE_DIR, current_dir):
+        for name in ("icon256.png", "icon128.png"):
+            path = os.path.join(base, "icons", name)
+            if os.path.exists(path):
+                return path
+    return None
+
+
+def _icon_sha(path):
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return ""
+
+
 def make_mac_launcher(app_path, helper_path):
     """A small KLIPS.app that starts the helper, which shows the window (a running KLIPS opens
     its own). Double-clicking the bare binary opened Terminal. No Dock icon of its own."""
@@ -3390,22 +3407,68 @@ def make_mac_launcher(app_path, helper_path):
         with open(script, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\nexec "{quoted}"\n')
         os.chmod(script, 0o755)
-        icon = os.path.join(BUNDLE_DIR, "icons", "icon128.png")
+        icon = _mac_icon_path()
         icns = os.path.join(resources, "KLIPS.icns")
-        if os.path.exists(icon) and not os.path.exists(icns) and shutil.which("sips"):
-            subprocess.run(["sips", "-s", "format", "icns", icon, "--out", icns], capture_output=True, timeout=20)
+        stamp = os.path.join(resources, ".icon-sha")
+        want_sha = _icon_sha(icon) if icon else ""
+        have_sha = ""
+        if os.path.exists(stamp):
+            try:
+                with open(stamp, encoding="utf-8") as f:
+                    have_sha = f.read().strip()
+            except OSError:
+                pass
+        if icon and (not os.path.exists(icns) or (want_sha and have_sha != want_sha)) and shutil.which("sips"):
+            res = subprocess.run(["sips", "-s", "format", "icns", icon, "--out", icns], capture_output=True, timeout=20)
+            if res.returncode == 0 and os.path.exists(icns):
+                if want_sha:
+                    with open(stamp, "w", encoding="utf-8") as f:
+                        f.write(want_sha)
+                try:
+                    os.utime(app_path, None)  # nudge Finder/LaunchServices to refresh the bundle icon
+                except OSError:
+                    pass
         return True
     except Exception as e:
         print(f"⚠️ [KLIPS] Could not make KLIPS.app: {e}")
         return False
 
 
+def _mac_launcher_needs_refresh(app_path, want_sha):
+    if not os.path.exists(os.path.join(app_path, "Contents", "MacOS", "KLIPS")):
+        return True
+    if not want_sha:
+        return False
+    icns = os.path.join(app_path, "Contents", "Resources", "KLIPS.icns")
+    stamp = os.path.join(app_path, "Contents", "Resources", ".icon-sha")
+    have_sha = ""
+    if os.path.exists(stamp):
+        try:
+            with open(stamp, encoding="utf-8") as f:
+                have_sha = f.read().strip()
+        except OSError:
+            pass
+    return not os.path.exists(icns) or have_sha != want_sha
+
+
 def _ensure_mac_launcher():
     """KLIPS.app in the install folder (~/Applications/KLIPS, found by Spotlight and Launchpad)."""
     if IS_MAC and IS_FROZEN:
+        icon = _mac_icon_path()
+        want_sha = _icon_sha(icon) if icon else ""
         app = os.path.join(current_dir, "KLIPS.app")
-        if not os.path.exists(os.path.join(app, "Contents", "MacOS", "KLIPS")):
+        if _mac_launcher_needs_refresh(app, want_sha):
             make_mac_launcher(app, sys.executable)
+        desktop_app = os.path.join(os.path.expanduser("~/Desktop"), "KLIPS.app")
+        plist = os.path.join(desktop_app, "Contents", "Info.plist")
+        if os.path.isfile(plist):
+            try:
+                with open(plist, "rb") as f:
+                    info = plistlib.load(f)
+                if info.get("CFBundleIdentifier") == "com.klips.open" and _mac_launcher_needs_refresh(desktop_app, want_sha):
+                    make_mac_launcher(desktop_app, sys.executable)
+            except Exception:
+                pass
 
 
 def _mac_app_icon():
@@ -3421,8 +3484,8 @@ def _mac_app_icon():
     try:
         from AppKit import NSApplication, NSImage
         from PyObjCTools import AppHelper
-        icon = os.path.join(BUNDLE_DIR, "icons", "icon128.png")
-        if os.path.exists(icon):
+        icon = _mac_icon_path()
+        if icon and os.path.exists(icon):
             image = NSImage.alloc().initWithContentsOfFile_(icon)
             NSApplication.sharedApplication().setApplicationIconImage_(image)
             AppHelper.callAfter(lambda: NSApplication.sharedApplication().setApplicationIconImage_(image))
@@ -3587,48 +3650,64 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             self.send_cors_headers()
         self.end_headers()
 
+    def _drain_post_body(self, size):
+        """Read a modest unread POST body before replying with 403.
+        On macOS (BSD sockets), closing a socket while unread request bytes remain in the kernel
+        buffer emits TCP RST, causing clients to see ConnectionResetError instead of the 403 JSON."""
+        if 0 < size <= 256 * 1024:
+            try:
+                self.rfile.read(size)
+            except Exception:
+                pass
+
+    def _send_post_json(self, code, payload, cors=True, extra_headers=None):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(code)
+        if cors:
+            self.send_cors_headers()
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            size = 0
         if urllib.parse.urlparse(self.path).path == "/media":
             # "Copy this video" from the right-click menu on any page (WhatsApp Web, a forum…):
             # the extension sends the file the page plays; it goes on the clipboard like a clip.
-            try:
-                size = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                size = 0
             result = {"success": False}
             if self.host_ok() and privileged_request_ok(self.headers) and 0 < size <= MEDIA_MAX:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 result = save_media(self.rfile, size, q.get("ext", [""])[0], q.get("source", [""])[0])
-            self.send_response(200 if result.get("success") else 403)
-            self.send_cors_headers()
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps(result).encode())
+            else:
+                self._drain_post_body(size)
+            self._send_post_json(200 if result.get("success") else 403, result)
             return
         if urllib.parse.urlparse(self.path).path == "/post_card":
             # The card for "Copy video with post": a PNG too big for a /clip address
             card_id = None
-            try:
-                size = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                size = 0
             if self.host_ok() and privileged_request_ok(self.headers) and 0 < size <= 8 * 1024 * 1024:
                 card_id = save_post_card(self.rfile.read(size))
-            self.send_response(200 if card_id else 403)
-            self.send_cors_headers()
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps({"success": True, "card": card_id} if card_id else {"success": False}).encode())
+            else:
+                self._drain_post_body(size)
+            self._send_post_json(200 if card_id else 403, {"success": True, "card": card_id} if card_id else {"success": False})
             return
+        self._drain_post_body(size)
         origin = self.headers.get("Origin") or ""
         ok = (self.path == "/token" and self.host_ok() and HELPER_TOKEN and self.headers.get("X-KLIPS-Client") == "1"
               and origin.startswith("chrome-extension://") and origin[len("chrome-extension://"):] in STORE_EXTENSION_IDS)
-        self.send_response(200 if ok else 403)
-        if ok:
-            self.send_header("Access-Control-Allow-Origin", origin)
-        self.send_header("Content-Type", "application/json")
-        self.end_headers()
-        self.wfile.write(json.dumps({"token": HELPER_TOKEN} if ok else {"error": "forbidden"}).encode())
+        self._send_post_json(
+            200 if ok else 403,
+            {"token": HELPER_TOKEN} if ok else {"error": "forbidden"},
+            cors=False,
+            extra_headers={"Access-Control-Allow-Origin": origin} if ok else None,
+        )
 
     def host_ok(self):
         """DNS-rebinding guard: a page on evil.example re-pointed to 127.0.0.1 still sends
@@ -3802,7 +3881,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.97",
+                "version": "2.1.98",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 "post_card": bool(FFMPEG_PATH),    # POST /post_card + /clip?card= (video with the post above it)
