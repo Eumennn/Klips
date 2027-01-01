@@ -1,26 +1,43 @@
 # KLIPS — Copy videos, not links
 
+<p align="left">
+  <a href="https://github.com/Eumennn/Klips/stargazers"><img src="https://img.shields.io/github/stars/Eumennn/Klips?style=flat&color=9c3f82&logo=github" alt="GitHub stars"></a>
+  <a href="https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=github"><img src="https://img.shields.io/badge/Chrome%20Web%20Store-Install-3b1046?logo=googlechrome&logoColor=white" alt="Chrome Web Store"></a>
+  <a href="https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/?utm_source=github"><img src="https://img.shields.io/badge/Firefox%20Add--ons-Install-3b1046?logo=firefox&logoColor=white" alt="Firefox Add-ons"></a>
+  <a href="https://github.com/Eumennn/Klips/releases/latest"><img src="https://img.shields.io/github/v/release/Eumennn/Klips?style=flat&color=6d1f7e" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e" alt="MIT License"></a>
+</p>
+
 **The Share button sends a link. KLIPS sends the video.**
 
 KLIPS is a free, open-source browser extension that copies the video itself, not the link, from TikTok, Instagram Reels, YouTube Shorts, X, Reddit and LinkedIn. One button under every video puts it on your clipboard as an **MP4** (or **MP3**). Paste it into WhatsApp, Discord, Telegram or Slack with `Ctrl+V` (`⌘V` on Mac) and it plays right there, instead of a link or a broken embed. No downloader sites, no ads, no files piling up in Downloads.
 
 🌐 **Website:** [klips.click](https://klips.click/) · 🧩 **[Add to Chrome](https://chromewebstore.google.com/detail/fdednbmgodbelkbeapeboibkodpmpmid?utm_source=github)** · 🦊 **[Add to Firefox](https://addons.mozilla.org/firefox/addon/klips-copy-videos-not-links/?utm_source=github)** · Free · Open source · Windows & macOS · Chrome, Brave, Edge, Firefox, Zen
 
-💻 The extension is for desktop browsers on Windows and macOS. 📱 **Android** has its own [beta app](https://klips.click/#android): share a video to KLIPS, then send it. There is no iPhone app.
+💻 The extension works in desktop browsers on Windows and macOS (and pastes directly into web chats with zero desktop install). 📱 **Mobile:** [Android beta app](https://klips.click/#android) and an on-device [iPhone Shortcut](https://klips.click/#iphone) via `a-Shell mini`.
 
 <p align="center"><img src="docs/media/demo-copy-paste.gif" width="800" alt="Press Klip under a video, then paste it into a chat: the video plays in the chat"></p>
 
 ## What it does
 
 - **One click, real video:** works on TikTok, Instagram (Reels, Stories, DMs), YouTube and Shorts, X, Reddit, LinkedIn, Facebook, Twitch, Kick and more.
-- **Trim clip:** right-click (or long-press) the Klip button on a Short, Reel, TikTok or X video and choose **Trim clip**. Drag two handles on a preview; only those seconds are copied.
+- **Trim & speed:** right-click (or long-press) the Klip button to **Trim clip** with a live preview, adjust **0.5x–2x speed**, extract **MP3 audio**, or **Copy video with post** (including X reply threads & quote tweets).
 - **Long videos and live streams:** on YouTube, pick a range on a timeline; on a live stream, grab the last 15–60 seconds.
 - **Pick the quality:** Original, 1080p, 720p, 480p or 360p from the same right-click menu. The number is the short side, so 720p is 720x1280 on vertical videos.
-- **Fits chat limits:** big clips are shrunk to fit Discord's 10 MB.
+- **Fits chat limits:** big clips are shrunk to fit Discord's 10 MB limit automatically.
 - **Nothing piles up:** clips wait in a temp folder and delete themselves after 10 minutes.
-- **Private:** a small desktop helper (yt-dlp + ffmpeg) does the work on your computer at `127.0.0.1`. Nothing is uploaded.
+- **100% private & local:** zero accounts, zero servers, zero watermarks.
 
 <p align="center"><img src="docs/media/demo-trim.gif" width="800" alt="Right-click the Klip button, choose Trim clip, drag the handles and copy only that part"></p>
+
+## How it works locally
+
+| Layer | What it does | Where it runs |
+| --- | --- | --- |
+| **Web / Lite mode** | Extracts progressive MP4s or muxes separate video + audio streams in-browser and hands them to web chats via `content/drop-bridge.js`. | 100% inside your browser |
+| **Optional desktop helper** | Lightweight local server (`clip_helper.py` on `127.0.0.1:48123` using `yt-dlp` + `FFmpeg`) unlocks system clipboard for native Discord/WhatsApp apps, trimming, speed, MP3, and post cards. | 100% on your machine (`127.0.0.1`) |
+| **Cross-tab drop bridge** | Rescues browser-created `File` drops & pastes inside WhatsApp Web, Discord Web, Telegram Web, Slack, and Messenger. | Content script on chat tabs |
+| **Any-page media copy** | Reads byte-range protected streams (including WhatsApp Web's `/stream/video` service-worker streams) directly in page context. | On-demand via `content/media-copy.js` |
 
 ## Installation
 

@@ -45,6 +45,40 @@ class VideoTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, e.headers.get("Content-Range"), b""
 
+    def test_prepare_then_copy(self):
+        path = os.path.join(ch.KLIPS_DIR, "KLIPS_a.mp4")
+        base = self.url.split("/video/")[0]
+        def request(route):
+            req = urllib.request.Request(base + route, headers={"X-KLIPS-Client": "1"})
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return json.load(r)
+        args = "?url=https://x.com/example/status/1234567890123456789"
+        with mock.patch.object(ch, "IS_ACTIVE", True), mock.patch.object(ch, "_PREPARED", {}), \
+                mock.patch.object(ch, "download_video_ytdlp", return_value={"path": path}) as download, \
+                mock.patch.object(ch, "fit_for_chat", side_effect=lambda p:p) as fit, \
+                mock.patch.object(ch, "copy_file_to_clipboard", return_value=True) as copy, \
+                mock.patch.object(ch, "record_clip") as history:
+            with self.assertRaises(urllib.error.HTTPError) as err:
+                urllib.request.urlopen(base + "/prepare" + args, timeout=5)
+            self.assertEqual(err.exception.code, 403)
+            self.assertTrue(request("/prepare" + args + "&job=warm123")["prepared"])
+            copy.assert_not_called()
+            history.assert_not_called()
+            self.assertIsNone(ch.take_prepared("warm123", "wrong", None))
+            self.assertIsNone(ch.take_prepared("warm123", args[5:], 360))
+            self.assertTrue(request("/clip" + args + "&job=click123&prepared=warm123")["clipboardCopied"])
+            download.assert_called_once()
+            fit.assert_called_once()
+            copy.assert_called_once_with(path)
+            history.assert_called_once()
+            self.assertNotIn("warm123", ch._PREPARED)
+
+    def test_expired_preparation(self):
+        with mock.patch.object(ch, "_PREPARED", {}):
+            with mock.patch.object(ch.time, "monotonic", return_value=-500):
+                ch.remember_prepared("old123", "url", None, os.path.join(ch.KLIPS_DIR, "KLIPS_a.mp4"))
+            self.assertIsNone(ch.take_prepared("old123", "url", None))
+
     def test_whole_file(self):
         self.assertEqual(self.get(), (200, None, DATA))
 

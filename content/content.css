@@ -91,9 +91,9 @@
   filter: grayscale(0.2) opacity(0.95) !important;
 }
 
-/* TikTok Action Wrapper — Absolute Positioned Above Avatar (Zero Overlap with Avatar) */
+/* TikTok Action Wrapper — Fixed portal on document.body (outside TikTok's React root) */
 .clip-tiktok-action-wrapper:not(.clip-tiktok-arrow-nav-btn) {
-  position: absolute !important;
+  position: fixed !important;
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
@@ -127,7 +127,7 @@
   min-height: 40px !important;
 }
 
-/* TikTok native action column button (sits directly above Like, same column as TikTok's icons) */
+/* TikTok action column button (portal on document.body above TikTok's icons — never mutates React DOM) */
 .clip-tiktok-bar-btn {
   display: flex !important;
   flex-direction: column !important;
@@ -135,12 +135,12 @@
   justify-content: flex-start !important;
   gap: 4px !important;
   width: 48px !important;
-  margin: 0 auto !important;
+  margin: 0 !important;
   padding: 0 !important;
   cursor: pointer !important;
   user-select: none !important;
-  position: relative !important;
-  z-index: 2 !important;
+  position: fixed !important;
+  z-index: 2147483647 !important;
   flex-shrink: 0 !important;
   outline: none !important;
 }
@@ -1051,7 +1051,10 @@ button.clip-yt-watch-btn {
 .clip-quality-popover .clip-photo-grid button:hover, .clip-quality-popover .clip-photo-grid button:focus-visible { border-color: #fff; }
 .clip-photo-grid img { width: 100% !important; height: 100% !important; object-fit: cover !important; display: block !important; }
 
-/* Klip buttons: the arrow-with-menu cursor hints that right-click (long-press on touch) opens the quality menu */
+/* The icon and its hit area must both look clickable. */
+.clip-yt-watch-btn, .clip-yt-watch-btn *,
+.clip-qp-item, .clip-qp-item *, .clip-qp-chip, .clip-qp-chip *,
+.clip-trim-go, .clip-trim-go *,
 .clip-tiktok-bar-btn,
 .clip-tiktok-action-wrapper,
 .clip-reels-action-wrapper,
@@ -1068,9 +1071,9 @@ button.clip-yt-watch-btn {
 .clip-inline-action *,
 .clip-dm-video-wrapper *,
 .clip-generic-wrapper * {
-  cursor: context-menu !important;
+  cursor: pointer !important;
 }
-/* while a clip is being made the menu is off, so the usual cursor comes back */
+/* The working button still accepts a second click to cancel. */
 .clip-tiktok-bar-btn[data-loading="true"],
 .clip-tiktok-action-wrapper[data-loading="true"],
 .clip-reels-action-wrapper[data-loading="true"],

@@ -654,7 +654,7 @@ async function keepCopy(result, format) {
 /**
  * Universal Video & Audio Resolution
  */
-async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null, jobId = null, liveSeconds = null, maxHeight = null, lite = false, card = null, speed = null) {
+async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, format = "mp4", audioSrc = null, jobId = null, liveSeconds = null, maxHeight = null, lite = false, card = null, speed = null, preparing = false, prepared = null) {
   const cleanUrl = (url || "").trim();
   const platform = detectPlatform(cleanUrl);
   const isMp3 = (String(format).toLowerCase() === "mp3");
@@ -667,7 +667,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   // Substitute sniffed stream URL for blob: or missing stream on TikTok or Instagram DM (never when IG shortcode exists)
   const hasIgShortcode = platform === "instagram" && /\/(?:reel|reels|p|tv)\/[A-Za-z0-9_-]{9,15}/.test(cleanUrl);
   let effectiveDomSrc = platform === "x" || hasIgShortcode ? null : domSrc;
-  if (platform === "x" && card && !isMp3 && isTwitterProgressiveMp4(inPageUrl)) {
+  if (platform === "x" && !isMp3 && isTwitterProgressiveMp4(inPageUrl)) {
     effectiveDomSrc = inPageUrl;
   }
   // TikTok's feed loads the next videos and their ads ahead, so the last stream of the tab is often
@@ -726,7 +726,10 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       helperOnline = true;
       console.log(`⚡ [KLIPS] Using local KLIPS Helper service on port 48123 (Range: ${startTime}-${endTime}, Format: ${format})...`);
       
-      let helperUrl = `http://127.0.0.1:48123/clip?url=${encodeURIComponent(helperTarget)}&dom_src=${encodeURIComponent(effectiveDomSrc || "")}&format=${encodeURIComponent(format || "mp4")}${clipOptions}`;
+      if (preparing && (!health.prepare_video || health.active === false)) return { success: false };
+      const route = preparing ? "prepare" : "clip";
+      if (!preparing && /^[a-z0-9]{6,32}$/.test(prepared || "")) clipOptions += `&prepared=${prepared}`;
+      let helperUrl = `${HELPER_URL}/${route}?url=${encodeURIComponent(helperTarget)}&dom_src=${encodeURIComponent(effectiveDomSrc || "")}&format=${encodeURIComponent(format || "mp4")}${clipOptions}`;
       // Instagram stories: separate sound stream, merged by the helper (only CDN URLs are passed on)
       if (audioSrc && /^https:\/\/[^/]*(cdninstagram\.com|fbcdn\.net)\//i.test(audioSrc)) {
         helperUrl += `&audio_src=${encodeURIComponent(audioSrc)}`;
@@ -740,6 +743,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       const clipRes = await helperFetch(helperUrl, { signal: AbortSignal.timeout(175000) });
       if (clipRes.ok) {
         const data = await clipRes.json();
+        if (preparing) return { success: data?.prepared === true };
         if (data && data.success) {
           return {
             success: true,
@@ -783,7 +787,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       : null;
   }
 
-  if (card || (IS_MAC && !lite) || isMp3) {
+  if (preparing || card || (IS_MAC && !lite) || isMp3) {
     return { success: false, error: helperError || (card && helperOnline ? T("postFailed") : T(HELPER_OFFLINE)) };
   }
 
@@ -1413,11 +1417,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.action === "PREPARE_VIDEO") {
+    if (!sender.tab?.active || sender.tab.incognito || !/^[a-z0-9]{6,32}$/.test(message.jobId || "")) {
+      sendResponse({ success: false });
+      return false;
+    }
+    chosenMaxHeight(message)
+      .then(height => resolveVideo(message.url, sender.tab.id, message.domSrc, message.inPageUrl,
+        null, null, "mp4", null, message.jobId, null, height, false, null, null, true))
+      .then(r => sendResponse({ success: r?.success === true }), () => sendResponse({ success: false }));
+    return true;
+  }
+
   if (message.action === "RESOLVE_VIDEO") {
     const tabId = sender.tab ? sender.tab.id : null;
     clipsRunning++;
     chosenMaxHeight(message)
-      .then((maxHeight) => resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, maxHeight, false, message.card, message.speed))
+      .then((maxHeight) => resolveVideo(message.url, tabId, message.domSrc, message.inPageUrl, message.startTime, message.endTime, message.format || "mp4", message.audioSrc, message.jobId, message.liveSeconds, maxHeight, false, message.card, message.speed, false, message.prepared))
       .then(async (result) => {
         if (message.jobId && cancelledJobs.has(String(message.jobId))) {
           sendResponse({ success: false, cancelled: true, error: T("cancelled") });

@@ -342,19 +342,52 @@
     return btnWrapper;
   }
 
+  let tiktokBarAnchor = null;
+  let tiktokRaf = 0;
+
+  function positionTikTokBarBtn(btn, bar) {
+    if (!btn || !bar || !bar.isConnected) return false;
+    const r = bar.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) {
+      return false;
+    }
+    const left = Math.round(Math.max(8, Math.min(window.innerWidth - 56, r.left + (r.width - 48) / 2)));
+    let top = Math.round(r.top - 50);
+    if (top < 12) {
+      top = (r.bottom + 54 <= window.innerHeight) ? Math.round(r.bottom + 8) : 12;
+    }
+    btn.style.position = "fixed";
+    btn.style.left = `${left}px`;
+    btn.style.top = `${top}px`;
+    btn.style.zIndex = "2147483647";
+    btn.style.margin = "0";
+    return true;
+  }
+
+  function scheduleTikTokReposition() {
+    if (tiktokRaf || !window.location.hostname.includes("tiktok.com")) return;
+    tiktokRaf = requestAnimationFrame(() => {
+      tiktokRaf = 0;
+      const btn = document.querySelector("body > .clip-tiktok-bar-btn");
+      if (btn && tiktokBarAnchor && tiktokBarAnchor.isConnected) {
+        positionTikTokBarBtn(btn, tiktokBarAnchor);
+      }
+    });
+  }
+  on(window, "scroll", scheduleTikTokReposition, { capture: true, passive: true });
+  on(window, "resize", scheduleTikTokReposition, { passive: true });
+
   /**
    * 2. TikTok Action-Bar Adapter (current TikTok web layout, 2025+)
-   * TikTok renders the like/comment/save/share column as a <section class="...SectionActionBarContainer">.
-   *  - On /video/ pages and in some feeds the section lives INSIDE each <article> card.
-   *  - In the "anchoring" For You layout there is ONE shared section that floats next to whichever
-   *    card is active.
-   * We insert the KLIPS button as the first action (directly above the Like button, below the avatar),
-   * so it always sits in the same native column as TikTok's own buttons.
+   * Mounted on document.body (position: fixed) outside TikTok's React root so we NEVER mutate
+   * React-owned <section>/<article> children (which can trigger React reconciler crashes and wipe
+   * TikTok's overlay UI). Positioned directly above the active action column using viewport coords.
    * Returns the number of action bars handled (0 → caller falls back to the legacy adapters).
    */
   function handleTikTokActionBars() {
     const likeItems = Array.from(document.querySelectorAll("[data-e2e='like-icon'], [data-e2e='browse-like-icon']"));
-    const bars = new Set();
+    const bars = [];
+    const seen = new Set();
     for (const like of likeItems) {
       if (isCommentElement(like)) continue;
       let bar = like.closest("section[class*='ActionBar'], [data-e2e='anchoring-engagement-vertical'] > section");
@@ -365,35 +398,59 @@
           if (r.width > 0 && r.width <= 120 && r.height >= 120) bar = sec;
         }
       }
-      if (bar && !bar.closest(".clip-tiktok-bar-btn")) bars.add(bar);
+      if (!bar || seen.has(bar) || bar.closest(".clip-tiktok-bar-btn")) continue;
+      const r = bar.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) continue;
+      seen.add(bar);
+      bars.push(bar);
     }
-    if (bars.size === 0) return 0;
+    if (bars.length === 0) {
+      tiktokBarAnchor = null;
+      document.querySelectorAll(".clip-tiktok-bar-btn").forEach(el => {
+        if (el.getAttribute("data-loading") !== "true") el.remove();
+      });
+      return 0;
+    }
 
     // Legacy overlay buttons must never coexist with the native-column button
-    document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-arrow-nav-btn").forEach(el => el.remove());
+    document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-arrow-nav-btn").forEach(el => {
+      if (el.getAttribute("data-loading") !== "true") el.remove();
+    });
 
-    bars.forEach(bar => {
-      const there = bar.querySelector(":scope > .clip-tiktok-bar-btn");
-      if (there && !canSwapForBusy(there)) return;
+    const activeBar = closestToViewportCenter(bars) || bars[0];
+    tiktokBarAnchor = activeBar;
 
-      // The item holding the like icon is a direct child of the bar
-      let likeUnit = bar.querySelector("[data-e2e='like-icon'], [data-e2e='browse-like-icon']");
-      while (likeUnit && likeUnit.parentElement !== bar) likeUnit = likeUnit.parentElement;
-
-      const ownCard = bar.closest("article, [data-e2e='recommend-list-item-container']");
-      const cardOnScreen = () => ownCard || closestToViewportCenter(
+    const cardOnScreen = () => {
+      const ownCard = tiktokBarAnchor && tiktokBarAnchor.isConnected
+        ? tiktokBarAnchor.closest("article, [data-e2e='recommend-list-item-container']")
+        : null;
+      return ownCard || closestToViewportCenter(
         document.querySelectorAll("article[data-e2e='recommend-list-item-container'], article")
       );
-      // TikTok builds the bar anew on every swipe: back at a video that is still being copied, its
-      // working button returns
+    };
+
+    const existing = Array.from(document.querySelectorAll(".clip-tiktok-bar-btn"));
+    let btn = existing.find(el => el.parentElement === document.body) || null;
+    for (const el of existing) {
+      if (el !== btn && el.getAttribute("data-loading") !== "true") el.remove();
+    }
+
+    if (btn && canSwapForBusy(btn)) {
       const busy = busyIsLost() ? (() => {
         annotateFromPageWorld();
         const url = findTikTokVideoUrl(cardOnScreen() || getActiveTikTokVideoElement());
         return /\/(video|photo)\/\d+/.test(url || "") ? lostBusyButton("clip-tiktok-bar-btn", url) : null;
       })() : null;
-      if (there) { if (busy) there.replaceWith(busy); return; }
-      const btn = busy || createTikTokBarButton((wrapper) => {
-        // Shared (anchoring) bar → resolve the card that is currently centered in the viewport
+      if (busy) { btn.replaceWith(busy); btn = busy; }
+    }
+
+    if (!btn) {
+      const busy = busyIsLost() ? (() => {
+        annotateFromPageWorld();
+        const url = findTikTokVideoUrl(cardOnScreen() || getActiveTikTokVideoElement());
+        return /\/(video|photo)\/\d+/.test(url || "") ? lostBusyButton("clip-tiktok-bar-btn", url) : null;
+      })() : null;
+      btn = busy || createTikTokBarButton((wrapper) => {
         const card = cardOnScreen();
         annotateFromPageWorld();
         const video = (card && card.querySelector("video")) || getActiveTikTokVideoElement();
@@ -401,20 +458,24 @@
         console.log("⚡ [KLIPS] TikTok captured URL:", exactUrl);
         triggerCapture(wrapper, video, "tiktok", exactUrl);
       });
+      document.body.appendChild(btn);
+    }
 
-      if (likeUnit) bar.insertBefore(btn, likeUnit);
-      else bar.insertBefore(btn, bar.firstChild);
-    });
-    return bars.size;
+    positionTikTokBarBtn(btn, activeBar);
+    return bars.length;
   }
 
   /**
-   * 2a. TikTok Feed Adapter (For Home/ForYou/User Profile feeds)
-   * Strictly places ONE button per video card, directly ABOVE the author's profile photo (avatar / PP).
-   * Absolute positioning anchored 24px above the avatar circle guarantees ZERO overlap.
+   * 2a. TikTok Feed Adapter (fallback when no native action bar is detected)
+   * Mounted on document.body (position: fixed) outside TikTok's React root so it never mutates
+   * React-owned card nodes or styles. Anchors to the single active feed card closest to center.
    */
   function handleTikTokFeed() {
     if (!window.location.hostname.includes("tiktok.com")) return;
+
+    const removeFeedButtons = () => document.querySelectorAll(".clip-tiktok-action-wrapper:not(.clip-tiktok-arrow-nav-btn)").forEach(el => {
+      if (el.getAttribute("data-loading") !== "true") el.remove();
+    });
 
     // Target only unique top-level video cards (prevents nested container duplicate buttons)
     let cards = Array.from(document.querySelectorAll(
@@ -422,167 +483,107 @@
     ));
     if (cards.length === 0) {
       cards = Array.from(document.querySelectorAll("article, [class*='DivItemContainer'], [class*='ItemContainer']")).filter(c => {
-        return !c.parentElement.closest("article, [class*='ItemContainer'], [class*='DivItemContainer']");
+        return !c.parentElement || !c.parentElement.closest("article, [class*='ItemContainer'], [class*='DivItemContainer']");
       });
     }
 
-    cards.forEach(card => {
-      // Must NOT be inside a modal, dialog, or DM message popup
-      if (card.closest("nav, aside, header, [role='navigation'], [role='search'], [role='dialog'], [data-e2e='browse-video'], [data-e2e='browse-video-container'], [class*='browse-video-container']")) return;
-
-      const removeFeedButtons = () => card.querySelectorAll(".clip-tiktok-action-wrapper:not(.clip-tiktok-arrow-nav-btn)").forEach(el => el.remove());
+    const eligible = cards.filter(card => {
+      if (card.closest("nav, aside, header, [role='navigation'], [role='search'], [role='dialog'], [data-e2e='browse-video'], [data-e2e='browse-video-container'], [class*='browse-video-container']")) return false;
       const video = card.querySelector("video");
-      // No video any more (e.g. a hover preview ended) → no button
-      if (!video) { removeFeedButtons(); return; }
-
+      if (!video) return false;
       const cardRect = card.getBoundingClientRect();
-      if (cardRect.width < 100 || cardRect.height < 100) return;
-
-      // Explore / profile / search GRIDS: thumbnails play a preview on hover, which used to add a
-      // button to every hovered tile (and it stayed). Only full-size feed videos get one; open a
-      // tile to copy it from the player.
+      if (cardRect.width < 100 || cardRect.height < 420) return false;
+      if (cardRect.bottom <= 0 || cardRect.top >= window.innerHeight) return false;
       const isGridTile =
-        cardRect.height < 420 ||
         !!video.closest("a[href*='/video/'], a[href*='/photo/']") ||
         !!card.closest("[data-e2e*='explore-item' i], [data-e2e='user-post-item'], [data-e2e='user-post-item-list'], [data-e2e*='search_top-item' i], [data-e2e*='search-card' i], [class*='DivThreeColumnContainer'], [class*='VideoFeedV2'], [class*='ExploreContainer']") ||
         card.matches("[data-e2e*='explore-item' i], [data-e2e='user-post-item'], [data-e2e*='search' i]");
-      if (isGridTile) { removeFeedButtons(); return; }
+      if (isGridTile) return false;
+      const vRect = video.getBoundingClientRect();
+      return vRect.width >= 200 && vRect.height >= 300;
+    });
 
-      // 1. Locate Like button first (key landmark of the right action column)
-      const likeBtn = card.querySelector("[data-e2e*='like'], button[aria-label*='like' i], button[aria-label*='beğen' i]");
+    const card = closestToViewportCenter(eligible) || eligible[0];
+    if (!card) { removeFeedButtons(); return; }
 
-      // 2. Locate action column container
-      let actionCol = null;
-      if (likeBtn) {
-        let p = likeBtn.parentElement;
-        while (p && p !== card && p !== document.body) {
-          if (p.childElementCount >= 2 && (p.querySelector("[data-e2e*='comment']") || p.querySelector("[data-e2e*='share']"))) {
-            actionCol = p;
-            break;
-          }
-          p = p.parentElement;
-        }
-      }
+    const video = card.querySelector("video");
+    const cardRect = card.getBoundingClientRect();
+    const vRect = video.getBoundingClientRect();
 
-      // Purge any rogue buttons mistakenly inside the action column or below PP
-      if (actionCol) {
-        actionCol.querySelectorAll(".clip-tiktok-action-wrapper").forEach(el => el.remove());
-      }
+    // 1. Locate Like button & Author Avatar (PP) on the right side of this video card
+    const likeBtn = card.querySelector("[data-e2e*='like'], button[aria-label*='like' i], button[aria-label*='beğen' i]");
+    const allImgs = Array.from(card.querySelectorAll("img")).filter(img => {
+      const r = img.getBoundingClientRect();
+      return r.left > cardRect.left + cardRect.width * 0.40 &&
+             r.top < cardRect.top + cardRect.height * 0.75 &&
+             r.width >= 20 && r.width <= 90 &&
+             r.height >= 20 && r.height <= 90;
+    });
+    const allUserLinks = Array.from(card.querySelectorAll("a[href*='/@']")).filter(a => {
+      const r = a.getBoundingClientRect();
+      return r.left > cardRect.left + cardRect.width * 0.40 &&
+             r.top < cardRect.top + cardRect.height * 0.75 &&
+             r.width >= 20 && r.height >= 20;
+    });
+    const avatarCandidates = Array.from(card.querySelectorAll("[data-e2e*='avatar' i], [class*='Avatar' i], [class*='avatar' i]")).filter(el => {
+      const r = el.getBoundingClientRect();
+      return r.left > cardRect.left + cardRect.width * 0.40 &&
+             r.top < cardRect.top + cardRect.height * 0.75 &&
+             r.width >= 20 && r.height >= 20;
+    });
+    const avatarTarget = allImgs[0] || allUserLinks[0] || avatarCandidates[0];
 
-      // 3. Locate the true Author Avatar (PP) on the right side of this video card
-      // Priority A: img tag on the right side (the avatar is the ONLY img in the action column!)
-      const allImgs = Array.from(card.querySelectorAll("img")).filter(img => {
-        const r = img.getBoundingClientRect();
-        return r.left > cardRect.left + cardRect.width * 0.40 &&
-               r.top < cardRect.top + cardRect.height * 0.75 &&
-               r.width >= 20 && r.width <= 90 &&
-               r.height >= 20 && r.height <= 90;
-      });
+    let targetLeft = 0;
+    let targetTop = 0;
+    if (avatarTarget) {
+      const aRect = avatarTarget.getBoundingClientRect();
+      targetLeft = Math.round(aRect.left + (aRect.width - 44) / 2);
+      targetTop = Math.round(aRect.top - 44 - 16);
+    } else if (likeBtn) {
+      const lRect = likeBtn.getBoundingClientRect();
+      targetLeft = Math.round(lRect.left + (lRect.width - 44) / 2);
+      targetTop = Math.round(lRect.top - 120);
+    } else {
+      targetLeft = Math.round(vRect.right + 12);
+      targetTop = Math.round(vRect.top + 16);
+    }
 
-      // Priority B: Links with /@ on the right side of the card
-      const allUserLinks = Array.from(card.querySelectorAll("a[href*='/@']")).filter(a => {
-        const r = a.getBoundingClientRect();
-        return r.left > cardRect.left + cardRect.width * 0.40 &&
-               r.top < cardRect.top + cardRect.height * 0.75 &&
-               r.width >= 20 && r.height >= 20;
-      });
+    targetLeft = Math.max(8, Math.min(window.innerWidth - 52, targetLeft));
+    targetTop = Math.max(12, Math.min(window.innerHeight - 56, targetTop));
 
-      // Priority C: Elements matching avatar selectors on the right side
-      const avatarCandidates = Array.from(card.querySelectorAll("[data-e2e*='avatar' i], [class*='Avatar' i], [class*='avatar' i]")).filter(el => {
-        const r = el.getBoundingClientRect();
-        return r.left > cardRect.left + cardRect.width * 0.40 &&
-               r.top < cardRect.top + cardRect.height * 0.75 &&
-               r.width >= 20 && r.height >= 20;
-      });
+    const existing = Array.from(document.querySelectorAll(".clip-tiktok-action-wrapper:not(.clip-tiktok-arrow-nav-btn)"));
+    let btnWrapper = existing.find(el => el.parentElement === document.body) || null;
+    for (const el of existing) {
+      if (el !== btnWrapper && el.getAttribute("data-loading") !== "true") el.remove();
+    }
 
-      const avatarTarget = allImgs[0] || allUserLinks[0] || avatarCandidates[0];
-
-      let targetLeft = 0;
-      let targetTop = 0;
-      let avatarTopBoundary = 0;
-
-      if (avatarTarget) {
-        const aRect = avatarTarget.getBoundingClientRect();
-        avatarTopBoundary = aRect.top;
-        targetLeft = Math.round(aRect.left - cardRect.left + (aRect.width - 44) / 2);
-        // Strictly 24px ABOVE the top of the avatar circle! Zero overlap guaranteed!
-        targetTop = Math.round(aRect.top - cardRect.top - 44 - 24);
-      } else if (likeBtn) {
-        const lRect = likeBtn.getBoundingClientRect();
-        avatarTopBoundary = lRect.top - 60;
-        targetLeft = Math.round(lRect.left - cardRect.left + (lRect.width - 44) / 2);
-        // 160px above likeBtn places it ~24px above where the avatar sits
-        targetTop = Math.round(lRect.top - cardRect.top - 160);
-      } else {
-        const vRect = video.getBoundingClientRect();
-        if (vRect.width < 200 || vRect.height < 300) return;
-        targetLeft = Math.round(Math.min(cardRect.width - 56, Math.max(12, vRect.right - cardRect.left + 12)));
-        targetTop = Math.round(Math.max(12, vRect.top - cardRect.top + 16));
-      }
-
-      // Safety: clamp targetTop so it never goes negative or out of bounds
-      targetTop = Math.max(12, targetTop);
-
-      // Ensure card is relative positioned so absolute coordinates are rock-solid
-      if (window.getComputedStyle(card).position === "static") {
-        card.style.position = "relative";
-      }
-
-      // Clean any buttons positioned below or overlapping the avatar
-      const existingButtons = Array.from(card.querySelectorAll(".clip-tiktok-action-wrapper"));
-      if (avatarTopBoundary > 0) {
-        existingButtons.forEach(el => {
-          const r = el.getBoundingClientRect();
-          if (r.top >= avatarTopBoundary - 10) {
-            el.remove();
-          }
-        });
-      }
-
-      // Re-query existing buttons after purge
-      const validButtons = Array.from(card.querySelectorAll(".clip-tiktok-action-wrapper"));
-      if (validButtons.length > 0) {
-        const keeper = validButtons[0];
-        keeper.style.position = "absolute";
-        keeper.style.left = `${targetLeft}px`;
-        keeper.style.top = `${targetTop}px`;
-        keeper.style.zIndex = "2147483647";
-        keeper.style.margin = "0";
-        keeper.style.transform = "none";
-        for (let i = 1; i < validButtons.length; i++) {
-          validButtons[i].remove();
-        }
-        return;
-      }
-
-      const btnWrapper = document.createElement("div");
+    if (!btnWrapper) {
+      btnWrapper = document.createElement("div");
       btnWrapper.className = "clip-tiktok-action-wrapper";
       if (!isCompanionActive) btnWrapper.classList.add("clip-paused");
-      btnWrapper.title = isCompanionActive 
-        ? T("copyTikTok") 
-        : T("offHint");
+      btnWrapper.title = isCompanionActive ? T("copyTikTok") : T("offHint");
       btnWrapper.innerHTML = `<div class="clip-tiktok-action-circle" title="${T("copyTitle")}">${ICONS.scissors}</div>`;
-
-      btnWrapper.style.position = "absolute";
-      btnWrapper.style.left = `${targetLeft}px`;
-      btnWrapper.style.top = `${targetTop}px`;
-      btnWrapper.style.zIndex = "2147483647";
-      btnWrapper.style.margin = "0";
-      btnWrapper.style.transform = "none";
-
       btnWrapper.addEventListener("pointerdown", (e) => e.stopPropagation(), { capture: true });
       btnWrapper.addEventListener("mousedown", (e) => e.stopPropagation(), { capture: true });
       btnWrapper.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const exactUrl = findTikTokVideoUrl(card);
+        const activeCard = closestToViewportCenter(document.querySelectorAll("[data-e2e='recommend-list-item-container'], article")) || card;
+        const activeVideo = (activeCard && activeCard.querySelector("video")) || getActiveTikTokVideoElement() || video;
+        annotateFromPageWorld();
+        const exactUrl = findTikTokVideoUrl(activeCard || activeVideo);
         console.log("⚡ [KLIPS] TikTok Feed captured URL:", exactUrl);
-        triggerCapture(btnWrapper, video, "tiktok", exactUrl);
+        triggerCapture(btnWrapper, activeVideo, "tiktok", exactUrl);
       }, { capture: true });
+      document.body.appendChild(btnWrapper);
+    }
 
-      // Append directly to the card container as an absolute overlay
-      card.appendChild(btnWrapper);
-    });
+    btnWrapper.style.position = "fixed";
+    btnWrapper.style.left = `${targetLeft}px`;
+    btnWrapper.style.top = `${targetTop}px`;
+    btnWrapper.style.zIndex = "2147483647";
+    btnWrapper.style.margin = "0";
+    btnWrapper.style.transform = "none";
   }
 
   /**
@@ -1762,7 +1763,7 @@
       "display:inline-flex", "align-items:center", "justify-content:center", "gap:5px",
       `height:${height}px`, "min-height:0", "padding:0 12px 0 9px", "margin:0 0 0 4px", "border:0",
       `border-radius:${radius}px`, photo ? "background:#111" : "background:linear-gradient(135deg,#3b1046,#9c3f82)", "color:#fff",
-      "font:inherit", `font-size:${fontSize}px`, "font-weight:600", "line-height:1", "cursor:context-menu",
+      "font:inherit", `font-size:${fontSize}px`, "font-weight:600", "line-height:1", "cursor:pointer",
       "white-space:nowrap", "flex:0 0 auto", "width:max-content", "box-sizing:border-box",
       photo ? "box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)" : "box-shadow:inset 0 1px 0 rgba(255,255,255,.18)", "vertical-align:middle", "align-self:center",
       // above the card-wide "open post" link (Reddit lays one over the whole post in feeds)
@@ -3669,7 +3670,15 @@
   /** One anonymous count per press (see sendStat in background.js; off in Settings). */
   function stat(result, mode) {
     try { chrome.runtime.sendMessage({ action: "STAT", result: String(result || "error"), mode }, () => void chrome.runtime.lastError); } catch (_) {}
-    if (result === "ok") countForRating();
+    if (result === "ok") {
+      countForRating();
+      try {
+        chrome.storage.local.get("klipsCopyTotal", (r) => {
+          if (chrome.runtime.lastError) return;
+          chrome.storage.local.set({ klipsCopyTotal: ((r && r.klipsCopyTotal) || 0) + 1 }, () => void chrome.runtime.lastError);
+        });
+      } catch (_) {}
+    }
   }
 
   /** After the 10th video copied, ask once for a rating in the store it came from. Never again
@@ -3789,6 +3798,116 @@
     return true;
   }
 
+  // Only the foreground player can warm a clip. This runs from media events;
+  // no timer polls every player in an idle tab.
+  let canPrepare = null; // Count playback while waiting for helper capability.
+  let watched = null;
+  const watchSource = v => v.currentSrc || v.src || "";
+  const newClipJob = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+
+  function dropWatch() {
+    const w = watched;
+    watched = null;
+    if (!w?.pending || w.claimed || w.done) return;
+    try { chrome.runtime.sendMessage({ action: "CANCEL_JOB", jobId: w.job }, () => void chrome.runtime.lastError); } catch (_) {}
+  }
+
+  function watchVisible(v) {
+    if (!v.isConnected || document.hidden || klipsOff || !isCompanionActive) return false;
+    const r = v.getBoundingClientRect();
+    const width = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
+    const height = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+    return width >= 150 && height >= 120 &&
+      width * height >= 0.5 * Math.min(r.width, innerWidth) * Math.min(r.height, innerHeight);
+  }
+
+  function watchUrl(v) {
+    const host = location.hostname;
+    if (/(^|\.)(x|twitter)\.com$/.test(host)) {
+      const tweet = v.closest("article");
+      if (!tweet) return null;
+      const link = findTwitterTweetUrl(tweet);
+      const index = link && tweetMediaIndex(tweet, v);
+      const base = index && link.match(/^https?:\/\/[^/]+\/[^/]+\/status\/\d+/);
+      return base ? base[0] + "/video/" + index : link;
+    }
+    if (/(^|\.)tiktok\.com$/.test(host)) {
+      // Never background-prefetch TikTok with browser cookies while passively scrolling (can trip CDN/WAF limits).
+      return null;
+    }
+    if (/(^|\.)instagram\.com$/.test(host)) {
+      const btn = Array.from(document.querySelectorAll(".clip-reels-action-wrapper")).find(b => b.__klipsVideo?.() === v);
+      if (!btn?.__klipsPost) return null;
+      const { likeBtn, postCard, mediaCard } = btn.__klipsPost;
+      const item = v.hasAttribute("data-clip-item") && v.getAttribute("data-clip-src");
+      if (item && /^https:\/\/[^/]+\.(cdninstagram\.com|fbcdn\.net)\//.test(item)) return item;
+      const url = findInstagramVideoUrl(likeBtn, v, postCard || mediaCard);
+      if (!/\/(reel|reels|p|tv)\/[\w-]+/.test(url || "")) return null;
+      const slide = location.search.match(/[?&]img_index=(\d+)/);
+      return slide && !url.includes("img_index=") ? url + (url.includes("?") ? "&" : "?") + "img_index=" + slide[1] : url;
+    }
+    const site = genericSite();
+    if (!site) return null;
+    const url = resolveGenericUrl(site, v.closest("shreddit-player-2,shreddit-player") || v);
+    // Do not resolve an ambiguous feed page as a video.
+    if (!url || (url === location.href.split("#")[0] && (!location.pathname.slice(1) ||
+        (site.linkRe && !site.linkRe.test(url))))) return null;
+    return url;
+  }
+
+  async function xPlayerUrl(video, job) {
+    if (!video || !/(^|\.)(x|twitter)\.com$/.test(location.hostname)) return null;
+    video.setAttribute("data-klips-pick", job);
+    try { return await chrome.runtime.sendMessage({ action: "X_POST_MP4", pick: job }); }
+    catch (_) { return null; }
+    finally { if (video.getAttribute("data-klips-pick") === job) video.removeAttribute("data-klips-pick"); }
+  }
+
+  async function prepareWatched(w) {
+    const inPageUrl = await xPlayerUrl(w.video, w.job);
+    if (watched !== w || !watchVisible(w.video) || watchSource(w.video) !== w.src) return false;
+    const response = await chrome.runtime.sendMessage({
+      action: "PREPARE_VIDEO", url: w.url, jobId: w.job, inPageUrl, domSrc: w.src
+    });
+    return response?.success === true;
+  }
+
+  function watchPlayback(event) {
+    const v = event.target;
+    if (!event.isTrusted || canPrepare === false || document.hidden || klipsOff || isUserScrolling || !isCompanionActive ||
+        v.tagName !== "VIDEO" || v.paused || v.ended || v.seeking || v.readyState < 2 ||
+        !Number.isFinite(v.duration) || v.duration <= 0 || v.duration > 600 ||
+        /\/(direct|messages|stories|story|live)(\/|$)/.test(location.pathname) ||
+        navigator.connection?.saveData || !watchSource(v)) return;
+    const now = performance.now();
+    if (watched?.video === v && now - watched.last < 400) return;
+    if (!watchVisible(v)) return;
+    if (watched && watched.video !== v && !watched.video.paused && now - watched.last < 1500 && watchVisible(watched.video)) return;
+    if (!watched || watched.video !== v || watched.src !== watchSource(v) || watched.page !== location.href) {
+      dropWatch();
+      watched = { video: v, src: watchSource(v), page: location.href, last: now, elapsed: 0, time: v.currentTime };
+      return;
+    }
+    const w = watched;
+    const dt = now - w.last;
+    w.last = now;
+    if (w.pending || w.claimed || v.currentTime === w.time) return;
+    w.time = v.currentTime;
+    if (dt < 1800) w.elapsed += dt;
+    if (!canPrepare || w.elapsed < 10000 || Array.from(busyButtons.keys()).some(btn => btn.getAttribute("data-loading") === "true")) return;
+    w.claimed = true;
+    if (isLiveStream(v)) return;
+    try { w.url = watchUrl(v); } catch (_) { return; }
+    if (!w.url || !/^https:\/\//i.test(w.url)) return;
+    w.claimed = false;
+    w.job = newClipJob();
+    w.pending = prepareWatched(w).catch(() => false).finally(() => { w.done = true; });
+  }
+  on(document, "timeupdate", watchPlayback, true);
+  on(document, "visibilitychange", () => { if (document.hidden) dropWatch(); });
+  on(window, "pagehide", dropWatch);
+  on(document, "emptied", e => { if (watched?.video === e.target) dropWatch(); }, true);
+
   async function triggerCapture(targetWrapper, videoEl, platform, exactUrl, startTime, endTime, mediaFormat = "mp4", liveSeconds = null, maxHeight = null) {
     // "Copy sound only (MP3)" from the menu rides along with the click it makes (see saveSound)
     let soundOnly = false;
@@ -3866,7 +3985,11 @@
 
     // The button fills to the real percentage the desktop service reports (download → convert →
     // clipboard), so 70% done looks 70% done.
-    const jobId = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+    const jobId = newClipJob();
+    const warm = watched?.video === videoEl && videoEl && watched.src === watchSource(videoEl)
+      && watched.page === location.href && !watched.claimed && !liveSeconds && mediaFormat === "mp4" ? watched : null;
+    if (warm) warm.claimed = true;
+    else if (watched?.pending && !watched.claimed) dropWatch();
     const ringHost = circle || boltIcon || watchIcon;
     if (circle && circle.__clipOrig === undefined) circle.__clipOrig = circle.innerHTML;
     const face = circle ? (circle.classList.contains("clip-inline-icon") ? targetWrapper : circle)
@@ -3883,6 +4006,9 @@
       // the same tap often arrives as pointerup + click: ignore the echo of the press that started it
       if (Date.now() - startedAt < 700) return false;
       cancelled = true;
+      if (warm?.pending && !warm.done) {
+        try { chrome.runtime.sendMessage({ action: "CANCEL_JOB", jobId: warm.job }, () => void chrome.runtime.lastError); } catch (_) {}
+      }
       clearTimeout(safetyTimeout);
       clearInterval(progressTimer);
       targetWrapper.removeAttribute("data-loading");
@@ -3895,7 +4021,7 @@
     const progressTimer = setInterval(() => {
       if (targetWrapper.getAttribute("data-loading") !== "true") { clearInterval(progressTimer); return; }
       try {
-        chrome.runtime.sendMessage({ action: "GET_PROGRESS", jobId }, (p) => {
+        chrome.runtime.sendMessage({ action: "GET_PROGRESS", jobId: warm?.pending && !warm.done ? warm.job : jobId }, (p) => {
           if (chrome.runtime.lastError || !p || targetWrapper.getAttribute("data-loading") !== "true") return;
           if (typeof p.pct === "number" && p.pct > lastPct) {
             drift = Math.max(0, drift - (p.pct - lastPct));   // never backwards
@@ -3940,6 +4066,7 @@
     // counts from the last progress: a long clip that moves on is never given up
     const watchForStandstill = () => { clearTimeout(safetyTimeout); safetyTimeout = setTimeout(giveUp, timeoutMs); };
     const giveUp = () => {
+      cancelled = true;
       if (targetWrapper.getAttribute("data-loading") === "true") {
         targetWrapper.removeAttribute("data-loading");
         resetButtonState(targetWrapper);
@@ -3949,24 +4076,18 @@
     };
     watchForStandstill();
 
-    let inPageUrl = null;
-    if (card && videoEl && /(^|\.)(x|twitter)\.com$/.test(location.hostname)) {
-      const pick = jobId;
-      videoEl.setAttribute("data-klips-pick", pick);
-      try {
-        inPageUrl = await chrome.runtime.sendMessage({ action: "X_POST_MP4", pick });
-      } catch (_) {
-        // The usual post URL still works when the player exposes no MP4.
-      } finally {
-        if (videoEl.getAttribute("data-klips-pick") === pick) videoEl.removeAttribute("data-klips-pick");
-      }
-      if (cancelled) return;
-    }
+    let prepared = null;
+    if (warm?.pending && warm.url === targetUrl && await warm.pending) prepared = warm.job;
+    if (targetWrapper.getAttribute("data-loading") !== "true") return;
+    if (cancelled) return;
+    const inPageUrl = !prepared && !isTargetMp3 ? await xPlayerUrl(videoEl, jobId) : null;
+    if (cancelled) return;
 
     try {
       chrome.runtime.sendMessage(
         {
           action: "RESOLVE_VIDEO",
+          prepared,
           url: targetUrl,
           domSrc: domSrc,
           audioSrc: audioSrc,
@@ -5043,59 +5164,156 @@
     return `${time} · ${day}`;
   }
 
+  /** Extract fields from an X post container (main tweet, parent tweet, or nested quote card). */
+  function extractXFields(container, { isQuote = false } = {}) {
+    const quoted = (el) => {
+      if (isQuote) return false;
+      const q = el.closest("div[role='link'], div[role='blockquote'], [data-testid='quoteTweet']");
+      return !!q && q !== container && container.contains(q);
+    };
+    const user = Array.from(container.querySelectorAll("[data-testid='User-Name']")).find((u) => !quoted(u)) || null;
+    const author = !user && Array.from(container.querySelectorAll("[id$='-author']")).find((a) => !quoted(a)) || null;
+    const baseAuthor = (!user && !author) ? (
+      Array.from(container.querySelectorAll("[data-anchor-to-hovered-child]")).find((el) => !quoted(el) && el.querySelector("img[src*='/profile_images/']"))
+      || (() => {
+        const handleLink = Array.from(container.querySelectorAll("a[href^='/'], span")).find((a) => !quoted(a) && /^@\w+$/.test(a.textContent.trim()));
+        return handleLink ? handleLink.closest("div.flex.items-start, div[data-anchor-to-hovered-child]") || handleLink.parentElement?.parentElement : null;
+      })()
+    ) : null;
+    const authorBox = user || author || baseAuthor;
+    const part = (name) => author ? container.querySelector(`[id='${CSS.escape(author.id.slice(0, -7) + name)}']`) : null;
+    const bits = Array.from((authorBox || container).querySelectorAll(user ? "span" : "a, span"), (s) => s.textContent.trim()).filter(Boolean);
+    const name = authorBox ? bits.find((b) => !/^@\w+$/.test(b) && b !== "·" && !/^\d+[smhd]$/.test(b)) || "" : "";
+    const handle = Array.from((authorBox || container).querySelectorAll("span, a"), (s) => s.textContent.trim()).find((b) => /^@\w+$/.test(b)) || "";
+    const verified = !!(user
+      ? user.querySelector("svg[data-testid='icon-verified']")
+      : authorBox && authorBox.querySelector("[aria-haspopup='dialog'] svg, svg use[href*='verified']"));
+    const av = Array.from(container.querySelectorAll("[data-testid='Tweet-User-Avatar'] img")).find((i) => !quoted(i))
+      || (authorBox ? authorBox.querySelector("img[src*='/profile_images/']") : null)
+      || Array.from(container.querySelectorAll("img[src*='/profile_images/']")).find((i) => !quoted(i))
+      || null;
+    const avatar = av ? av.src.replace(/_(normal|bigger|mini)(\.\w+)$/, "_200x200$2") : null;
+    let textEl = author ? part("-text") : Array.from(container.querySelectorAll("[data-testid='tweetText']")).find((t) => !quoted(t));
+    if (!textEl && (baseAuthor || isQuote)) {
+      textEl = Array.from(container.querySelectorAll("div[dir='auto'], span[dir='auto']")).find((el) =>
+        !quoted(el) &&
+        !(authorBox && authorBox.contains(el)) &&
+        !el.closest("button, [role='button'], [role='group'], [contenteditable]") &&
+        !el.querySelector("div[dir='auto']") &&
+        readableText(el).length > 0 &&
+        !/^@\w+$/.test(readableText(el))
+      ) || null;
+    }
+    const text = readableText(textEl);
+    let date = "";
+    const time = Array.from(container.querySelectorAll("time")).find((t) => !quoted(t));
+    if (time) date = postDate(time.getAttribute("datetime"));
+    else if (!isQuote) {
+      const link = part("-time");
+      const id = ((link && link.getAttribute("href")) || findTwitterTweetUrl(container) || "").match(/\/status\/(\d{15,22})/);
+      if (id) date = postDate(new Date(Number(BigInt(id[1]) >> 22n) + 1288834974657).toISOString());
+    }
+    const video = Array.from(container.querySelectorAll("video")).find((v) => !quoted(v));
+    const photos = photosIn(container).filter((img) => !quoted(img));
+    let photo = null, isVideo = false;
+    if (photos[0]) photo = photoUrl(photos[0]);
+    else if (video && video.poster) { photo = video.poster; isVideo = true; }
+    return { name, handle, verified, avatar, text: text.slice(0, isQuote ? 420 : 1200), date, photo, isVideo };
+  }
+
+  /** Find an embedded quote tweet inside an X post, if present. */
+  function extractXQuote(root) {
+    const candidates = Array.from(root.querySelectorAll("div[role='link'], div[role='blockquote'], [data-testid='quoteTweet']"))
+      .filter((el) => el !== root && root.contains(el) && !el.closest("a"));
+    for (const box of candidates) {
+      const hasAuthor = !!(box.querySelector("[data-testid='User-Name'], img[src*='/profile_images/']") ||
+        Array.from(box.querySelectorAll("span, a")).some((s) => /^@\w+$/.test(s.textContent.trim())));
+      if (!hasAuthor) continue;
+      const q = extractXFields(box, { isQuote: true });
+      if (q.name || q.handle || q.text) return q;
+    }
+    return null;
+  }
+
+  /** Detect whether an X article draws a vertical thread connector bar down to the next reply. */
+  function hasXThreadLine(article) {
+    if (!article) return false;
+    const scope = article.closest("[data-testid='cellInnerDiv']") || article;
+    const aRect = article.getBoundingClientRect();
+    if (aRect.width < 80 || aRect.height < 40) return false;
+    const av = article.querySelector("[data-testid='Tweet-User-Avatar'], img[src*='/profile_images/']");
+    const avRect = av ? av.getBoundingClientRect() : null;
+    for (const div of scope.querySelectorAll("div")) {
+      if (div.childElementCount > 0) continue;
+      const r = div.getBoundingClientRect();
+      if (r.width < 1 || r.width > 4 || r.height < 12) continue;
+      if (r.left > aRect.left + 96) continue;
+      if (avRect && r.top < avRect.bottom - 4) continue;
+      const bg = window.getComputedStyle(div).backgroundColor;
+      if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") return true;
+    }
+    return false;
+  }
+
+  /** Find the direct parent tweet when copying a reply on X (thread / status page or connected feed thread). */
+  function findXParentArticle(root) {
+    const timeline = root.closest("section, [aria-label*='Timeline' i], main") || document;
+    const articles = Array.from(timeline.querySelectorAll("article[data-testid='tweet'], article"));
+    const idx = articles.indexOf(root);
+    if (idx <= 0) return null;
+
+    // 1. Directly connected by X's vertical thread line from the previous article
+    if (hasXThreadLine(articles[idx - 1])) return articles[idx - 1];
+
+    // 2. On a /status/<id> thread page:
+    const statusMatch = location.pathname.match(/\/status\/(\d{15,22})/);
+    if (!statusMatch) return null;
+    const statusId = statusMatch[1];
+    const focalIdx = articles.findIndex((a) => {
+      const u = findTwitterTweetUrl(a) || "";
+      return u.includes(`/status/${statusId}`);
+    });
+
+    // If root IS the focal tweet and there's an ancestor above it, the one right above is its parent
+    if (focalIdx === idx && idx > 0) return articles[idx - 1];
+
+    // If root is a reply BELOW the focal tweet, pair it with the handle it replies to (or the focal tweet)
+    if (focalIdx >= 0 && idx > focalIdx) {
+      const replyHint = Array.from(root.querySelectorAll("div")).find((el) =>
+        el.childElementCount <= 4 &&
+        /replying to|yanıt olarak|en respuesta a|en réponse à|in risposta a|antwort an/i.test(el.textContent || "")
+      );
+      const replyToHandle = replyHint
+        ? (replyHint.textContent.match(/@\w+/) || [])[0]?.toLowerCase()
+        : null;
+      if (replyToHandle) {
+        for (let i = idx - 1; i >= focalIdx; i--) {
+          const h = Array.from(articles[i].querySelectorAll("span, a"), (s) => s.textContent.trim().toLowerCase())
+            .find((b) => /^@\w+$/.test(b));
+          if (h === replyToHandle) return articles[i];
+        }
+      }
+      return articles[focalIdx];
+    }
+    return null;
+  }
+
   /** What the card shows; null when the post can't be read. */
   function postData(root) {
     const site = postSite();
     if (!root || !site) return null;
-    const d = { site, name: "", handle: "", verified: false, avatar: null, title: "", text: "", date: "", photo: null, isVideo: false };
+    const d = { site, name: "", handle: "", verified: false, avatar: null, title: "", text: "", date: "", photo: null, isVideo: false, parent: null, quote: null };
     if (site === "x") {
-      const quoted = (el) => { const q = el.closest("div[role='link']"); return !!q && root.contains(q); };
-      const user = root.querySelector("[data-testid='User-Name']");
-      // the newer site has no data-testid: the post's parts have ids "<post>-author", "<post>-text", "<post>-time"
-      const author = !user && root.querySelector("[id$='-author']");
-      // newest Base-UI /status/ detail view has neither data-testid nor -author ids
-      const baseAuthor = (!user && !author) ? (
-        Array.from(root.querySelectorAll("[data-anchor-to-hovered-child]")).find((el) => !quoted(el) && el.querySelector("img[src*='/profile_images/']"))
-        || (() => {
-          const handleLink = Array.from(root.querySelectorAll("a[href^='/']")).find((a) => !quoted(a) && /^@\w+$/.test(a.textContent.trim()));
-          return handleLink ? handleLink.closest("div.flex.items-start, div[data-anchor-to-hovered-child]") || handleLink.parentElement?.parentElement : null;
-        })()
-      ) : null;
-      const authorBox = user || author || baseAuthor;
-      const part = (name) => author ? root.querySelector(`[id='${CSS.escape(author.id.slice(0, -7) + name)}']`) : null;
-      const bits = Array.from((authorBox || root).querySelectorAll(user ? "span" : "a"), (s) => s.textContent.trim()).filter(Boolean);
-      d.name = authorBox ? bits.find((b) => !/^@\w+$/.test(b) && b !== "·") || "" : "";
-      d.handle = Array.from((authorBox || root).querySelectorAll("span, a"), (s) => s.textContent.trim()).find((b) => /^@\w+$/.test(b)) || "";
-      d.verified = !!(user
-        ? user.querySelector("svg[data-testid='icon-verified']")
-        : authorBox && authorBox.querySelector("[aria-haspopup='dialog'] svg, svg use[href*='verified']"));
-      const av = root.querySelector("[data-testid='Tweet-User-Avatar'] img")
-        || (authorBox ? authorBox.querySelector("img[src*='/profile_images/']") : null)
-        || (author ? root.querySelector("img[src*='/profile_images/']") : null);
-      d.avatar = av ? av.src.replace(/_(normal|bigger|mini)(\.\w+)$/, "_200x200$2") : null;
-      let textEl = author ? part("-text") : Array.from(root.querySelectorAll("[data-testid='tweetText']")).find((t) => !quoted(t));
-      if (!textEl && baseAuthor) {
-        textEl = Array.from(root.querySelectorAll("div[dir='auto']")).find((el) =>
-          !quoted(el) &&
-          !(authorBox && authorBox.contains(el)) &&
-          !el.closest("a, button, [role='button'], [role='group'], [contenteditable]") &&
-          !el.querySelector("div[dir='auto']") &&
-          readableText(el).length > 0
-        ) || null;
+      Object.assign(d, extractXFields(root));
+      d.quote = extractXQuote(root);
+      const parentArt = findXParentArticle(root);
+      if (parentArt && parentArt !== root) {
+        const p = extractXFields(parentArt);
+        if (p.name || p.text) {
+          p.text = p.text.slice(0, 500);
+          d.parent = p;
+        }
       }
-      d.text = readableText(textEl);
-      const time = Array.from(root.querySelectorAll("time")).find((t) => !quoted(t));
-      if (time) d.date = postDate(time.getAttribute("datetime"));
-      else {
-        // no <time>: a post's id carries the moment it was sent (ms since 2010-11-04 01:42:54.657 UTC, shifted 22 bits)
-        const link = part("-time");
-        const id = ((link && link.getAttribute("href")) || findTwitterTweetUrl(root) || "").match(/\/status\/(\d{15,22})/);
-        if (id) d.date = postDate(new Date(Number(BigInt(id[1]) >> 22n) + 1288834974657).toISOString());
-      }
-      const video = Array.from(root.querySelectorAll("video")).find((v) => !quoted(v));
-      const photo = photosIn(root)[0];
-      if (photo) d.photo = photoUrl(photo);
-      else if (video && video.poster) { d.photo = video.poster; d.isVideo = true; }
     } else if (site === "reddit") {
       d.name = root.getAttribute("subreddit-prefixed-name") || "";
       const author = root.getAttribute("author");
@@ -5173,25 +5391,99 @@
   const CARD_FONT = '"Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
   const SITE_LABEL = { x: "x.com", reddit: "reddit.com", linkedin: "linkedin.com" };
 
-  /** The card as a canvas, CARD_W wide (dark, like the sites' dark mode). */
+  /** The card as a canvas, CARD_W wide (dark, like the sites' dark mode). Supports X parent+reply threads and quote cards. */
   async function drawPostCard(d, { withPhoto }) {
     const W = CARD_W, pad = 56, inner = W - pad * 2;
-    const [avatar, pic] = await Promise.all([loadPicture(d.avatar), withPhoto ? loadPicture(d.photo) : null]);
+    const [avatar, pic, parentAv, parentPic, quoteAv, quotePic] = await Promise.all([
+      loadPicture(d.avatar),
+      withPhoto ? loadPicture(d.photo) : null,
+      d.parent ? loadPicture(d.parent.avatar) : null,
+      d.parent && withPhoto ? loadPicture(d.parent.photo) : null,
+      d.quote ? loadPicture(d.quote.avatar) : null,
+      d.quote && withPhoto ? loadPicture(d.quote.photo) : null,
+    ]);
     const c = document.createElement("canvas");
     const g = c.getContext("2d");
     const font = (w, px) => `${w} ${px}px ${CARD_FONT}`;
+
+    const drawRoundRect = (x, y, w, h, r) => {
+      g.beginPath();
+      g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+      g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+    };
+    const drawAvatar = (img, name, cx, cy, radius) => {
+      g.save();
+      g.beginPath(); g.arc(cx, cy, radius, 0, Math.PI * 2); g.closePath();
+      if (img) { g.clip(); g.drawImage(img, cx - radius, cy - radius, radius * 2, radius * 2); }
+      else {
+        g.fillStyle = "#6d1f7e"; g.fill();
+        g.fillStyle = "#fff"; g.font = font(700, Math.round(radius * 0.92)); g.textAlign = "center";
+        g.fillText(Array.from((name || "?").replace(/^r\//, ""))[0].toUpperCase(), cx, cy + Math.round(radius * 0.34));
+        g.textAlign = "left";
+      }
+      g.restore();
+    };
+    const drawVerified = (vx, vy, rad = 16) => {
+      g.fillStyle = "#1d9bf0";
+      g.beginPath(); g.arc(vx, vy, rad, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "#fff"; g.lineWidth = rad >= 15 ? 4.5 : 3.2; g.lineCap = "round"; g.lineJoin = "round";
+      const s = rad / 16;
+      g.beginPath(); g.moveTo(vx - 7 * s, vy + 1 * s); g.lineTo(vx - 2 * s, vy + 6 * s); g.lineTo(vx + 8 * s, vy - 6 * s); g.stroke();
+    };
+    const drawMediaBox = (img, isVid, x, y, w, h, r) => {
+      g.save();
+      drawRoundRect(x, y, w, h, r);
+      g.clip();
+      const scale = Math.max(w / img.width, h / img.height);
+      const dw = img.width * scale, dh = img.height * scale;
+      g.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+      g.restore();
+      if (isVid) {
+        const cx = x + w / 2, cy = y + h / 2, pr = Math.min(64, Math.round(h * 0.2));
+        g.fillStyle = "rgba(0,0,0,.55)"; g.beginPath(); g.arc(cx, cy, pr, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "#fff"; g.beginPath();
+        g.moveTo(cx - pr * 0.31, cy - pr * 0.5); g.lineTo(cx + pr * 0.53, cy); g.lineTo(cx - pr * 0.31, cy + pr * 0.5);
+        g.closePath(); g.fill();
+      }
+    };
+
+    // Measure parent post (for X replies)
+    const pIndent = 96 + 24;
+    const pTextW = inner - pIndent;
+    let pLines = [], pPicH = 0, pBlockH = 0;
+    if (d.parent) {
+      g.font = font(400, 36);
+      pLines = d.parent.text ? fitLines(g, d.parent.text, pTextW, withPhoto ? 6 : 4) : [];
+      if (parentPic) pPicH = Math.round(Math.min(360, (parentPic.height * pTextW) / parentPic.width));
+      const pContentH = 44 + (pLines.length ? 14 + pLines.length * 48 : 0) + (pPicH ? 18 + pPicH : 0);
+      pBlockH = Math.max(96, pContentH) + 36;
+    }
+
+    // Measure main post
     g.font = font(700, 46);
     const titleLines = d.title ? fitLines(g, d.title, inner, 6) : [];
     g.font = font(400, d.site === "reddit" ? 36 : 40);
-    const textLines = d.text ? fitLines(g, d.text, inner, withPhoto && pic ? 10 : 16) : [];
+    const maxMainLines = d.parent || d.quote ? (withPhoto ? 8 : 10) : (withPhoto && pic ? 10 : 16);
+    const textLines = d.text ? fitLines(g, d.text, inner, maxMainLines) : [];
     const textLH = d.site === "reddit" ? 50 : 56;
     let picH = 0;
     if (pic) picH = Math.round(Math.min(1150, (pic.height * inner) / pic.width));
 
+    // Measure quote card (for X quote tweets)
+    const qPad = 26, qInner = inner - qPad * 2;
+    let qLines = [], qPicH = 0, qBlockH = 0;
+    if (d.quote) {
+      g.font = font(400, 34);
+      qLines = d.quote.text ? fitLines(g, d.quote.text, qInner, withPhoto ? 6 : 4) : [];
+      if (quotePic) qPicH = Math.round(Math.min(420, (quotePic.height * qInner) / quotePic.width));
+      qBlockH = qPad + 42 + (qLines.length ? 14 + qLines.length * 46 : 0) + (qPicH ? 18 + qPicH : 0) + qPad;
+    }
+
     const headH = 96;
-    let H = pad + headH;
+    let H = pad + pBlockH + headH;
     if (titleLines.length) H += 30 + titleLines.length * 58;
     if (textLines.length) H += (titleLines.length ? 18 : 30) + textLines.length * textLH;
+    if (qBlockH) H += 28 + qBlockH;
     if (picH) H += 34 + picH;
     if (d.date) H += 34 + 36;
     H += pad - 8;
@@ -5202,44 +5494,78 @@
     g.fillRect(0, 0, c.width, c.height);
     g.textBaseline = "alphabetic";
 
-    // header: avatar, name (+ check), handle; the site on the right
-    const ax = pad, ay = pad;
-    g.save();
-    g.beginPath(); g.arc(ax + 48, ay + 48, 48, 0, Math.PI * 2); g.closePath();
-    if (avatar) { g.clip(); g.drawImage(avatar, ax, ay, 96, 96); }
-    else {
-      g.fillStyle = "#6d1f7e"; g.fill();
-      g.fillStyle = "#fff"; g.font = font(700, 44); g.textAlign = "center";
-      g.fillText(Array.from((d.name || "?").replace(/^r\//, ""))[0].toUpperCase(), ax + 48, ay + 64);
-      g.textAlign = "left";
-    }
-    g.restore();
-    const nx = ax + 96 + 24;
-    g.font = font(400, 30);
+    const ax = pad, nx = ax + 96 + 24;
     const label = SITE_LABEL[d.site] || "";
+    g.font = font(400, 30);
     const labelW = g.measureText(label).width;
-    const nameMax = W - pad - labelW - 32 - nx - (d.verified ? 46 : 0);
+
+    // 1. Optional parent post + X vertical thread connector line
+    let mainTop = pad;
+    if (d.parent) {
+      const py = pad;
+      drawAvatar(parentAv, d.parent.name, ax + 48, py + 44, 42);
+      // vertical thread line from parent avatar down to reply avatar
+      const lineTop = py + 44 + 42 + 10;
+      const lineBot = py + pBlockH - 10;
+      if (lineBot > lineTop + 4) {
+        g.fillStyle = "#333639";
+        g.fillRect(ax + 46, lineTop, 4, lineBot - lineTop);
+      }
+      g.font = font(700, 34);
+      let pName = d.parent.name || d.parent.handle;
+      const pNameMax = W - pad - labelW - 36 - nx - (d.parent.verified ? 38 : 0);
+      while (pName && g.measureText(pName).width > pNameMax) pName = Array.from(pName).slice(0, -2).join("") + "…";
+      g.fillStyle = "#e7e9ea";
+      g.fillText(pName, nx, py + 34);
+      let hx = nx + g.measureText(pName).width + 12;
+      if (d.parent.verified) { drawVerified(hx + 10, py + 23, 13); hx += 34; }
+      if (d.parent.handle) {
+        g.fillStyle = "#71767b"; g.font = font(400, 30);
+        let ph = d.parent.handle;
+        const phMax = W - pad - labelW - 24 - hx;
+        if (phMax > 60) {
+          while (ph && g.measureText(ph).width > phMax) ph = Array.from(ph).slice(0, -2).join("") + "…";
+          g.fillText(ph, hx, py + 34);
+        }
+      }
+      g.fillStyle = "#71767b"; g.font = font(400, 30);
+      g.fillText(label, W - pad - labelW, py + 34);
+
+      let pCurY = py + 44;
+      if (pLines.length) {
+        pCurY += 14;
+        g.fillStyle = "#d6d9db"; g.font = font(400, 36);
+        for (const l of pLines) { pCurY += 48; g.fillText(l, nx, pCurY - 12); }
+      }
+      if (pPicH && parentPic) {
+        pCurY += 18;
+        drawMediaBox(parentPic, d.parent.isVideo, nx, pCurY, pTextW, pPicH, 22);
+      }
+      mainTop = pad + pBlockH;
+    }
+
+    // 2. Main/target post header
+    const ay = mainTop;
+    drawAvatar(avatar, d.name, ax + 48, ay + 48, 48);
+    const nameMax = W - pad - (d.parent ? 0 : labelW + 32) - nx - (d.verified ? 46 : 0);
     g.font = font(700, 38);
     let name = d.name;
     while (name && g.measureText(name).width > nameMax) name = Array.from(name).slice(0, -2).join("") + "…";
     g.fillStyle = "#e7e9ea";
     g.fillText(name, nx, ay + 42);
-    if (d.verified) {
-      const vx = nx + g.measureText(name).width + 24, vy = ay + 29;
-      g.fillStyle = "#1d9bf0";
-      g.beginPath(); g.arc(vx, vy, 16, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = "#fff"; g.lineWidth = 4.5; g.lineCap = "round"; g.lineJoin = "round";
-      g.beginPath(); g.moveTo(vx - 7, vy + 1); g.lineTo(vx - 2, vy + 6); g.lineTo(vx + 8, vy - 6); g.stroke();
-    }
+    if (d.verified) drawVerified(nx + g.measureText(name).width + 24, ay + 29, 16);
     g.fillStyle = "#71767b";
     g.font = font(400, 32);
     let handle = d.handle;
     while (handle && g.measureText(handle).width > W - pad - nx) handle = Array.from(handle).slice(0, -2).join("") + "…";
     g.fillText(handle, nx, ay + 86);
-    g.font = font(400, 30);
-    g.fillText(label, W - pad - labelW, ay + 42);
+    if (!d.parent) {
+      g.font = font(400, 30);
+      g.fillText(label, W - pad - labelW, ay + 42);
+    }
 
-    let y = pad + headH;
+    // 3. Main/target post body
+    let y = ay + headH;
     if (titleLines.length) {
       y += 30;
       g.fillStyle = "#e7e9ea"; g.font = font(700, 46);
@@ -5251,24 +5577,53 @@
       g.font = font(400, d.site === "reddit" ? 36 : 40);
       for (const l of textLines) { y += textLH; g.fillText(l, pad, y - 14); }
     }
-    if (picH) {
-      y += 34;
+
+    // 4. Optional quoted post box
+    if (qBlockH && d.quote) {
+      y += 28;
       g.save();
-      const r = 28;
-      g.beginPath();
-      g.moveTo(pad + r, y); g.arcTo(pad + inner, y, pad + inner, y + picH, r); g.arcTo(pad + inner, y + picH, pad, y + picH, r);
-      g.arcTo(pad, y + picH, pad, y, r); g.arcTo(pad, y, pad + inner, y, r); g.closePath();
-      g.clip();
-      // cover: a very tall picture is cut to the middle
-      const scale = Math.max(inner / pic.width, picH / pic.height);
-      const dw = pic.width * scale, dh = pic.height * scale;
-      g.drawImage(pic, pad + (inner - dw) / 2, y + (picH - dh) / 2, dw, dh);
+      drawRoundRect(pad, y, inner, qBlockH, 24);
+      g.fillStyle = "#0a0b0e"; g.fill();
+      g.strokeStyle = "#2f3336"; g.lineWidth = 2; g.stroke();
       g.restore();
-      if (d.isVideo) {
-        const cx = pad + inner / 2, cy = y + picH / 2;
-        g.fillStyle = "rgba(0,0,0,.55)"; g.beginPath(); g.arc(cx, cy, 64, 0, Math.PI * 2); g.fill();
-        g.fillStyle = "#fff"; g.beginPath(); g.moveTo(cx - 20, cy - 32); g.lineTo(cx + 34, cy); g.lineTo(cx - 20, cy + 32); g.closePath(); g.fill();
+
+      const qx = pad + qPad, qy = y + qPad;
+      drawAvatar(quoteAv, d.quote.name, qx + 20, qy + 20, 20);
+      let qhx = qx + 52;
+      g.font = font(700, 31);
+      let qName = d.quote.name || d.quote.handle;
+      const qNameMax = qx + qInner - qhx - (d.quote.verified ? 32 : 0) - 120;
+      while (qName && g.measureText(qName).width > Math.max(120, qNameMax)) qName = Array.from(qName).slice(0, -2).join("") + "…";
+      g.fillStyle = "#e7e9ea";
+      g.fillText(qName, qhx, qy + 30);
+      qhx += g.measureText(qName).width + 10;
+      if (d.quote.verified) { drawVerified(qhx + 10, qy + 20, 12); qhx += 30; }
+      if (d.quote.handle) {
+        g.fillStyle = "#71767b"; g.font = font(400, 28);
+        let qh = d.quote.handle;
+        const qhMax = qx + qInner - qhx;
+        if (qhMax > 40) {
+          while (qh && g.measureText(qh).width > qhMax) qh = Array.from(qh).slice(0, -2).join("") + "…";
+          g.fillText(qh, qhx, qy + 30);
+        }
       }
+      let qCurY = qy + 42;
+      if (qLines.length) {
+        qCurY += 14;
+        g.fillStyle = "#e7e9ea"; g.font = font(400, 34);
+        for (const l of qLines) { qCurY += 46; g.fillText(l, qx, qCurY - 12); }
+      }
+      if (qPicH && quotePic) {
+        qCurY += 18;
+        drawMediaBox(quotePic, d.quote.isVideo, qx, qCurY, qInner, qPicH, 18);
+      }
+      y += qBlockH;
+    }
+
+    // 5. Main post photo & timestamp
+    if (picH && pic) {
+      y += 34;
+      drawMediaBox(pic, d.isVideo, pad, y, inner, picH, 28);
       y += picH;
     }
     if (d.date) {
@@ -5405,6 +5760,7 @@
   // Keep a 1.5 s safety check for continuously mutating feeds. Stable pages only
   // need a periodic fallback for layout changes that emit no DOM or media event.
   window.__KLIPS_INTERVAL__ = setInterval(() => {
+    if (watched && (!watchVisible(watched.video) || watched.page !== location.href)) dropWatch();
     if (document.hidden || isUserScrolling || klipsOff) return;
     if (scanDebounceTimer || performance.now() - lastScanAt >= 5500) {
       clearTimeout(scanDebounceTimer);
@@ -5420,6 +5776,8 @@
     try {
       const data = await chrome.runtime.sendMessage({ action: "HELPER_HEALTH" });
       helperMissing = !data;
+      if (!data?.busy) canPrepare = !!data?.prepare_video && !chrome.extension?.inIncognitoContext;
+      if (canPrepare === false || data?.active === false) dropWatch();
       healthAt = Date.now();
       if (data) {
         const active = data.active !== false;
@@ -5467,6 +5825,9 @@
   }
 
   function teardown() {
+    dropWatch();
+    if (tiktokRaf) { cancelAnimationFrame(tiktokRaf); tiktokRaf = 0; }
+    tiktokBarAnchor = null;
     clearInterval(window.__KLIPS_INTERVAL__);
     clearInterval(window.__KLIPS_HEALTH_INTERVAL__);
     if (window.__KLIPS_OBSERVER__) window.__KLIPS_OBSERVER__.disconnect();

@@ -132,3 +132,20 @@ test("X post cards use the player's MP4 and never retry without the card", async
     assert.equal(clips[0].searchParams.get("dom_src"), src === mp4 ? mp4 : "");
   }
 });
+
+test("preparation is opt-in at the helper and never calls /clip or third-party fallbacks", async () => {
+  for (const supported of [false, true]) {
+    const paths = [];
+    const resolve = loadWorker(async url => {
+      const path = new URL(url).pathname;
+      paths.push(path);
+      return {ok: true, json: async () => path === "/health"
+        ? {service: "KLIPS Helper", active: true, prepare_video: supported}
+        : {success: true, prepared: true}};
+    }, "Win32");
+    const r = await resolve(xPost, 1, null, null, null, null, "mp4", null, "warm123", null, 720, false, null, null, true);
+    assert.equal(r.success, supported);
+    assert.equal(paths.includes("/prepare"), supported);
+    assert.ok(paths.every(p => ["/health", "/result", "/prepare"].includes(p)));
+  }
+});

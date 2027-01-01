@@ -375,6 +375,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         currentResolvedData = response;
         showReadyVideo(response);
         loadHistory();
+        chrome.storage.local.get("klipsCopyTotal", (r) => {
+          void chrome.runtime.lastError;
+          chrome.storage.local.set({ klipsCopyTotal: ((r && r.klipsCopyTotal) || 0) + 1 }, () => {
+            void chrome.runtime.lastError;
+            maybeShowStarBanner();
+          });
+        });
       }
     );
   }
@@ -624,5 +631,32 @@ document.addEventListener("DOMContentLoaded", async () => {
     return T("hrAgo", { n: h });
   }
 
+  async function maybeShowStarBanner() {
+    const banner = document.getElementById("star-banner");
+    const btn = document.getElementById("star-btn");
+    const x = document.getElementById("star-x");
+    if (!banner || !btn || !x) return;
+    try {
+      const { klipsCopyTotal = 0, clipHistory = [], klipsStarDismissed = false } =
+        await chrome.storage.local.get(["klipsCopyTotal", "clipHistory", "klipsStarDismissed"]);
+      const total = Math.max(Number(klipsCopyTotal) || 0, Array.isArray(clipHistory) ? clipHistory.length : 0);
+      if (klipsStarDismissed || total < 5) { banner.hidden = true; return; }
+      banner.hidden = false;
+      if (!banner.dataset.bound) {
+        banner.dataset.bound = "1";
+        btn.addEventListener("click", async () => {
+          banner.hidden = true;
+          await chrome.storage.local.set({ klipsStarDismissed: true });
+          chrome.tabs.create({ url: "https://github.com/Eumennn/Klips" });
+        });
+        x.addEventListener("click", async () => {
+          banner.hidden = true;
+          await chrome.storage.local.set({ klipsStarDismissed: true });
+        });
+      }
+    } catch (_) {}
+  }
+
   loadHistory();
+  maybeShowStarBanner();
 });

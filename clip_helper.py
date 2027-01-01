@@ -2958,7 +2958,36 @@ def resolve_clip_path(path):
 EXTENSION_LAST_SEEN = None
 EXTENSION_VERSION = None
 
-PRIVILEGED_PATHS = {"/clip", "/cancel", "/copy", "/open_file", "/open_folder", "/open_wizard", "/clean", "/update", "/result"}
+# Prepared clips use the normal temporary directory and its size/age limits.
+# Only a matching explicit /clip request can commit one to history and clipboard.
+_PREPARED = {}
+_PREPARED_LOCK = threading.Lock()
+_PREPARE_SLOT = threading.BoundedSemaphore(1)
+
+
+def remember_prepared(job, url, height, path):
+    with _PREPARED_LOCK:
+        now = time.monotonic()
+        for key, item in list(_PREPARED.items()):
+            if now - item[0] > 300 or not os.path.isfile(item[3]):
+                _PREPARED.pop(key, None)
+        _PREPARED[job] = (now, url, height, path)
+
+
+def take_prepared(job, url, height):
+    if not job:
+        return None
+    with _PREPARED_LOCK:
+        item = _PREPARED.get(job)
+        if not item or item[1:3] != (url, height):
+            return None
+        _PREPARED.pop(job)
+    if time.monotonic() - item[0] > 300 or not os.path.isfile(item[3]):
+        return None
+    return item[3]
+
+
+PRIVILEGED_PATHS = {"/prepare", "/clip", "/cancel", "/copy", "/open_file", "/open_folder", "/open_wizard", "/clean", "/update", "/result"}
 
 
 def is_trusted_origin(origin):
@@ -3805,15 +3834,22 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         global ACTIVE_CLIPS
-        if not self.path.startswith("/clip"):
+        preparing = urllib.parse.urlparse(self.path).path == "/prepare"
+        if not preparing and not self.path.startswith("/clip"):
             return self.serve_get()
         with _CLIPS_LOCK:
+            if preparing and (ACTIVE_CLIPS or not _PREPARE_SLOT.acquire(blocking=False)):
+                self.send_response(409)
+                self.end_headers()
+                return
             ACTIVE_CLIPS += 1                 # an update waits for running clips before it restarts
         try:
             self.serve_get()
         finally:
             with _CLIPS_LOCK:
                 ACTIVE_CLIPS -= 1
+                if preparing:
+                    _PREPARE_SLOT.release()
 
     def serve_get(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -3881,9 +3917,10 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.98",
+                "version": "2.1.99",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
+                "prepare_video": True,
                 "post_card": bool(FFMPEG_PATH),    # POST /post_card + /clip?card= (video with the post above it)
                 "media": True,                     # POST /media: a video file from any page, to the clipboard
                 "speed": bool(FFMPEG_PATH),        # /clip?speed=0.5|0.75|1.25|1.5|2 (faster or slower picture and sound)
@@ -4013,7 +4050,8 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 self.end_headers()
             return
 
-        if parsed.path == "/clip":
+        if parsed.path in ("/clip", "/prepare"):
+            preparing = parsed.path == "/prepare"
             if not IS_ACTIVE:
                 self.send_response(200)
                 self.send_cors_headers()
@@ -4060,6 +4098,14 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
             max_height = int(mh) if mh.isdigit() and int(mh) in (240, 360, 480, 720, 1080) else None
 
             live_seconds = query.get("live_seconds", [None])[0]
+            if preparing and (not _progress_local.job or not url or media_format != "mp4" or
+                              live_seconds or start_time or end_time or "speed" in query or "card" in query):
+                self.send_response(400)
+                self.end_headers()
+                return
+            cached = None
+            if not preparing and not live_seconds and media_format == "mp4":
+                cached = take_prepared(query.get("prepared", [""])[0], url, max_height)
             began = time.time()
             try:
                 if live_seconds and live_seconds.isdigit() and 5 <= int(live_seconds) <= 300 and url:
@@ -4082,14 +4128,14 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                             and e_sec is not None and e_sec > s_sec):
                         cut_range = (s_sec, e_sec)
                         start_time = end_time = None
-                    res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080, short_side=True, pick_1080=max_height == 1080, for_post=query.get("card", [""])[0] in POST_CARDS)
+                    res = {"path": cached} if cached else download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080, short_side=True, pick_1080=max_height == 1080, for_post=query.get("card", [""])[0] in POST_CARDS)
                     if cut_range and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
                         res["path"] = trim_clip(res["path"], *cut_range)
                 saved_path = None
                 if res and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
                     set_progress(80, "finish")
                     saved_path = res["path"]
-                    if max_height and not live_seconds:
+                    if max_height and not live_seconds and not cached:
                         saved_path = limit_resolution(saved_path, max_height)
                     speed = query.get("speed", [""])[0]
                     if speed in SPEED_PARAMS and media_format != "mp3":
@@ -4105,8 +4151,9 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                             self.wfile.write(keep_result({"success": False, "error": "post_card_failed"}))
                             return
                         saved_path = composite
-                    saved_path = fit_for_chat(saved_path)
-                    set_progress(97, "clipboard")   # last stop: a cancelled clip never reaches the clipboard
+                    if not cached or cut_range or speed or card_id:
+                        saved_path = fit_for_chat(saved_path)
+                    set_progress(97, "finish" if preparing else "clipboard")   # last stop: a cancelled clip never reaches the clipboard
             except ClipCancelled:
                 print(f"⏹️ [KLIPS] {time.strftime('%H:%M:%S')} Clip cancelled by the user")
                 self.send_response(200)
@@ -4128,6 +4175,14 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 if _progress_local.job:
                     PROGRESS[_progress_local.job] = {"pct": 100, "stage": "done", "t": time.time()}
                 filename = os.path.basename(saved_path)
+                if preparing:
+                    remember_prepared(job, url, max_height, saved_path)
+                    self.send_response(200)
+                    self.send_cors_headers()
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"success":true,"prepared":true}')
+                    return
                 clipboard_copied = copy_file_to_clipboard(saved_path)
                 record_clip(url, saved_path, media_format, query.get("speed", [""])[0])
                 print(f"⚡ [KLIPS] {time.strftime('%H:%M:%S')} Ready after {time.time() - began:.1f} s ({os.path.getsize(saved_path) / 1048576:.1f} MB)")
