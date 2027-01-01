@@ -1394,6 +1394,48 @@
     "Bu videoda ses yok.": "noSound",
   };
 
+  // Canonical short names for known error messages (used by anonymous usage stats so localized
+  // messages and helper errors don't collapse into "other" while never sending free text).
+  const ERROR_CODES = [
+    ["cancelled", "cancelled"],
+    ["helperOfflineWin", "helper-offline"],
+    ["helperOfflineMac", "helper-offline"],
+    ["helperPausedTray", "helper-paused"],
+    ["helperDownloadFailed", "download-failed"],
+    ["helperNoLink", "no-link"],
+    ["helperLiveFailed", "live-failed"],
+    ["helperAd", "twitch-ad"],
+    ["noSound", "no-sound"],
+    ["notCopied", "not-copied"],
+    ["streamFailed", "stream-failed"],
+    ["postFailed", "post-failed"],
+    ["mp3Failed", "mp3-failed"],
+    ["xOpenPost", "x-open-post"],
+    ["storeNoYoutube", "store-no-youtube"],
+    ["captureFailed", "capture-failed"],
+    ["unknownResult", "unknown-result"],
+    ["genericError", "generic-error"],
+  ];
+  let errorLookup = null;
+  function errorKey(s) {
+    if (!s) return null;
+    if (!errorLookup) {
+      errorLookup = new Map();
+      const byKey = new Map(ERROR_CODES);
+      for (const [tr, key] of Object.entries(HELPER_KEYS)) if (byKey.has(key)) errorLookup.set(tr, byKey.get(key));
+      for (const [key, code] of ERROR_CODES) {
+        const pair = STR[key];
+        if (pair) {
+          if (pair[0]) errorLookup.set(pair[0], code);
+          if (pair[1]) errorLookup.set(pair[1], code);
+        }
+        for (const loc of Object.values(MORE)) if (loc && loc[key]) errorLookup.set(loc[key], code);
+      }
+    }
+    const clean = String(s).trim().replace(/^⚠️\s*/, "");
+    return errorLookup.get(clean) || null;
+  }
+
   const LANGS = ["en", "tr", "es", "it", "fr", "de"];
   const LANG_NAMES = { en: "English", tr: "Türkçe", es: "Español", it: "Italiano", fr: "Français", de: "Deutsch" };
   const pick = (l) => { const p = String(l || "").toLowerCase().slice(0, 2); return LANGS.includes(p) ? p : "en"; };
@@ -1442,7 +1484,7 @@
   });
 
   g.KLIPS_I18N = {
-    t, setLang, helperMsg, updateText, ready, languages: LANGS, languageNames: LANG_NAMES,
+    t, setLang, helperMsg, errorKey, updateText, ready, languages: LANGS, languageNames: LANG_NAMES,
     get lang() { return lang; },
     onChange(f) { subs.push(f); },
   };

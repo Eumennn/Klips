@@ -667,6 +667,9 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
   // Substitute sniffed stream URL for blob: or missing stream on TikTok or Instagram DM (never when IG shortcode exists)
   const hasIgShortcode = platform === "instagram" && /\/(?:reel|reels|p|tv)\/[A-Za-z0-9_-]{9,15}/.test(cleanUrl);
   let effectiveDomSrc = platform === "x" || hasIgShortcode ? null : domSrc;
+  if (platform === "x" && card && !isMp3 && isTwitterProgressiveMp4(inPageUrl)) {
+    effectiveDomSrc = inPageUrl;
+  }
   // TikTok's feed loads the next videos and their ads ahead, so the last stream of the tab is often
   // not the one being watched: only messages and stories, where one video is open, may use it.
   const maySniff = platform !== "x" && !hasIgShortcode && (platform !== "tiktok" || /\/(messages|story|stories)\b/.test(cleanUrl.split("?")[0]));
@@ -752,7 +755,7 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
         if (data && !data.success && data.error) {
           return {
             success: false,
-            error: data.error
+            error: data.error === "post_card_failed" ? T("postFailed") : data.error
           };
         }
       } else {
@@ -780,8 +783,8 @@ async function resolveVideo(url, tabId, domSrc, inPageUrl, startTime, endTime, f
       : null;
   }
 
-  if ((IS_MAC && !lite) || isMp3) {
-    return { success: false, error: helperError || T(HELPER_OFFLINE) };
+  if (card || (IS_MAC && !lite) || isMp3) {
+    return { success: false, error: helperError || (card && helperOnline ? T("postFailed") : T(HELPER_OFFLINE)) };
   }
 
   // Helper: If local companion is running, ensure resolved video stream is copied to OS clipboard
@@ -1296,6 +1299,8 @@ function statSite(url) {
 function statResult(result) {
   const s = String(result || "error");
   if (/^[a-z0-9_-]{1,40}$/i.test(s)) return s;
+  const known = typeof KLIPS_I18N !== "undefined" && KLIPS_I18N.errorKey && KLIPS_I18N.errorKey(s);
+  if (known) return known;
   const http = s.match(/\bHTTP(?: Error)?\s*(\d{3})\b/i);
   if (http) return `http-${http[1]}`;
   const kinds = [
@@ -1303,6 +1308,8 @@ function statResult(result) {
     ["login", /sign in|log ?in|cookies?|confirm (you|your age)|age[- ]restrict|members[- ]only|private video|giriş yap/i],
     ["rate-limit", /too many requests|rate[- ]?limit|429/i],
     ["unavailable", /unavailable|removed|deleted|no longer|does not exist|not found|kaldırıl/i],
+    ["unsupported", /unsupported url/i],
+    ["invalid-url", /invalid url|no url or stream/i],
     ["format", /requested format|no video formats|format is not available|drm/i],
     ["ffmpeg", /ffmpeg/i],
     ["timeout", /timed? ?out|too long|zaman aşımı|çok uzun/i],
@@ -1398,6 +1405,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     startUpdate();
     sendResponse({ success: true });
     return false;
+  }
+
+  if (message.action === "X_POST_MP4") {
+    if (detectPlatform(sender.url || "") !== "x") return false;
+    videoOnPage(sender, message.pick).then(result => sendResponse(result?.videoUrl || null));
+    return true;
   }
 
   if (message.action === "RESOLVE_VIDEO") {

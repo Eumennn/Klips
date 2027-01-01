@@ -283,6 +283,19 @@ class ResultTest(unittest.TestCase):
 class PostCardTest(unittest.TestCase):
     """The post card above a video: kept once, only as a PNG, and a failed FFmpeg run keeps the plain clip."""
 
+    def test_all_menu_speeds_reach_encoder(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ch, "FFMPEG_PATH", "ffmpeg"), \
+                mock.patch.object(ch.subprocess, "run") as probe:
+            probe.return_value.stderr = "Video: h264, 24 fps, Audio: aac"
+            for value in ("0.5", "0.75", "1.25", "1.5", "2"):
+                self.assertIn(value, ch.SPEED_PARAMS)
+                clip = os.path.join(d, "clip.mp4")
+                open(clip, "wb").close()
+                with mock.patch.object(ch, "run_ffmpeg") as encode:
+                    ch.change_speed(clip, float(value))
+                    encode.assert_called_once()
+                    self.assertIn("atempo=" + value, encode.call_args.args[0])
+
     def test_speed_needs_ffmpeg(self):
         """1.5x / 2x only, only MP4, and without FFmpeg the clip stays as it is."""
         with tempfile.TemporaryDirectory() as d:
@@ -307,6 +320,13 @@ class PostCardTest(unittest.TestCase):
             self.assertEqual(ch.post_card_width(probe("1080x1920"), png), 842)       # held to 1920 tall
             self.assertEqual(ch.post_card_width("no video here", png), 1080)
 
+    def test_x_post_uses_selected_mp4(self):
+        url = "https://x.com/user/status/1234567890123456789"
+        src = "https://video.twimg.com/ext_tw_video/123/vid/720x720/movie.mp4?tag=12"
+        with mock.patch.object(ch, "download_direct_stream", return_value={"path": "clip.mp4"}) as direct:
+            self.assertEqual(ch.download_video_ytdlp(url, dom_src=src, for_post=True)["path"], "clip.mp4")
+            direct.assert_called_once_with(src, "direct_video", referer=url, for_post=True)
+
     def test_card(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(ch, "KLIPS_DIR", d), mock.patch.object(ch, "POST_CARDS", {}):
             self.assertIsNone(ch.save_post_card(b"GIF89a not a png"))
@@ -318,6 +338,41 @@ class PostCardTest(unittest.TestCase):
                 self.assertEqual(ch.add_post_card(clip, card), clip)
             self.assertFalse([n for n in os.listdir(d) if n.startswith("card_")])
             self.assertEqual(ch.add_post_card(clip, card), clip)   # used once
+
+    def test_cleanup_sweeps_orphaned_post_cards(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ch, "KLIPS_DIR", d), mock.patch.object(ch, "POST_CARDS", {}):
+            old_card = os.path.join(d, "card_old000000000000000000000.png")
+            with open(old_card, "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n")
+            os.utime(old_card, (time.time() - 1200, time.time() - 1200))
+            active_id = ch.save_post_card(b"\x89PNG\r\n\x1a\n" + b"\0" * 32)
+            active_card = ch.POST_CARDS[active_id][1]
+            ch.cleanup_temp_files(max_age_seconds=600, max_files=5)
+            self.assertFalse(os.path.exists(old_card))
+            self.assertTrue(os.path.exists(active_card))
+            # /clean (max_files=0) clears everything including active cards
+            ch.cleanup_temp_files(max_age_seconds=0, max_files=0, max_total_bytes=0)
+            self.assertFalse(os.path.exists(active_card))
+            self.assertEqual(ch.POST_CARDS, {})
+
+    def test_vimeo_player_embed_fallback(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ch, "KLIPS_DIR", d):
+            out = os.path.join(d, "v.mp4")
+            with open(out, "wb") as f:
+                f.write(b"0" * 20000)
+            calls = []
+            def fake_run(cmd):
+                calls.append(list(cmd))
+                if len(calls) == 1:
+                    raise RuntimeError("ERROR: [vimeo] 76979871: The web client only works when logged-in.")
+                return out
+            with mock.patch.object(ch, "run_ytdlp", side_effect=fake_run), \
+                    mock.patch.object(ch, "ensure_whatsapp_compatible", return_value=out):
+                res = ch.download_video_ytdlp("https://vimeo.com/76979871")
+            self.assertEqual(res, {"path": out})
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[1][-1], "https://player.vimeo.com/video/76979871")
+            self.assertIn("--referer", calls[1])
 
 
 class SoundTest(unittest.TestCase):

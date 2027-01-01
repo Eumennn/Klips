@@ -174,6 +174,25 @@ test("a Klip press sends only the site name, the result and the mode, never the 
   for (const bit of ["7685766760280165640", "someone", "secret-intranet", "status/1"]) assert.ok(!all.includes(bit), bit);
 });
 
+test("known helper and localized errors map to short codes instead of 'other'", async () => {
+  const w = worker();
+  const tab = { tab: { url: "https://www.tiktok.com/@someone/video/123456" } };
+  const cases = [
+    ["Video veya ses indirilemedi.", "download-failed"],
+    ["İptal edildi", "cancelled"],
+    ["⚠️ Bu videoda ses yok.", "no-sound"],
+    ["KLIPS şu anda Sistem Tepsisinden kapatıldı (duraklatıldı). Açmak için sağ alttaki simgeye bir kez tıklayın.", "helper-paused"],
+    ["No se pudo copiar este vídeo. Reprodúcelo, recarga la página e inténtalo de nuevo.", "not-copied"],
+    ["Der Beitrag konnte nicht kopiert werden. Klick auf die Seite und versuch es noch einmal.", "post-failed"],
+    ["ERROR: Unsupported URL: https://secret.example/private-clip", "unsupported"],
+    ["Invalid URL", "invalid-url"],
+  ];
+  for (const [raw] of cases) w.send({ action: "STAT", result: raw, mode: "app" }, tab);
+  await settle();
+  assert.deepEqual(w.seen.stats.map((e) => e.properties.result), cases.map(([, expected]) => expected));
+  assert.ok(!JSON.stringify(w.seen.stats).includes("secret.example"));
+});
+
 test("usage counts stay off when turned off, and Firefox never sends them", async () => {
   const off = worker({ store: { klipsStats: false } });
   off.send({ action: "STAT", result: "ok", mode: "app" }, { tab: { url: "https://www.youtube.com/watch?v=a" } });

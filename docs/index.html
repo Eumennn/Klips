@@ -1653,7 +1653,7 @@
   var POSTHOG_KEY = "phc_AeJU5FK58jd5sKG6G74bKThDb95eGBsSpGPZXnWYLAeD";
   var POSTHOG_HOST = "https://eu.i.posthog.com"; // the region chosen at sign-up (EU or us.i.posthog.com)
   var track = function () {};
-  if (/^phc_[A-Za-z0-9]{20,}$/.test(POSTHOG_KEY) && !/[?&]notrack/.test(location.search)) {
+  if (/^phc_[A-Za-z0-9]{20,}$/.test(POSTHOG_KEY) && !/[?&]notrack/.test(location.search) && !navigator.webdriver) {
     var phQueue = [];
     track = function (name, props) {
       var ph = window.posthog;

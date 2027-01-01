@@ -251,12 +251,12 @@ async function testPhotos(browser) {
  *  browser stops half-way still arrives. */
 async function testSlowClip(browser, ms, stopWorker) {
   slowClip = ms;
-  slowSince = Date.now();
   const page = await browser.newPage();
   page.on("console", (m) => { if (/KLIPS/.test(m.text())) console.log("  [slow]", m.text()); });
   await page.goto("https://x.com/");
   await shown(page, "#clip .clip-x-action-wrapper");
   const before = asked.length, began = Date.now();
+  slowSince = began;  // time the click, excluding page setup on slow machines
   await page.click("#clip .clip-x-action-wrapper");
   if (stopWorker) {
     await sleep(3000);

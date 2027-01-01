@@ -112,3 +112,23 @@ test("a desktop service that answers late is still used", async () => {
   assert.equal(result.clipboardCopied, true);
   assert.deepEqual(paths, ["/health", "/health", "/result", "/clip"]);   // /result: does the app take this copy?
 });
+
+test("X post cards use the player's MP4 and never retry without the card", async () => {
+  const card = "a".repeat(24);
+  const mp4 = "https://video.twimg.com/ext_tw_video/123/vid/720x720/movie.mp4?tag=12";
+  for (const src of [mp4, xAudioInit, "https://example.com/movie.mp4"]) {
+    const requests = [];
+    const resolve = loadWorker(async (url) => {
+      const u = new URL(url);
+      requests.push(u);
+      if (u.pathname === "/health") return { ok: true, json: async () => ({ service: "KLIPS Helper", active: true }) };
+      throw new Error("disconnected");
+    }, "Win32");
+    const result = await resolve(xPost, 1, "blob:ignored", src, null, null, "mp4", null, null, null, null, false, card);
+    assert.equal(result.success, false);
+    const clips = requests.filter(u => u.pathname === "/clip");
+    assert.equal(clips.length, 1);
+    assert.equal(clips[0].searchParams.get("card"), card);
+    assert.equal(clips[0].searchParams.get("dom_src"), src === mp4 ? mp4 : "");
+  }
+});

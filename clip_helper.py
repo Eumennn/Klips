@@ -278,6 +278,24 @@ def cleanup_temp_files(max_age_seconds=600, max_files=5, max_total_bytes=120 * 1
                     pass
             else:
                 total_size += size
+        # Sweep orphaned post-card PNGs (e.g. from /clean or an earlier helper run)
+        active_cards = set()
+        if max_files == 0:
+            POST_CARDS.clear()
+        else:
+            active_cards = {os.path.abspath(p) for _, p in POST_CARDS.values() if p}
+        for f in os.listdir(KLIPS_DIR):
+            if not (f.startswith("card_") and f.endswith(".png")):
+                continue
+            fpath = os.path.join(KLIPS_DIR, f)
+            if not os.path.isfile(fpath) or os.path.abspath(fpath) in active_cards:
+                continue
+            try:
+                if max_files == 0 or (now - os.path.getmtime(fpath)) > max_age_seconds:
+                    os.remove(fpath)
+                    print(f"🧹 [KLIPS Auto-Clean] Removed expired post card: {f}")
+            except Exception:
+                pass
     except Exception as e:
         print(f"⚠️ [KLIPS Auto-Clean] Error: {e}")
 
@@ -1137,10 +1155,10 @@ def add_post_card(file_path, card_id):
         out = os.path.join(os.path.dirname(file_path), f"post_{os.path.basename(file_path)}")
         # the video at the card's width, under the card; the card is a still picture looped for the
         # video's length (overlay follows the video's frames and ends with it)
-        graph = (f"[1:v]scale={w}:-2:flags=lanczos,setsar=1,format=yuv420p[c];"
+        graph = (f"[1:v]scale={w}:-2:flags=lanczos,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=-1[c];"
                  f"[0:v]fps={fps:g},scale={w}:-2:flags=lanczos,setsar=1,format=yuv420p[v];"
                  f"[c][v]vstack=inputs=2:shortest=1,pad=ceil(iw/2)*2:ceil(ih/2)*2[o]")
-        cmd = [FFMPEG_PATH, "-y", "-i", file_path, "-loop", "1", "-framerate", f"{fps:g}", "-i", card, "-filter_complex", graph, "-map", "[o]"]
+        cmd = [FFMPEG_PATH, "-y", "-i", file_path, "-framerate", f"{fps:g}", "-i", card, "-filter_complex", graph, "-map", "[o]"]
         audio_kbps = 160
         if has_audio:
             cmd += ["-map", "0:a:0", "-c:a", "aac", "-b:a", f"{audio_kbps}k"]
@@ -1258,7 +1276,7 @@ def merge_audio_track(video_file, audio_url, headers):
     return None
 
 
-def download_direct_stream(video_url, filename_prefix="clip", audio_url=None, referer=None):
+def download_direct_stream(video_url, filename_prefix="clip", audio_url=None, referer=None, for_post=False):
     """Downloads direct progressive stream URL (e.g. from Instagram CDN or TikTok CDN).
     audio_url: separate sound stream of the same clip (Instagram stories) to merge in.
     referer: the page the video plays on; some CDNs (LinkedIn's dms.licdn.com) refuse requests without it."""
@@ -1312,7 +1330,8 @@ def download_direct_stream(video_url, filename_prefix="clip", audio_url=None, re
                     except OSError:
                         pass
                     target_file = merged
-            final_file = ensure_whatsapp_compatible(target_file)
+            # The card encoder already produces H.264/AAC with faststart.
+            final_file = target_file if for_post else ensure_whatsapp_compatible(target_file)
             if final_file and os.path.exists(final_file) and os.path.getsize(final_file) > 15000:
                 print(f"⚡ [KLIPS] Direct stream downloaded: {final_file} ({os.path.getsize(final_file)} bytes)")
                 return {"path": final_file}
@@ -2602,7 +2621,7 @@ def run_ytdlp_youtube(args):
         return run(args)
 
 
-def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None, audio_src=None, max_height=1080, short_side=False, pick_1080=False):
+def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_time=None, media_format="mp4", cookies_text=None, audio_src=None, max_height=1080, short_side=False, pick_1080=False, for_post=False):
     clean_url = (url or "").strip()
     max_height = max_height if max_height in (240, 360, 480, 720, 1080) else 1080
     is_mp3 = (str(media_format).lower() == "mp3")
@@ -2617,8 +2636,14 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
     is_twitter = ("twitter.com" in clean_url or "x.com" in clean_url)
     is_instagram = "instagram.com" in clean_url
 
-    # 1. Direct stream provided (ONLY for non-Twitter and valid progressive MP4s, and NOT when MP3 is requested)
-    # Twitter streams in browser are always .m4s fragments and Instagram has audio-only streams
+    # Only the selected X player's progressive MP4, never a sniffed fragment.
+    if is_twitter and not has_time_range and dom_src and re.fullmatch(
+            r"https://video\.twimg\.com/[^?#]+\.mp4(?:\?[^#]*)?", dom_src, re.I
+    ) and is_valid_progressive_video_url(dom_src):
+        res = download_direct_stream(dom_src, "direct_video", referer=clean_url, for_post=for_post)
+        if res:
+            return res
+
     if not is_mp3 and not is_twitter and not is_instagram and dom_src and is_valid_progressive_video_url(dom_src) and not has_time_range:
         print("⚡ [KLIPS] Direct progressive HTTP stream provided, downloading directly...")
         res = download_direct_stream(dom_src, "direct_video", referer=clean_url)
@@ -2791,6 +2816,38 @@ def download_video_ytdlp(url, is_pro=True, dom_src=None, start_time=None, end_ti
             tw_res = download_twitter_fallback(clean_url)
             if tw_res:
                 return tw_res
+
+        # Fallback for Vimeo: yt-dlp's web client requires login on vimeo.com, while player.vimeo.com works publicly
+        if "vimeo.com" in clean_url.lower() and "player.vimeo.com" not in clean_url.lower():
+            vm = re.search(r"vimeo\.com/(?:(?:channels|groups|album)/[^/]+/|video/|manage/videos/)?(\d{5,})(?:/([a-f0-9]{6,}))?", clean_url, re.I)
+            if vm:
+                player_url = f"https://player.vimeo.com/video/{vm.group(1)}" + (f"?h={vm.group(2)}" if vm.group(2) else "")
+                vcmd = []
+                skip_next = False
+                for a in cmd[:-2]:
+                    if skip_next:
+                        skip_next = False
+                        continue
+                    if a == "--cookies":
+                        skip_next = True
+                        continue
+                    vcmd.append(a)
+                if "--referer" not in vcmd:
+                    vcmd.extend(["--referer", "https://vimeo.com/"])
+                if "--check-formats" not in vcmd:
+                    vcmd.append("--check-formats")
+                vcmd.extend(["--", player_url])
+                try:
+                    print(f"⚡ [KLIPS] Vimeo web client failed, trying player embed: {player_url}")
+                    out_path = run_ytdlp(vcmd)
+                    if out_path and os.path.exists(out_path):
+                        if is_mp3:
+                            return {"path": out_path} if out_path.lower().endswith(".mp3") else None
+                        final_file = ensure_whatsapp_compatible(out_path, skip_if_compliant=True, long_side=1920 if pick_1080 else 1280)
+                        if final_file and os.path.exists(final_file):
+                            return {"path": final_file}
+                except Exception as ve:
+                    print(f"⚠️ [KLIPS] Vimeo player fallback failed: {ve}")
 
         # Fallback for TikTok: TikWM API
         if not is_mp3 and "tiktok.com" in clean_url and "/video/" in clean_url:
@@ -2988,7 +3045,7 @@ import app_ui
 APP_DATA_DIR = os.path.join(current_dir, "app-data")
 HISTORY_MAX = 200
 _HISTORY_LOCK = threading.Lock()
-SPEEDS = ("0.5", "0.75", "1.25", "1.5", "2")
+SPEED_PARAMS = tuple(f"{rate:g}" for rate in SPEEDS)
 SITE_NAMES = (
     (r"(^|\.)tiktok\.com$", "TikTok"), (r"(^|\.)instagram\.com$", "Instagram"),
     (r"(^|\.)(x|twitter)\.com$", "X"), (r"(^|\.)(youtube\.com|youtu\.be)$", "YouTube"),
@@ -3090,7 +3147,7 @@ def record_clip(page_url, saved_path, media_format, speed):
             return
         page_url = page_url[:2000]
         fmt = "mp3" if media_format == "mp3" else "mp4"
-        speed = speed if speed in SPEEDS and fmt != "mp3" else ""
+        speed = speed if speed in SPEED_PARAMS and fmt != "mp3" else ""
         entry_id = hashlib.sha1(f"{page_url}|{fmt}|{speed}".encode()).hexdigest()[:12]
         entry = {"id": entry_id, "url": page_url, "site": site_name(page_url), "label": clip_label(page_url),
                  "file": os.path.basename(saved_path), "size": os.path.getsize(saved_path),
@@ -3745,7 +3802,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                 "status": "ok" if IS_ACTIVE else "paused",
                 "active": IS_ACTIVE,
                 "service": "KLIPS Helper",
-                "version": "2.1.94",
+                "version": "2.1.97",
                 "platform": "darwin" if IS_MAC else ("windows" if IS_WINDOWS else "linux"),
                 "has_ffmpeg": bool(FFMPEG_PATH),
                 "post_card": bool(FFMPEG_PATH),    # POST /post_card + /clip?card= (video with the post above it)
@@ -3946,7 +4003,7 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                             and e_sec is not None and e_sec > s_sec):
                         cut_range = (s_sec, e_sec)
                         start_time = end_time = None
-                    res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080, short_side=True, pick_1080=max_height == 1080)
+                    res = download_video_ytdlp(url or dom_src, is_pro=True, dom_src=dom_src, start_time=start_time, end_time=end_time, media_format=media_format, cookies_text=cookies_text, audio_src=audio_src, max_height=max_height or 1080, short_side=True, pick_1080=max_height == 1080, for_post=query.get("card", [""])[0] in POST_CARDS)
                     if cut_range and isinstance(res, dict) and res.get("path") and os.path.exists(res["path"]):
                         res["path"] = trim_clip(res["path"], *cut_range)
                 saved_path = None
@@ -3956,11 +4013,19 @@ class ClipHTTPHandler(http.server.BaseHTTPRequestHandler):
                     if max_height and not live_seconds:
                         saved_path = limit_resolution(saved_path, max_height)
                     speed = query.get("speed", [""])[0]
-                    if speed in ("0.5", "0.75", "1.25", "1.5", "2") and media_format != "mp3":
+                    if speed in SPEED_PARAMS and media_format != "mp3":
                         saved_path = change_speed(saved_path, float(speed))
                     card_id = query.get("card", [""])[0]
                     if re.fullmatch(r"[a-f0-9]{24}", card_id) and media_format != "mp3":
-                        saved_path = add_post_card(saved_path, card_id)
+                        composite = add_post_card(saved_path, card_id)
+                        if composite == saved_path:
+                            self.send_response(200)
+                            self.send_cors_headers()
+                            self.send_header("Content-Type", "application/json")
+                            self.end_headers()
+                            self.wfile.write(keep_result({"success": False, "error": "post_card_failed"}))
+                            return
+                        saved_path = composite
                     saved_path = fit_for_chat(saved_path)
                     set_progress(97, "clipboard")   # last stop: a cancelled clip never reaches the clipboard
             except ClipCancelled:

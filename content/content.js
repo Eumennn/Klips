@@ -357,7 +357,14 @@
     const bars = new Set();
     for (const like of likeItems) {
       if (isCommentElement(like)) continue;
-      const bar = like.closest("section[class*='ActionBar'], [data-e2e='anchoring-engagement-vertical'] > section");
+      let bar = like.closest("section[class*='ActionBar'], [data-e2e='anchoring-engagement-vertical'] > section");
+      if (!bar) {
+        const sec = like.closest("section");
+        if (sec && sec.childElementCount >= 2) {
+          const r = sec.getBoundingClientRect();
+          if (r.width > 0 && r.width <= 120 && r.height >= 120) bar = sec;
+        }
+      }
       if (bar && !bar.closest(".clip-tiktok-bar-btn")) bars.add(bar);
     }
     if (bars.size === 0) return 0;
@@ -507,7 +514,10 @@
         // 160px above likeBtn places it ~24px above where the avatar sits
         targetTop = Math.round(lRect.top - cardRect.top - 160);
       } else {
-        return;
+        const vRect = video.getBoundingClientRect();
+        if (vRect.width < 200 || vRect.height < 300) return;
+        targetLeft = Math.round(Math.min(cardRect.width - 56, Math.max(12, vRect.right - cardRect.left + 12)));
+        targetTop = Math.round(Math.max(12, vRect.top - cardRect.top + 16));
       }
 
       // Safety: clamp targetTop so it never goes negative or out of bounds
@@ -804,8 +814,22 @@
   /**
    * 3. Instagram Reels Adapter (Directly ABOVE the Like / Beğeni button, ZERO rogue buttons)
    */
+  // Instagram can emit touchend, pointerup and click for one tap. Menu commands
+  // deliberately click the same control and must not be swallowed as duplicates.
+  function ignoreInstagramPress(event, button, last, now) {
+    if (event && event.type !== "click" && (event.button > 0 || suppressNextClick === button)) return true;
+    if (button.__klipsRange || button.__klipsSpeed || button.__klipsSound) return false;
+    return now - last < 800;
+  }
+
   function handleInstagram() {
     if (!window.location.hostname.includes("instagram.com")) return;
+
+    // Direct and Stories have their own controls, even when the post row is still mounted.
+    if (/^\/(direct|stories)\//.test(location.pathname)) {
+      document.querySelectorAll(".clip-reels-action-wrapper:not([data-loading='true'])").forEach(el => el.remove());
+      return;
+    }
 
     // Clean up any rogue buttons inside comments or lists
     document.querySelectorAll("ul .clip-reels-action-wrapper, [role='list'] .clip-reels-action-wrapper, [class*='Comment'] .clip-reels-action-wrapper, [class*='comment'] .clip-reels-action-wrapper, [data-testid*='comment'] .clip-reels-action-wrapper").forEach(el => el.remove());
@@ -915,7 +939,7 @@
         e.stopImmediatePropagation();
 
         const now = Date.now();
-        if (now - lastInstaTrigger < 800) return;
+        if (ignoreInstagramPress(e, btnWrapper, lastInstaTrigger, now)) return;
         lastInstaTrigger = now;
 
         const { likeBtn, postCard, mediaCard } = btnWrapper.__klipsPost;
@@ -1237,11 +1261,12 @@
       </div>
     `;
 
-    btnWrapper.addEventListener("pointerdown", (e) => e.stopPropagation());
-    btnWrapper.addEventListener("mousedown", (e) => e.stopPropagation());
+    btnWrapper.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.stopImmediatePropagation(); }, { capture: true });
+    btnWrapper.addEventListener("mousedown", (e) => { e.stopPropagation(); e.stopImmediatePropagation(); }, { capture: true });
     btnWrapper.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      e.stopImmediatePropagation();
 
       if (!videoEl) { copyShownPhotos(btnWrapper, shownPhotos(tweet)); return; }
       // several videos: the one that plays, else the first
@@ -1258,7 +1283,7 @@
       }
 
       triggerCapture(btnWrapper, video, "x", exactUrl);
-    });
+    }, { capture: true });
 
     if (!videoEl) {
       btnWrapper.__klipsPhotos = () => shownPhotos(tweet);
@@ -2815,7 +2840,7 @@
         }
 
         const now = Date.now();
-        if (now - lastTriggerTime < 800) return;
+        if (ignoreInstagramPress(e, btnWrapper, lastTriggerTime, now)) return;
         lastTriggerTime = now;
 
         // Preserve playback state: ensure video doesn't get paused by Instagram click handlers
@@ -2880,7 +2905,7 @@
           }
 
           const now = Date.now();
-          if (now - lastTriggerTime < 800) return;
+          if (ignoreInstagramPress(e, btnWrapper, lastTriggerTime, now)) return;
           lastTriggerTime = now;
 
           const exactUrl = cardAnchor.href;
@@ -2917,10 +2942,12 @@
   const SPEED_CHOICES = [0.5, 0.75, 1.25, 1.5, 2];   // the app (FFmpeg atempo) takes 0.5-2
   const TRIM_MAX = 600;
   let qualityMenuEl = null;
+  let menuGeneration = 0;
   let trimEl = null;
   let suppressNextClick = null;
 
   function closeQualityMenu() {
+    menuGeneration++;
     if (qualityMenuEl) { qualityMenuEl.remove(); qualityMenuEl = null; }
   }
 
@@ -2952,11 +2979,13 @@
 
   async function openQualityMenu(wrapper, x, y) {
     closeQualityMenu();
+    const generation = menuGeneration;
     let current = 0;
     try {
       const r = await chrome.storage.local.get("klipsDefaultQuality");
       if (QUALITY_CHOICES.includes(r.klipsDefaultQuality)) current = r.klipsDefaultQuality;
     } catch (_) {}
+    if (generation !== menuGeneration || !wrapper.isConnected) return;
     const menu = document.createElement("div");
     menu.className = "clip-quality-popover";
     menu.setAttribute("role", "menu");
@@ -3202,18 +3231,30 @@
     sizeCanvas();
 
     const pct = (t) => (t / D) * 100;
+    let lastS = "", lastE = "", lastInfo = "", lastPaused = null, lastPlayLeft = "";
     function render() {
-      hS.style.left = pct(s) + "%";
-      hE.style.left = pct(e) + "%";
-      selEl.style.left = pct(s) + "%";
-      selEl.style.width = Math.max(0, pct(e) - pct(s)) + "%";
-      playEl.style.left = pct(video.currentTime || 0) + "%";
-      hS.setAttribute("aria-valuetext", fmt(s));
-      hE.setAttribute("aria-valuetext", fmt(e));
-      if (document.activeElement !== inS) inS.value = fmt(s);
-      if (document.activeElement !== inE) inE.value = fmt(e);
-      info.textContent = `· ${T("sec", { n: Math.round((e - s) * 10) / 10 })}`;
-      playBtn.innerHTML = video.paused ? "▶" : "❚❚";
+      const pPct = pct(video.currentTime || 0) + "%";
+      if (pPct !== lastPlayLeft) { playEl.style.left = pPct; lastPlayLeft = pPct; }
+      const sTxt = fmt(s), eTxt = fmt(e);
+      if (sTxt !== lastS || eTxt !== lastE) {
+        const sPct = pct(s) + "%", ePct = pct(e) + "%";
+        hS.style.left = sPct;
+        hE.style.left = ePct;
+        selEl.style.left = sPct;
+        selEl.style.width = Math.max(0, pct(e) - pct(s)) + "%";
+        hS.setAttribute("aria-valuetext", sTxt);
+        hE.setAttribute("aria-valuetext", eTxt);
+        lastS = sTxt;
+        lastE = eTxt;
+      }
+      if (document.activeElement !== inS && inS.value !== sTxt) inS.value = sTxt;
+      if (document.activeElement !== inE && inE.value !== eTxt) inE.value = eTxt;
+      const infoTxt = `· ${T("sec", { n: Math.round((e - s) * 10) / 10 })}`;
+      if (infoTxt !== lastInfo) { info.textContent = infoTxt; lastInfo = infoTxt; }
+      if (video.paused !== lastPaused) {
+        playBtn.textContent = video.paused ? "▶" : "❚❚";
+        lastPaused = video.paused;
+      }
     }
 
     let drag = null, raf = 0;
@@ -3908,6 +3949,20 @@
     };
     watchForStandstill();
 
+    let inPageUrl = null;
+    if (card && videoEl && /(^|\.)(x|twitter)\.com$/.test(location.hostname)) {
+      const pick = jobId;
+      videoEl.setAttribute("data-klips-pick", pick);
+      try {
+        inPageUrl = await chrome.runtime.sendMessage({ action: "X_POST_MP4", pick });
+      } catch (_) {
+        // The usual post URL still works when the player exposes no MP4.
+      } finally {
+        if (videoEl.getAttribute("data-klips-pick") === pick) videoEl.removeAttribute("data-klips-pick");
+      }
+      if (cancelled) return;
+    }
+
     try {
       chrome.runtime.sendMessage(
         {
@@ -3919,6 +3974,7 @@
           liveSeconds: liveSeconds,
           maxHeight: maxHeight,
           card: card,
+          inPageUrl,
           speed: speed,
           title: title,
           startTime: startTime,
@@ -4360,6 +4416,7 @@
   let isUserScrolling = false;
   let scrollDebounceTimer = null;
   let scanDebounceTimer = null;
+  let lastScanAt = -Infinity;
 
   function onUserScrollActivity() {
     isUserScrolling = true;
@@ -4383,7 +4440,7 @@
   on(window, "resize", () => scheduleScan(120), { passive: true });
 
   function scheduleScan(delay = 180) {
-    if (isUserScrolling) return; // Strictly freeze all DOM modifications during active scroll
+    if (document.hidden || isUserScrolling) return; // Strictly freeze all DOM modifications during active scroll
     if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
     scanDebounceTimer = setTimeout(() => {
       scanDebounceTimer = null;
@@ -4996,14 +5053,36 @@
       const user = root.querySelector("[data-testid='User-Name']");
       // the newer site has no data-testid: the post's parts have ids "<post>-author", "<post>-text", "<post>-time"
       const author = !user && root.querySelector("[id$='-author']");
+      // newest Base-UI /status/ detail view has neither data-testid nor -author ids
+      const baseAuthor = (!user && !author) ? (
+        Array.from(root.querySelectorAll("[data-anchor-to-hovered-child]")).find((el) => !quoted(el) && el.querySelector("img[src*='/profile_images/']"))
+        || (() => {
+          const handleLink = Array.from(root.querySelectorAll("a[href^='/']")).find((a) => !quoted(a) && /^@\w+$/.test(a.textContent.trim()));
+          return handleLink ? handleLink.closest("div.flex.items-start, div[data-anchor-to-hovered-child]") || handleLink.parentElement?.parentElement : null;
+        })()
+      ) : null;
+      const authorBox = user || author || baseAuthor;
       const part = (name) => author ? root.querySelector(`[id='${CSS.escape(author.id.slice(0, -7) + name)}']`) : null;
-      const bits = Array.from((user || author || root).querySelectorAll(user ? "span" : "a"), (s) => s.textContent.trim()).filter(Boolean);
-      d.name = (user || author) ? bits.find((b) => !/^@\w+$/.test(b)) || "" : "";
-      d.handle = Array.from((user || author || root).querySelectorAll("span"), (s) => s.textContent.trim()).find((b) => /^@\w+$/.test(b)) || "";
-      d.verified = !!(user ? user.querySelector("svg[data-testid='icon-verified']") : author && author.querySelector("[aria-haspopup='dialog'] svg"));
-      const av = root.querySelector("[data-testid='Tweet-User-Avatar'] img") || (author ? root.querySelector("img[src*='/profile_images/']") : null);
+      const bits = Array.from((authorBox || root).querySelectorAll(user ? "span" : "a"), (s) => s.textContent.trim()).filter(Boolean);
+      d.name = authorBox ? bits.find((b) => !/^@\w+$/.test(b) && b !== "·") || "" : "";
+      d.handle = Array.from((authorBox || root).querySelectorAll("span, a"), (s) => s.textContent.trim()).find((b) => /^@\w+$/.test(b)) || "";
+      d.verified = !!(user
+        ? user.querySelector("svg[data-testid='icon-verified']")
+        : authorBox && authorBox.querySelector("[aria-haspopup='dialog'] svg, svg use[href*='verified']"));
+      const av = root.querySelector("[data-testid='Tweet-User-Avatar'] img")
+        || (authorBox ? authorBox.querySelector("img[src*='/profile_images/']") : null)
+        || (author ? root.querySelector("img[src*='/profile_images/']") : null);
       d.avatar = av ? av.src.replace(/_(normal|bigger|mini)(\.\w+)$/, "_200x200$2") : null;
-      const textEl = author ? part("-text") : Array.from(root.querySelectorAll("[data-testid='tweetText']")).find((t) => !quoted(t));
+      let textEl = author ? part("-text") : Array.from(root.querySelectorAll("[data-testid='tweetText']")).find((t) => !quoted(t));
+      if (!textEl && baseAuthor) {
+        textEl = Array.from(root.querySelectorAll("div[dir='auto']")).find((el) =>
+          !quoted(el) &&
+          !(authorBox && authorBox.contains(el)) &&
+          !el.closest("a, button, [role='button'], [role='group'], [contenteditable]") &&
+          !el.querySelector("div[dir='auto']") &&
+          readableText(el).length > 0
+        ) || null;
+      }
       d.text = readableText(textEl);
       const time = Array.from(root.querySelectorAll("time")).find((t) => !quoted(t));
       if (time) d.date = postDate(time.getAttribute("datetime"));
@@ -5282,8 +5361,13 @@
     handleUrlChange();
     if ((isUserScrolling && !whileScrolling) || document.hidden) return;
 
+    lastScanAt = performance.now();
     // TikTok: route mutually exclusively based on modal vs feed
-    if (window.location.hostname.includes("tiktok.com")) {
+    if (window.location.hostname.includes("tiktok.com") && /\/story\//.test(location.pathname)) {
+      document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-bar-btn").forEach(el => {
+        if (el.getAttribute("data-loading") !== "true") el.remove();
+      });
+    } else if (window.location.hostname.includes("tiktok.com")) {
       let handledBars = 0;
       try { handledBars = handleTikTokActionBars(); } catch (e) { console.warn("[KLIPS] TikTok bar err:", e); }
       const isModal = !handledBars && (
@@ -5318,9 +5402,15 @@
   // Initial delayed scan
   scheduleScan(150);
 
-  // Background interval: strictly paused during scroll and while the tab is hidden
+  // Keep a 1.5 s safety check for continuously mutating feeds. Stable pages only
+  // need a periodic fallback for layout changes that emit no DOM or media event.
   window.__KLIPS_INTERVAL__ = setInterval(() => {
-    if (!isUserScrolling) scanAll();
+    if (document.hidden || isUserScrolling || klipsOff) return;
+    if (scanDebounceTimer || performance.now() - lastScanAt >= 5500) {
+      clearTimeout(scanDebounceTimer);
+      scanDebounceTimer = null;
+      scanAll();
+    }
   }, 1500);
 
   // Sync state with System Tray Companion (active vs paused/colorless)
@@ -5354,6 +5444,7 @@
 
   // Debounced MutationObserver: NEVER fires synchronously during scroll!
   window.__KLIPS_OBSERVER__ = new MutationObserver(() => {
+    if (document.hidden || klipsOff) return;
     if (isUserScrolling) { scanWhileSwiping(); return; }
     scheduleScan(250);
   });
@@ -5366,6 +5457,7 @@
   on(window, "yt-page-data-updated", () => scheduleScan(80));
   on(document, "play", () => scheduleScan(50), true);
   on(document, "playing", () => scheduleScan(50), true);
+  on(document, "loadedmetadata", () => scheduleScan(80), true);
   on(window, "popstate", () => { handleUrlChange(); scheduleScan(50); });
   on(document, "visibilitychange", () => { if (!document.hidden) scheduleScan(50); });
 

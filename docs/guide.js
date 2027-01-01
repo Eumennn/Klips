@@ -3,7 +3,7 @@
 (function () {
   var KEY = "phc_AeJU5FK58jd5sKG6G74bKThDb95eGBsSpGPZXnWYLAeD";
   var HOST = "https://eu.i.posthog.com";
-  if (!/^phc_[A-Za-z0-9]{20,}$/.test(KEY) || /[?&]notrack/.test(location.search)) return;
+  if (!/^phc_[A-Za-z0-9]{20,}$/.test(KEY) || /[?&]notrack/.test(location.search) || navigator.webdriver) return;
   window.posthog = { __SV: 1, _i: [[KEY, {
     api_host: HOST, persistence: "memory", person_profiles: "identified_only",
     autocapture: false, disable_session_recording: true, capture_pageview: true, capture_pageleave: true
