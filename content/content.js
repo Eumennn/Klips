@@ -121,17 +121,21 @@
     if (videos.length === 0) return null;
     if (videos.length === 1) return videos[0];
 
-    // Priority 1: video that is actively unpaused and playing
-    const playing = videos.find(v => !v.paused && v.readyState >= 2 && v.currentTime > 0);
+    // Priority 1: video that is actively unpaused and playing on screen
+    const onScreen = (v) => {
+      const r = v.getBoundingClientRect();
+      return r.width >= 50 && r.height >= 50 && r.bottom > 0 && r.top < window.innerHeight;
+    };
+    const playing = videos.find(v => !v.paused && v.readyState >= 2 && v.currentTime > 0 && onScreen(v));
     if (playing) return playing;
 
-    // Priority 2: video closest to vertical center of viewport
+    // Priority 2: visible video closest to vertical center of viewport (never pick offscreen preloaded video)
     const centerY = window.innerHeight / 2;
     let best = null;
     let minDiff = Infinity;
     for (const v of videos) {
+      if (!onScreen(v)) continue;
       const rect = v.getBoundingClientRect();
-      if (rect.height < 50 || rect.width < 50) continue;
       const mid = rect.top + rect.height / 2;
       const diff = Math.abs(mid - centerY);
       if (diff < minDiff) {
@@ -139,7 +143,7 @@
         best = v;
       }
     }
-    return best || videos[0];
+    return best;
   }
 
   /**
@@ -147,6 +151,20 @@
    */
   function findTikTokVideoUrl(targetEl) {
     const pageVideoMatch = window.location.href.match(/https?:\/\/(?:www\.)?tiktok\.com\/@[^/?#]+\/video\/(\d+)/);
+
+    // 0. TikTok 2027 Cinema layout: direct data-player-item-id on the active feed-video section
+    if (targetEl && targetEl.querySelector && targetEl !== document.body && !/^(MAIN|HTML)$/.test(targetEl.tagName)) {
+      const itemNode = (targetEl.getAttribute && targetEl.getAttribute("data-player-item-id"))
+        ? targetEl
+        : targetEl.querySelector("[data-player-item-id]");
+      const itemId = itemNode ? itemNode.getAttribute("data-player-item-id") : null;
+      if (itemId && /^\d{18,20}$/.test(itemId)) {
+        if (pageVideoMatch && pageVideoMatch[1] === itemId) return pageVideoMatch[0];
+        const userA = targetEl.querySelector("a[href*='/@']");
+        const uMatch = userA ? userA.href.match(/@([^/?#]+)/) : null;
+        return `https://www.tiktok.com/${uMatch ? "@" + uMatch[1] : "@tiktok"}/video/${itemId}`;
+      }
+    }
 
     // 1. Card-specific ID: TikTok tags each card's player as "xgwrapper-<n>-<videoId>".
     //    Checked BEFORE the address bar, because a /video/ page keeps listing more videos below.
@@ -353,6 +371,21 @@
     }
     const left = Math.round(Math.max(8, Math.min(window.innerWidth - 56, r.left + (r.width - 48) / 2)));
     let top = Math.round(r.top - 50);
+    // Avoid colliding with TikTok's vertical feed prev/next arrows above the action column
+    const navNext = document.querySelector("button[data-e2e='feed-navigation-next']");
+    const navPrev = document.querySelector("button[data-e2e='feed-navigation-prev']");
+    if (navNext) {
+      const nr = navNext.getBoundingClientRect();
+      if (nr.width > 0 && nr.height > 0 && Math.abs((nr.left + nr.width / 2) - (left + 24)) < 60 && nr.bottom <= r.top + 8) {
+        const gap = r.top - nr.bottom;
+        if (gap >= 54) {
+          top = Math.round(nr.bottom + (gap - 40) / 2);
+        } else if (navPrev) {
+          const pr = navPrev.getBoundingClientRect();
+          if (pr.width > 0 && pr.top >= 60) top = Math.round(pr.top - 52);
+        }
+      }
+    }
     if (top < 12) {
       top = (r.bottom + 54 <= window.innerHeight) ? Math.round(r.bottom + 8) : 12;
     }
@@ -453,7 +486,10 @@
       btn = busy || createTikTokBarButton((wrapper) => {
         const card = cardOnScreen();
         annotateFromPageWorld();
-        const video = (card && card.querySelector("video")) || getActiveTikTokVideoElement();
+        // TikTok 2027 Cinema player renders the active card via <canvas> with no <video> inside card:
+        // never fall back to an offscreen preloaded <video> from the next card.
+        const video = card ? card.querySelector("video") : getActiveTikTokVideoElement();
+        wrapper.__klipsPickEl = video || (card && (card.querySelector("canvas, [data-e2e='feed-video'], [id*='xgwrapper']") || card)) || null;
         const exactUrl = findTikTokVideoUrl(card || video);
         console.log("⚡ [KLIPS] TikTok captured URL:", exactUrl);
         triggerCapture(wrapper, video, "tiktok", exactUrl);
@@ -489,26 +525,26 @@
 
     const eligible = cards.filter(card => {
       if (card.closest("nav, aside, header, [role='navigation'], [role='search'], [role='dialog'], [data-e2e='browse-video'], [data-e2e='browse-video-container'], [class*='browse-video-container']")) return false;
-      const video = card.querySelector("video");
-      if (!video) return false;
+      const media = card.querySelector("video, canvas");
+      if (!media) return false;
       const cardRect = card.getBoundingClientRect();
       if (cardRect.width < 100 || cardRect.height < 420) return false;
       if (cardRect.bottom <= 0 || cardRect.top >= window.innerHeight) return false;
       const isGridTile =
-        !!video.closest("a[href*='/video/'], a[href*='/photo/']") ||
+        !!media.closest("a[href*='/video/'], a[href*='/photo/']") ||
         !!card.closest("[data-e2e*='explore-item' i], [data-e2e='user-post-item'], [data-e2e='user-post-item-list'], [data-e2e*='search_top-item' i], [data-e2e*='search-card' i], [class*='DivThreeColumnContainer'], [class*='VideoFeedV2'], [class*='ExploreContainer']") ||
         card.matches("[data-e2e*='explore-item' i], [data-e2e='user-post-item'], [data-e2e*='search' i]");
       if (isGridTile) return false;
-      const vRect = video.getBoundingClientRect();
-      return vRect.width >= 200 && vRect.height >= 300;
+      const mRect = media.getBoundingClientRect();
+      return mRect.width >= 200 && mRect.height >= 300;
     });
 
     const card = closestToViewportCenter(eligible) || eligible[0];
     if (!card) { removeFeedButtons(); return; }
 
-    const video = card.querySelector("video");
+    const media = card.querySelector("video, canvas");
     const cardRect = card.getBoundingClientRect();
-    const vRect = video.getBoundingClientRect();
+    const vRect = media.getBoundingClientRect();
 
     // 1. Locate Like button & Author Avatar (PP) on the right side of this video card
     const likeBtn = card.querySelector("[data-e2e*='like'], button[aria-label*='like' i], button[aria-label*='beğen' i]");
@@ -569,7 +605,8 @@
         e.preventDefault();
         e.stopPropagation();
         const activeCard = closestToViewportCenter(document.querySelectorAll("[data-e2e='recommend-list-item-container'], article")) || card;
-        const activeVideo = (activeCard && activeCard.querySelector("video")) || getActiveTikTokVideoElement() || video;
+        const activeVideo = activeCard ? activeCard.querySelector("video") : getActiveTikTokVideoElement();
+        btnWrapper.__klipsPickEl = activeVideo || (activeCard && (activeCard.querySelector("canvas, [data-e2e='feed-video'], [id*='xgwrapper']") || activeCard)) || null;
         annotateFromPageWorld();
         const exactUrl = findTikTokVideoUrl(activeCard || activeVideo);
         console.log("⚡ [KLIPS] TikTok Feed captured URL:", exactUrl);
@@ -3757,12 +3794,13 @@
     targetWrapper.setAttribute("data-loading", "true");
     showDynamicIslandMessage(T(sound ? "preparingAudio" : "litePreparing"), { info: true, icon: ICONS.spinner });
     let res = null;
-    // X and TikTok play a stream, but their pages also hold the plain file: the mark tells the worker which video
-    const pick = videoEl && /(^|\.)(x|twitter|tiktok)\.com$/.test(location.hostname) ? Math.random().toString(36).slice(2).padEnd(10, "0") : undefined;
-    if (pick) videoEl.setAttribute("data-klips-pick", pick);
+    // X and TikTok play a stream, but their pages also hold the plain file: the mark tells the worker which video/card
+    const pickEl = videoEl || (onTikTok && targetWrapper.__klipsPickEl) || null;
+    const pick = pickEl && /(^|\.)(x|twitter|tiktok)\.com$/.test(location.hostname) ? Math.random().toString(36).slice(2).padEnd(10, "0") : undefined;
+    if (pick) pickEl.setAttribute("data-klips-pick", pick);
     try { res = await chrome.runtime.sendMessage({ action: "LITE_CLIP", url: link, domSrc, marker: link, pick, sound }); }
     catch (_) { res = { success: false, error: "reload" }; }
-    if (pick) videoEl.removeAttribute("data-klips-pick");
+    if (pick) pickEl.removeAttribute("data-klips-pick");
     targetWrapper.removeAttribute("data-loading");
     resetButtonState(targetWrapper);
     stat(res && res.success ? (copied ? "ok" : "no-clipboard") : (res && res.error) || "error", "web");
@@ -4864,11 +4902,7 @@
     const onStoryPage = isIg ? /^\/stories\//.test(path) : /\/story\//.test(path);
 
     let candidates = Array.from(document.querySelectorAll("video"));
-    if (isIg) {
-      if (!onStoryPage) candidates = [];
-    } else {
-      candidates = candidates.filter(v => onStoryPage || v.closest("[data-e2e*='story' i], [class*='Story'], [class*='story-']"));
-    }
+    if (!onStoryPage) candidates = [];
     // The story that is playing: the largest visible video (side previews are small)
     let active = null;
     let bestArea = 0;

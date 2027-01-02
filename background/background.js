@@ -1014,7 +1014,7 @@ function xVideoInPage(pick) {
 /** The same inside TikTok's page: its player gets the video's data, with the address of the MP4 (picture
  *  and sound together). The first data above the marked video is that player's own. */
 function tiktokVideoInPage(pick) {
-  const video = document.querySelector(`video[data-klips-pick="${pick}"]`);
+  const video = document.querySelector(`[data-klips-pick="${pick}"]`);
   let fiber = null;
   for (let el = video, i = 0; el && !fiber && i < 14; el = el.parentElement, i++) {
     const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));

@@ -51,3 +51,12 @@ test("Popup includes one-time dismissible GitHub Star nudge after 5+ clips", () 
   assert.ok(popupJs.includes("total < 5"), "star banner waits until 5+ clips");
   assert.ok(popupJs.includes("https://github.com/Eumennn/Klips"), "star button opens GitHub repo");
 });
+
+test("TikTok 2027 Cinema player: reads data-player-item-id, handles canvas cards, avoids nav arrows", () => {
+  const bgJs = fs.readFileSync(path.join(__dirname, "../background/background.js"), "utf8");
+  assert.ok(contentJs.includes("data-player-item-id"), "reads TikTok Cinema data-player-item-id");
+  assert.ok(contentJs.includes("feed-navigation-next"), "checks TikTok feed navigation arrows for spacing");
+  assert.ok(contentJs.includes('card.querySelector("video, canvas")'), "supports canvas-rendered active TikTok cards");
+  assert.ok(contentJs.includes("wrapper.__klipsPickEl"), "passes active card/canvas pick target for Lite mode");
+  assert.ok(bgJs.includes('querySelector(`[data-klips-pick="${pick}"]`)'), "tiktokVideoInPage matches canvas/card pick element");
+});
