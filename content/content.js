@@ -361,7 +361,99 @@
   }
 
   let tiktokBarAnchor = null;
+  let tiktokFeedCard = null;
   let tiktokRaf = 0;
+
+  function pickActiveTikTokMedia(card) {
+    if (!card) return null;
+    const cardRect = card.getBoundingClientRect();
+    const cardMidX = cardRect.left + cardRect.width / 2;
+    const candidates = Array.from(card.querySelectorAll("canvas, video")).filter(el => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 200 || r.height < 300) return false;
+      if (r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) return false;
+      try {
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) return false;
+      } catch (_) {}
+      return true;
+    });
+    if (candidates.length === 0) return null;
+    if (candidates.length === 1) return candidates[0];
+    const score = (el) => {
+      const r = el.getBoundingClientRect();
+      const visW = Math.max(0, Math.min(r.right, window.innerWidth) - Math.max(r.left, 0));
+      const visH = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0));
+      const centerDist = Math.abs((r.left + r.width / 2) - cardMidX);
+      return visW * visH - centerDist * 400;
+    };
+    return candidates.sort((a, b) => score(b) - score(a))[0];
+  }
+
+  function positionTikTokFeedBtn(btnWrapper, card, media) {
+    if (!btnWrapper || !card || !card.isConnected) return false;
+    const activeMedia = (media && media.isConnected) ? media : pickActiveTikTokMedia(card);
+    if (!activeMedia) return false;
+    const cardRect = card.getBoundingClientRect();
+    const vRect = activeMedia.getBoundingClientRect();
+
+    // 1. Locate Like button & Author Avatar (PP) on the right side of this video card
+    const likeBtn = card.querySelector("[data-e2e*='like'], button[aria-label*='like' i], button[aria-label*='beğen' i]");
+    const allImgs = Array.from(card.querySelectorAll("img")).filter(img => {
+      const r = img.getBoundingClientRect();
+      return r.left > cardRect.left + cardRect.width * 0.40 &&
+             r.top < cardRect.top + cardRect.height * 0.75 &&
+             r.width >= 20 && r.width <= 90 &&
+             r.height >= 20 && r.height <= 90;
+    });
+    const allUserLinks = Array.from(card.querySelectorAll("a[href*='/@']")).filter(a => {
+      const r = a.getBoundingClientRect();
+      return r.left > cardRect.left + cardRect.width * 0.40 &&
+             r.top < cardRect.top + cardRect.height * 0.75 &&
+             r.width >= 20 && r.height >= 20;
+    });
+    const avatarCandidates = Array.from(card.querySelectorAll("[data-e2e*='avatar' i], [class*='Avatar' i], [class*='avatar' i]")).filter(el => {
+      const r = el.getBoundingClientRect();
+      return r.left > cardRect.left + cardRect.width * 0.40 &&
+             r.top < cardRect.top + cardRect.height * 0.75 &&
+             r.width >= 20 && r.height >= 20;
+    });
+    const avatarTarget = allImgs[0] || allUserLinks[0] || avatarCandidates[0];
+
+    let targetLeft = 0;
+    let targetTop = 0;
+    if (avatarTarget) {
+      const aRect = avatarTarget.getBoundingClientRect();
+      targetLeft = Math.round(aRect.left + (aRect.width - 44) / 2);
+      targetTop = Math.round(aRect.top - 44 - 16);
+    } else if (likeBtn) {
+      const lRect = likeBtn.getBoundingClientRect();
+      targetLeft = Math.round(lRect.left + (lRect.width - 44) / 2);
+      targetTop = Math.round(lRect.top - 120);
+    } else {
+      // Fallback rail: anchor cleanly above TikTok's visible right-side UP (^) arrow when present
+      const navPrev = document.querySelector("button[data-e2e='feed-navigation-prev']");
+      const pr = navPrev ? navPrev.getBoundingClientRect() : null;
+      if (pr && pr.width >= 20 && pr.height >= 20 && pr.left > window.innerWidth * 0.5 && pr.right <= window.innerWidth + 2 && pr.top >= 64) {
+        targetLeft = Math.round(pr.left + (pr.width - 44) / 2);
+        targetTop = Math.round(pr.top - 56);
+      } else {
+        targetLeft = Math.round(vRect.right + 12);
+        targetTop = Math.round(vRect.top + 16);
+      }
+    }
+
+    targetLeft = Math.max(8, Math.min(window.innerWidth - 52, targetLeft));
+    targetTop = Math.max(12, Math.min(window.innerHeight - 56, targetTop));
+
+    btnWrapper.style.position = "fixed";
+    btnWrapper.style.left = `${targetLeft}px`;
+    btnWrapper.style.top = `${targetTop}px`;
+    btnWrapper.style.zIndex = "2147483647";
+    btnWrapper.style.margin = "0";
+    btnWrapper.style.transform = "none";
+    return true;
+  }
 
   function positionTikTokBarBtn(btn, bar) {
     if (!btn || !bar || !bar.isConnected) return false;
@@ -405,6 +497,10 @@
       if (btn && tiktokBarAnchor && tiktokBarAnchor.isConnected) {
         positionTikTokBarBtn(btn, tiktokBarAnchor);
       }
+      const feedBtn = document.querySelector("body > .clip-tiktok-action-wrapper:not(.clip-tiktok-arrow-nav-btn)");
+      if (feedBtn && tiktokFeedCard && tiktokFeedCard.isConnected) {
+        positionTikTokFeedBtn(feedBtn, tiktokFeedCard, null);
+      }
     });
   }
   on(window, "scroll", scheduleTikTokReposition, { capture: true, passive: true });
@@ -446,6 +542,7 @@
     }
 
     // Legacy overlay buttons must never coexist with the native-column button
+    tiktokFeedCard = null;
     document.querySelectorAll(".clip-tiktok-action-wrapper, .clip-tiktok-arrow-nav-btn").forEach(el => {
       if (el.getAttribute("data-loading") !== "true") el.remove();
     });
@@ -509,9 +606,12 @@
   function handleTikTokFeed() {
     if (!window.location.hostname.includes("tiktok.com")) return;
 
-    const removeFeedButtons = () => document.querySelectorAll(".clip-tiktok-action-wrapper:not(.clip-tiktok-arrow-nav-btn)").forEach(el => {
-      if (el.getAttribute("data-loading") !== "true") el.remove();
-    });
+    const removeFeedButtons = () => {
+      tiktokFeedCard = null;
+      document.querySelectorAll(".clip-tiktok-action-wrapper:not(.clip-tiktok-arrow-nav-btn)").forEach(el => {
+        if (el.getAttribute("data-loading") !== "true") el.remove();
+      });
+    };
 
     // Target only unique top-level video cards (prevents nested container duplicate buttons)
     let cards = Array.from(document.querySelectorAll(
@@ -525,7 +625,7 @@
 
     const eligible = cards.filter(card => {
       if (card.closest("nav, aside, header, [role='navigation'], [role='search'], [role='dialog'], [data-e2e='browse-video'], [data-e2e='browse-video-container'], [class*='browse-video-container']")) return false;
-      const media = card.querySelector("video, canvas");
+      const media = pickActiveTikTokMedia(card);
       if (!media) return false;
       const cardRect = card.getBoundingClientRect();
       if (cardRect.width < 100 || cardRect.height < 420) return false;
@@ -534,58 +634,15 @@
         !!media.closest("a[href*='/video/'], a[href*='/photo/']") ||
         !!card.closest("[data-e2e*='explore-item' i], [data-e2e='user-post-item'], [data-e2e='user-post-item-list'], [data-e2e*='search_top-item' i], [data-e2e*='search-card' i], [class*='DivThreeColumnContainer'], [class*='VideoFeedV2'], [class*='ExploreContainer']") ||
         card.matches("[data-e2e*='explore-item' i], [data-e2e='user-post-item'], [data-e2e*='search' i]");
-      if (isGridTile) return false;
-      const mRect = media.getBoundingClientRect();
-      return mRect.width >= 200 && mRect.height >= 300;
+      return !isGridTile;
     });
 
     const card = closestToViewportCenter(eligible) || eligible[0];
     if (!card) { removeFeedButtons(); return; }
 
-    const media = card.querySelector("video, canvas");
-    const cardRect = card.getBoundingClientRect();
-    const vRect = media.getBoundingClientRect();
-
-    // 1. Locate Like button & Author Avatar (PP) on the right side of this video card
-    const likeBtn = card.querySelector("[data-e2e*='like'], button[aria-label*='like' i], button[aria-label*='beğen' i]");
-    const allImgs = Array.from(card.querySelectorAll("img")).filter(img => {
-      const r = img.getBoundingClientRect();
-      return r.left > cardRect.left + cardRect.width * 0.40 &&
-             r.top < cardRect.top + cardRect.height * 0.75 &&
-             r.width >= 20 && r.width <= 90 &&
-             r.height >= 20 && r.height <= 90;
-    });
-    const allUserLinks = Array.from(card.querySelectorAll("a[href*='/@']")).filter(a => {
-      const r = a.getBoundingClientRect();
-      return r.left > cardRect.left + cardRect.width * 0.40 &&
-             r.top < cardRect.top + cardRect.height * 0.75 &&
-             r.width >= 20 && r.height >= 20;
-    });
-    const avatarCandidates = Array.from(card.querySelectorAll("[data-e2e*='avatar' i], [class*='Avatar' i], [class*='avatar' i]")).filter(el => {
-      const r = el.getBoundingClientRect();
-      return r.left > cardRect.left + cardRect.width * 0.40 &&
-             r.top < cardRect.top + cardRect.height * 0.75 &&
-             r.width >= 20 && r.height >= 20;
-    });
-    const avatarTarget = allImgs[0] || allUserLinks[0] || avatarCandidates[0];
-
-    let targetLeft = 0;
-    let targetTop = 0;
-    if (avatarTarget) {
-      const aRect = avatarTarget.getBoundingClientRect();
-      targetLeft = Math.round(aRect.left + (aRect.width - 44) / 2);
-      targetTop = Math.round(aRect.top - 44 - 16);
-    } else if (likeBtn) {
-      const lRect = likeBtn.getBoundingClientRect();
-      targetLeft = Math.round(lRect.left + (lRect.width - 44) / 2);
-      targetTop = Math.round(lRect.top - 120);
-    } else {
-      targetLeft = Math.round(vRect.right + 12);
-      targetTop = Math.round(vRect.top + 16);
-    }
-
-    targetLeft = Math.max(8, Math.min(window.innerWidth - 52, targetLeft));
-    targetTop = Math.max(12, Math.min(window.innerHeight - 56, targetTop));
+    const media = pickActiveTikTokMedia(card);
+    if (!media) { removeFeedButtons(); return; }
+    tiktokFeedCard = card;
 
     const existing = Array.from(document.querySelectorAll(".clip-tiktok-action-wrapper:not(.clip-tiktok-arrow-nav-btn)"));
     let btnWrapper = existing.find(el => el.parentElement === document.body) || null;
@@ -615,12 +672,7 @@
       document.body.appendChild(btnWrapper);
     }
 
-    btnWrapper.style.position = "fixed";
-    btnWrapper.style.left = `${targetLeft}px`;
-    btnWrapper.style.top = `${targetTop}px`;
-    btnWrapper.style.zIndex = "2147483647";
-    btnWrapper.style.margin = "0";
-    btnWrapper.style.transform = "none";
+    positionTikTokFeedBtn(btnWrapper, card, media);
   }
 
   /**
@@ -5862,6 +5914,7 @@
     dropWatch();
     if (tiktokRaf) { cancelAnimationFrame(tiktokRaf); tiktokRaf = 0; }
     tiktokBarAnchor = null;
+    tiktokFeedCard = null;
     clearInterval(window.__KLIPS_INTERVAL__);
     clearInterval(window.__KLIPS_HEALTH_INTERVAL__);
     if (window.__KLIPS_OBSERVER__) window.__KLIPS_OBSERVER__.disconnect();

@@ -340,6 +340,69 @@
     let waBusy = false;
     let waDoneTimer = null;
     let waScanTimer = null;
+    let waHelperOnline = null;
+    let waHelperCheckedAt = 0;
+
+    function refreshWaHelperState() {
+      if (Date.now() - waHelperCheckedAt < 15000 && waHelperOnline !== null) return;
+      waHelperCheckedAt = Date.now();
+      try {
+        chrome.runtime.sendMessage({ action: "HELPER_HEALTH" }, (res) => {
+          void chrome.runtime.lastError;
+          waHelperOnline = !!res;
+        });
+      } catch (_) {}
+    }
+
+    async function blobToPng(blob) {
+      if (blob.type === "image/png") return blob;
+      const bmp = await createImageBitmap(blob);
+      const c = document.createElement("canvas");
+      c.width = bmp.width;
+      c.height = bmp.height;
+      c.getContext("2d").drawImage(bmp, 0, 0);
+      if (bmp.close) bmp.close();
+      return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("no-png"))), "image/png"));
+    }
+
+    function pngFromImgEl(img, src) {
+      const el = (img && img.isConnected && img.naturalWidth)
+        ? img
+        : Array.from(document.querySelectorAll("img")).find((i) => (i.currentSrc === src || i.src === src) && i.naturalWidth);
+      if (!el || !el.naturalWidth) return Promise.reject(new Error("no-img"));
+      const c = document.createElement("canvas");
+      c.width = el.naturalWidth;
+      c.height = el.naturalHeight;
+      c.getContext("2d").drawImage(el, 0, 0);
+      return new Promise((ok, no) => {
+        try { c.toBlob((b) => (b ? ok(b) : no(new Error("no-png"))), "image/png"); } catch (e) { no(e); }
+      });
+    }
+
+    async function readWaImageBlob(src) {
+      try {
+        const res = await fetch(src, { credentials: "include" });
+        if (res.ok) return await res.blob();
+      } catch (_) {}
+      if (/^https?:/i.test(src)) {
+        try {
+          const res = await fetch(src, { credentials: "omit", cache: "no-store" });
+          if (res.ok) return await res.blob();
+        } catch (_) {}
+        const r = await chrome.runtime.sendMessage({ action: "FETCH_MEDIA", url: src });
+        if (r && r.success) {
+          const bin = atob(r.base64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return new Blob([bytes], { type: r.type || "" });
+        }
+      }
+      throw new Error("fetch-failed");
+    }
+
+    function readWaImageAsPng(src, imgEl) {
+      return readWaImageBlob(src).then(blobToPng).catch(() => pngFromImgEl(imgEl, src));
+    }
 
     const WA_SCISSORS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>';
     const WA_CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
@@ -414,7 +477,7 @@
           // Exclude top-left sender avatar and bottom thumbnail filmstrip
           return r.width >= 180 && r.height >= 140 && r.top >= 24 && r.bottom <= vh + 4 && area(img) >= 180 * 140;
         }).sort((a, b) => area(b) - area(a));
-        if (imgs.length) media = { type: "image", src: imgs[0].currentSrc || imgs[0].src };
+        if (imgs.length) media = { type: "image", src: imgs[0].currentSrc || imgs[0].src, el: imgs[0] };
       }
       if (!media) return null;
 
@@ -465,29 +528,75 @@
         clearTimeout(waDoneTimer);
         waBtn.className = "busy";
         waBtn.innerHTML = WA_SPIN;
-        try {
-          chrome.runtime.sendMessage(
-            { action: "COPY_WHATSAPP_MEDIA", mediaType: found.media.type, srcUrl: found.media.src },
-            (res) => {
-              void chrome.runtime.lastError;
+
+        // Images MUST invoke navigator.clipboard.write synchronously inside this click event
+        // so Chrome/Brave keeps the user's transient click gesture (an async background round-trip
+        // triggers NotAllowedError).
+        if (found.media.type === "image") {
+          const png = readWaImageAsPng(found.media.src, found.media.el);
+          png.catch(() => {});
+          try {
+            navigator.clipboard.write([new ClipboardItem({ "image/png": png })]).then(() => {
               waBusy = false;
+              try {
+                chrome.storage.local.get("klipsCopyTotal", (st) => {
+                  void chrome.runtime.lastError;
+                  chrome.storage.local.set({ klipsCopyTotal: ((st && st.klipsCopyTotal) || 0) + 1 }, () => void chrome.runtime.lastError);
+                });
+              } catch (_) {}
+              toast(T("mediaImageCopied", { key: PASTE_KEY }), 4000);
               if (!waBtn) return;
-              if (res && res.success) {
-                waBtn.className = "ok";
-                waBtn.innerHTML = WA_CHECK;
-                waDoneTimer = setTimeout(() => {
-                  if (waBtn && !waBusy) { waBtn.className = ""; waBtn.innerHTML = WA_SCISSORS; }
-                }, 1800);
-              } else {
-                waBtn.className = "";
-                waBtn.innerHTML = WA_SCISSORS;
-              }
-            }
-          );
-        } catch (_) {
-          waBusy = false;
-          if (waBtn) { waBtn.className = ""; waBtn.innerHTML = WA_SCISSORS; }
+              waBtn.className = "ok";
+              waBtn.innerHTML = WA_CHECK;
+              waDoneTimer = setTimeout(() => {
+                if (waBtn && !waBusy) { waBtn.className = ""; waBtn.innerHTML = WA_SCISSORS; }
+              }, 1800);
+            }, (err) => {
+              waBusy = false;
+              if (waBtn) { waBtn.className = ""; waBtn.innerHTML = WA_SCISSORS; }
+              const why = (err && (err.name || err.message)) || "error";
+              console.warn("[KLIPS] WhatsApp image copy failed:", why);
+              toast(why === "SecurityError" ? T("mediaImageBlocked") : `${T("mediaFailed")} (${String(why).slice(0, 40)})`, 4500);
+            });
+          } catch (err) {
+            waBusy = false;
+            if (waBtn) { waBtn.className = ""; waBtn.innerHTML = WA_SCISSORS; }
+            const why = (err && (err.name || err.message)) || "error";
+            toast(`${T("mediaFailed")} (${String(why).slice(0, 40)})`, 4500);
+          }
+          return;
         }
+
+        // Videos: in Lite mode (no desktop app), also write the page marker synchronously inside
+        // the click gesture so media-copy.js doesn't hit NotAllowedError after the background hop.
+        const preLinkPromise = waHelperOnline === false
+          ? navigator.clipboard.writeText(location.href).then(() => true, () => false)
+          : Promise.resolve(false);
+        preLinkPromise.then((preLinked) => {
+          try {
+            chrome.runtime.sendMessage(
+              { action: "COPY_WHATSAPP_MEDIA", mediaType: found.media.type, srcUrl: found.media.src, preLinked },
+              (res) => {
+                void chrome.runtime.lastError;
+                waBusy = false;
+                if (!waBtn) return;
+                if (res && res.success) {
+                  waBtn.className = "ok";
+                  waBtn.innerHTML = WA_CHECK;
+                  waDoneTimer = setTimeout(() => {
+                    if (waBtn && !waBusy) { waBtn.className = ""; waBtn.innerHTML = WA_SCISSORS; }
+                  }, 1800);
+                } else {
+                  waBtn.className = "";
+                  waBtn.innerHTML = WA_SCISSORS;
+                }
+              }
+            );
+          } catch (_) {
+            waBusy = false;
+            if (waBtn) { waBtn.className = ""; waBtn.innerHTML = WA_SCISSORS; }
+          }
+        });
       });
       (document.documentElement || document.body).appendChild(waHost);
     }
@@ -504,6 +613,7 @@
       }
       const found = findWhatsAppViewer();
       if (!found) { hideWaButton(); return; }
+      refreshWaHelperState();
       ensureWaButton();
       const label = found.media.type === "image" ? T("mCopyImage") : T("mCopyVideo");
       waBtn.title = label;

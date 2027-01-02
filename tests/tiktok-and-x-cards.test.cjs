@@ -56,7 +56,9 @@ test("TikTok 2027 Cinema player: reads data-player-item-id, handles canvas cards
   const bgJs = fs.readFileSync(path.join(__dirname, "../background/background.js"), "utf8");
   assert.ok(contentJs.includes("data-player-item-id"), "reads TikTok Cinema data-player-item-id");
   assert.ok(contentJs.includes("feed-navigation-next"), "checks TikTok feed navigation arrows for spacing");
-  assert.ok(contentJs.includes('card.querySelector("video, canvas")'), "supports canvas-rendered active TikTok cards");
+  assert.ok(contentJs.includes("function pickActiveTikTokMedia(card)"), "picks centered visible canvas/video in active TikTok cards");
+  assert.ok(contentJs.includes("function positionTikTokFeedBtn("), "repositions TikTok feed fallback button cleanly");
+  assert.ok(contentJs.includes("button[data-e2e='feed-navigation-prev']"), "anchors fallback button above visible right-rail UP arrow");
   assert.ok(contentJs.includes("wrapper.__klipsPickEl"), "passes active card/canvas pick target for Lite mode");
   assert.ok(bgJs.includes('querySelector(`[data-klips-pick="${pick}"]`)'), "tiktokVideoInPage matches canvas/card pick element");
 });

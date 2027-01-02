@@ -271,7 +271,7 @@ async function copyMediaFromMenu(info, tab) {
     return;
   }
   return await new Promise((resolve) => {
-    chrome.tabs.sendMessage(tab.id, { action: "MEDIA_COPY", mediaType: what, srcUrl: info.srcUrl || "", strings },
+    chrome.tabs.sendMessage(tab.id, { action: "MEDIA_COPY", mediaType: what, srcUrl: info.srcUrl || "", strings, preLinked: !!info.preLinked },
       { frameId: info.frameId || 0 }, (r) => {
         void chrome.runtime.lastError;
         const result = (r && r.result) || "";
@@ -1694,7 +1694,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       : message.mediaType === "video" ? "klips-media-video" : "klips-media-auto";
     const srcUrl = typeof message.srcUrl === "string" && /^(https:\/\/|blob:|data:image\/)/i.test(message.srcUrl)
       ? message.srcUrl : "";
-    copyMediaFromMenu({ menuItemId, frameId: sender.frameId || 0, pageUrl: tab.url || sender.url, srcUrl }, tab)
+    copyMediaFromMenu({ menuItemId, frameId: sender.frameId || 0, pageUrl: tab.url || sender.url, srcUrl, preLinked: !!message.preLinked }, tab)
       .then((result) => sendResponse({ success: result === "video" || result === "video-lite" || result === "image", result: result || "" }),
             () => sendResponse({ success: false, result: "" }));
     return true;

@@ -199,7 +199,7 @@
       r.readAsDataURL(blob);
     });
   }
-  async function copyVideo(src) {
+  async function copyVideo(src, preLinked = false) {
     const video = findVideo(src);
     const url = src || (video && (video.currentSrc || video.src));
     if (!url) { toast(t("mediaNone"), "bad"); return "video-none"; }
@@ -208,7 +208,7 @@
     // the file: put it there now, a long read later the browser may no longer allow it
     const putLink = () => navigator.clipboard.writeText(location.href).then(() => true, () => false);
     let noApp = false;
-    const linking = chrome.runtime.sendMessage({ action: "HELPER_HEALTH" }).then((app) => { noApp = !app; return noApp && putLink(); }, () => false);
+    const linking = chrome.runtime.sendMessage({ action: "HELPER_HEALTH" }).then((app) => { noApp = !app; return noApp && (preLinked || putLink()); }, () => !!preLinked);
     let blob;
     try { blob = await readMedia(url); } catch (e) {
       // a blob: that can't be read is a MediaSource stream (pieces), not a file
@@ -216,7 +216,7 @@
       return failed("fetch-" + ((e && e.message) || "error"));
     }
     if (!blob.size || /^(text|application\/(json|xml))/i.test(blob.type)) { return failed("not-video-" + (blob.type || blob.size)); }
-    let linked = await linking;
+    let linked = !!(await linking) || !!preLinked;
     const ext = (/video\/(mp4|webm|quicktime)/.exec(blob.type) || [])[1] || "mp4";
     const begin = await chrome.runtime.sendMessage({
       action: "MEDIA_BEGIN", size: blob.size, ext: ext === "quicktime" ? "mov" : ext,
@@ -245,7 +245,7 @@
       if (!found) { toast(t("mediaNothing"), "bad"); reply({ result: "auto-none" }); return; }
       type = found.type; src = found.src;
     }
-    const run = type === "image" ? copyImage(src) : copyVideo(src);
+    const run = type === "image" ? copyImage(src) : copyVideo(src, !!msg.preLinked);
     run.then((result) => reply({ result }), (e) => reply({ result: failed((e && (e.name || e.message)) || "error") }));
     return true;
   });

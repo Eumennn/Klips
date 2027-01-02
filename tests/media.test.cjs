@@ -385,5 +385,9 @@ test("WhatsApp Web lightbox button only works from https://web.whatsapp.com and 
   const bridge = read("content/drop-bridge.js");
   assert.ok(bridge.includes("if (IS_WHATSAPP)"), "lightbox button is gated to WhatsApp Web only");
   assert.ok(bridge.includes('attachShadow({ mode: "closed" })'), "lightbox button uses isolated closed shadow DOM");
-  assert.ok(bridge.includes('action: "COPY_WHATSAPP_MEDIA"'), "lightbox button dispatches COPY_WHATSAPP_MEDIA");
+  assert.ok(bridge.includes('action: "COPY_WHATSAPP_MEDIA"'), "lightbox button dispatches COPY_WHATSAPP_MEDIA for videos");
+  assert.ok(bridge.includes('found.media.type === "image"') && bridge.includes('navigator.clipboard.write([new ClipboardItem({ "image/png": png })])'),
+    "WhatsApp lightbox copies images synchronously inside the click gesture to prevent NotAllowedError");
+  assert.ok(bridge.includes("preLinked") && read("content/media-copy.js").includes("preLinked"),
+    "WhatsApp lightbox passes preLinked gesture clipboard status for Lite video mode");
 });
